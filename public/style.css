@@ -118,3 +118,23 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 #wallLoop[aria-pressed=true]{color:var(--teal);background:var(--pale);box-shadow:inset 0 0 0 1px #88cec0}
 #wallStatus{font-size:12px;margin:4px 0;text-align:center;font-variant-numeric:tabular-nums;min-height:1.48em}
 #wallStatus.caution{color:#885307}
+#motionPanel,#saxSetup{border-radius:16px;background:#fff;border:1px solid var(--line);margin:6px 0;padding:9px 11px}
+#motionPanel summary{font-size:14px;padding:0;min-height:0}
+#motionHead{display:flex;align-items:center;gap:5px;margin-top:6px}
+#motionHead button{min-height:32px;font-size:12px;flex:1;white-space:nowrap;padding:5px 7px}
+#motionHead #cyclePair,#motionHead #rvSide{flex:2}
+#motionNote,#motionKey,#saxHelp{font-size:12px;line-height:1.33;margin:6px 0}
+#motionKey{margin-bottom:0}#motionNote.caution{color:#864608}
+#motionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+#motionGrid button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 4px;text-align:left;justify-items:start;padding:6px 8px;color:#f6fdff;background:#163342;border:0;border-radius:9px;font-size:11.5px;min-width:0;line-height:1.25}
+#motionGrid button[aria-pressed=true]{background:#092432;box-shadow:inset 0 0 0 2px var(--line-color)}
+#motionGrid span{grid-column:1/-1;overflow-wrap:anywhere}
+#motionGrid span:before{content:'';background:var(--line-color);display:inline-block;width:7px;height:7px;margin:0 5px 1px 0;border-radius:50%}
+#motionGrid canvas{width:100%;height:20px;display:block}
+#motionGrid b{font-variant-numeric:tabular-nums;color:var(--line-color);font-size:13px}
+#motionGrid button.missing{background:#425461;--line-color:#e2ebeb!important}
+#saxSetup .row{flex-wrap:nowrap;margin-top:6px;gap:5px}
+#saxSetup select,#saxSetup button{font-size:14px;padding:8px 7px;min-width:0;width:auto;margin:0}
+#saxSetup button{white-space:nowrap}
+#saxSetup b{font-size:14px}
+@media(max-width:370px){#motionGrid button{font-size:11px;padding:5px}#motionPanel{padding:7px}#motionHead button{padding:4px}#motionGrid span:before{margin-right:3px}}

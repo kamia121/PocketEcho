@@ -382,9 +382,11 @@ document.getElementById('analyze').onclick=async()=>{
    $('includePair').textContent=included.has(b)?'Exclude this pair':'Include this pair'
   }
   async function review(i){
-   lock(true);$('beats').disabled=true
+   v.pause();lock(true);$('beats').disabled=true
    try{
-    const beat=r.beats[i];lvPair=beat.drawable&&Number.isFinite(beat.ef)?{...beat,start,median:r.ef,grade:r.grade}:null
+    const beat=r.beats[i]
+    track.review=i;track.motion=apicalMotion(track,beat);track.selected=null;wallControls()
+    lvPair=beat.drawable&&Number.isFinite(beat.ef)?{...beat,start,median:r.ef,grade:r.grade}:null
     $('includePair').onclick=null
     $('pairNote').textContent=(start+beat.ed/50).toFixed(2)+' to '+(start+beat.es/50).toFixed(2)+' s · '+(beat.issues.join('. ')||'Check both outlines before including.')
     $('pairNote').className=beat.flag?'red':''
@@ -490,11 +492,13 @@ function stopFollow(){
 }
 function clearTrack(){
  stopFollow()
- if(track)v.playbackRate=1
+ if(track){v.playbackRate=1;study.cine=null}
  track=null;$('wallReview').hidden=true;$('wallStatus').textContent=''
 }
 function wallControls(){
  const on=track.on
+ motionPanel()
+ $('wallLoop').textContent=track.motion&&$('motionPanel').open?'Loop pair':'Loop scan'
  $('walls').textContent=on?'Hide border':'Show border'
  $('wallButtons').hidden=!track.count
  $('wallLoop').disabled=$('wallSpeed').disabled=!on
@@ -506,32 +510,41 @@ function markWall(){
  const status=$('wallStatus')
  const time=mediaTime??v.currentTime
  // A presented frame spans samples at or after its timestamp. Paused seeks use the nearest sample.
- const sample=(time-track.start)*50
+ const sample=(time-track.start)/track.step
  const j=Math.min(track.T-1,mediaTime===null?Math.round(sample):Math.ceil(sample-1e-5))
  const outside=time>=track.end||time<track.start-(mediaTime===null?0:.05)
  const frame=outside?null:track.frames[Math.max(0,j)]
  const blocked=active||scaling||drawing||picking||v.seeking
  const message=!track.count?'No usable LV border. Try a clearer loop.':
   !track.on?'LV border hidden':blocked?'':outside?'Outside analyzed interval':
-  !frame?'Border withheld':frame.partial?'Partial LV border · base omitted':'LV border'
+  !frame?'Border withheld':track.sax?('SAX · '+track.motion.series.filter(s=>Number.isFinite(s[Math.max(0,j)])).length+'/'+track.motion.names.length+' tracked'):frame.partial?'Partial LV border · base omitted':'LV border'
  const phase=frame&&track.labels.get(j)
  const warning=track.glare?'Glare possible · ':track.red?'Check trace · ':''
  status.textContent=(frame&&track.on&&!blocked?warning:'')+message+(track.on&&!blocked&&!outside?' · '+(phase?phase+' · ':'')+(Math.max(0,j)+1)+' / '+track.T+' samples':'')
  status.classList.toggle('caution',track.on&&(track.red||!frame||frame.partial))
+ if(track.on)motionCursor(outside||blocked?-1:Math.max(0,j))
  if(!track.on||!frame||blocked)return
  const k=1/fit().scale
  ctx.save();ctx.lineWidth=2*k;ctx.lineJoin=ctx.lineCap='round'
+ if(paintSegments(frame,Math.max(0,j),k)){ctx.restore();return}
  ctx.strokeStyle=track.red||frame.partial?'#ffca75':'#50ffcf'
  ctx.beginPath()
- for(const [x,y] of frame.path)ctx.lineTo(x,y)
+ const pieces=frame.path?[frame.path]:frame.pieces
+ for(const [i,piece] of pieces.entries()){
+  if(!piece||track.sax&&track.motion.series[i].at(-1)===null)continue
+  ctx.moveTo(...piece[0])
+  for(const [x,y] of piece)ctx.lineTo(x,y)
+ }
  ctx.stroke()
  // Show only the endocardial arc. No connection across the mitral valve.
  ctx.restore()
 }
 function checkLoop(){
  if(!track?.on||!track.loop||busy||v.paused||v.seeking)return
- if(v.currentTime<track.start-.001||v.currentTime>=track.end){
-  mediaTime=null;v.currentTime=track.start
+ const m=$('motionPanel').open&&track.motion
+ const start=m?motionTime(m.ed):track.start,end=m?motionTime(m.es+1):track.end
+ if(v.currentTime<start-.001||v.currentTime>=end){
+  mediaTime=null;v.currentTime=start
  }
 }
 function follow(){
@@ -543,7 +556,8 @@ function follow(){
   mediaTime=frame?.mediaTime??null
   checkLoop()
   ctx.clearRect(0,0,c.width,c.height)
-  preview();cornersPreview();markWall()
+  if(lv){preview();cornersPreview()}
+  markWall()
   follow()
  }
  refresh=v.requestVideoFrameCallback?v.requestVideoFrameCallback(tick):requestAnimationFrame(tick)
@@ -561,9 +575,10 @@ function keepTrace(r,glare=false){
    path.push(analysis.plan.point(p,index,analysis.shifts[j]))
   }
   if(!path.every(([x,y])=>x>=0&&x<v.videoWidth&&y>=0&&y<v.videoHeight))continue
-  frames[j]={path,partial:depth===19};count++
+  const center=analysis.plan.point(p,41,analysis.shifts[j]).map((v,i)=>(v+path[depth][i])/2)
+  frames[j]={path,center,pieces:apicalPieces(path),profile:apicalProfile(p,depth),partial:depth===19};count++
  }
- track={frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:true,rate:1}
+ track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:true,rate:1}
  wallControls()
 }
 $('walls').onclick=()=>{
@@ -669,7 +684,7 @@ function tools(){
  $('play').disabled=busy||(!live&&!clip)||!!worker||!!rec&&!recording
  $('startLive').hidden=!live||!!rec
  $('startLive').classList.toggle('stop',!!worker);$('startLive').textContent=worker?'Stop live EF':'Live A4C EF'
- $('wallReview').hidden=!clip||!lv||!track;$('wallReview').inert=busy
+ $('wallReview').hidden=!clip||chamber!=='lv'||!track;$('wallReview').inert=busy
  $('timeline').hidden=!clip
  $('bar').hidden=!clip
  $('time').textContent=live?(recording?Math.min(4,(performance.now()-recordStart)/1000).toFixed(1)+' / 4 s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
@@ -803,7 +818,7 @@ $('play').onclick=async()=>{
    r.start();recordStart=performance.now();tools()
    recordTick=setInterval(()=>{if(rec===r){tools();if(performance.now()-recordStart>=4000&&r.state==='recording')r.stop()}},100)
   }catch{release();$('msg').textContent='Recording unavailable. Open a local clip.'}
- }else if(v.paused&&url){active='';scaling=false;await v.play().catch(()=>{$('msg').textContent='Cannot play this format.'})}else v.pause()
+ }else if(v.paused&&url){saxMarks=null;active='';scaling=false;await v.play().catch(()=>{$('msg').textContent='Cannot play this format.'})}else v.pause()
 }
 function invalidateOptions(){
  resetAI();render()
@@ -889,7 +904,8 @@ function fit(){
 function render(){
  ctx.clearRect(0,0,c.width,c.height)
  if(lv){preview();cornersPreview();markWall()}else if(plane==='a4c'&&chamber==='rv')rvPreview();else framePreview()
- paintTrace();renderStudy();tools()
+ if(track?.sax&&chamber==='lv')markWall()
+ paintTrace();renderStudy();saxControls();tools()
 }
 function release(){pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
@@ -914,11 +930,11 @@ v.onloadeddata=async()=>{
 }
 v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0}}
 for(const event of ['play','pause','seeked','timeupdate','seeking'])v.addEventListener(event,render)
-function seek(x){if(!stream&&v.src){v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
+function seek(x){if(!stream&&v.src){saxMarks=null;v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
 bar.oninput=()=>seek(+bar.value)
 $('prev').onclick=()=>seek(v.currentTime-.02)
 $('next').onclick=()=>seek(v.currentTime+.02)
-initStudy()
+initMotion();initStudy()
 document.onvisibilitychange=()=>{if(document.hidden&&(pending||stream))release()}
 window.onpagehide=release
 v.onended=()=>{if(!stream&&v.loop&&!busy){v.currentTime=0;v.play().catch(()=>{})}}

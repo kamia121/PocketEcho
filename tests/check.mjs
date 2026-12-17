@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const code=name=>fs.readFileSync('dist/'+name,'utf8')
 const html=code('index.html'),app=code('app.js')
-const chamberCode=code('chambers.js');new vm.Script(chamberCode)
+const chamberCode=code('chambers.js')+code('motion.js');new vm.Script(chamberCode)
 const ids=[...html.matchAll(/ id=(\w+)/g)].map(m=>m[1])
 assert.equal(ids.length,new Set(ids).size)
 for(const [,id] of (app+chamberCode).matchAll(/\$\('([\w]+)'\)/g))assert.ok(ids.includes(id),id)
@@ -65,4 +65,60 @@ console.log('Contour displacement, raw median and review selection passed')
  repeat.beats=[{ed:1,es:3,flag:true}]
  assert.deepEqual([...ctx.wallTrack(duplicate,repeat).valid],[0,0,20,0])
  console.log('Wall motion correction, geometry, frozen input and repeated phase checks passed')
+}
+
+// Known motion fields. The outputs are relative displacements, never strain.
+{
+ const api=vm.createContext({})
+ vm.runInContext(code('motion.js'),api)
+ const ring=(x,y,r)=>Array.from({length:48},(_,i)=>({x:x+r*Math.cos(i*Math.PI/24),y:y+r*Math.sin(i*Math.PI/24)}))
+ const ed=ring(100,100,50),es=ring(110,95,40)
+ for(const level of ['basal','mid','apical']){
+  const plan=api.saxPlan(ed,es,level,[{x:100,y:50},{x:50,y:100}])
+  const n=level==='apical'?4:6
+  assert.equal(plan.names.length,n)
+  assert.equal(plan.ids[0],{basal:2,mid:8,apical:13}[level])
+  const samples=Array.from({length:16},(_,j)=>{
+   const f=j/15
+   return api.saxEdge(plan,f,(x,y)=>Math.hypot(x-100-10*f,y-100+5*f)>50-10*f?160:0)
+  })
+  const r=api.saxMotion(plan,samples)
+  assert.equal(r.supported,n)
+  for(const curve of r.motion.series){
+   assert.ok(Math.abs(curve[0])<1e-6)
+   assert.ok(Math.abs(curve.at(-1)-10)<.1)
+   assert.ok(Math.abs(curve[9]-6)<.1)
+  }
+  const blank=api.saxMotion(plan,samples.map((_,j)=>api.saxEdge(plan,j/15,()=>0)))
+  assert.equal(blank.supported,0)
+  assert.equal(blank.frames[7],null)
+  assert.ok(blank.frames[0].pieces.every(Boolean))
+  assert.ok(blank.motion.series.every(s=>s.every(v=>v===null)))
+ }
+ const normal=api.saxPlan(ed,es,'mid',[{x:100,y:50},{x:50,y:100}])
+ const mirror=api.saxPlan(ed,es,'mid',[{x:100,y:50},{x:150,y:100}])
+ const rotated=api.saxPlan(ed,es,'mid',[{x:150,y:100},{x:100,y:50}])
+ normal.dirs.forEach(([x,y],i)=>{
+  assert.ok(Math.abs(mirror.dirs[i][0]+x)<1e-6&&Math.abs(mirror.dirs[i][1]-y)<1e-6)
+  assert.ok(Math.abs(rotated.dirs[i][0]+y)<1e-6&&Math.abs(rotated.dirs[i][1]-x)<1e-6)
+ })
+ assert.throws(()=>api.saxPlan(ed,es,'mid',[{x:120,y:55},{x:120,y:55}]))
+ const profile=(d,dx=0,dy=0,depth=20)=>{
+  const a=[55+dx,90+dy]
+  for(let j=1;j<=40;j++){
+   const k=Math.min(j,41-j)
+   a.push(55+dx+(j<=20?-16+(k>=8&&k<=13?d:0):16),90+dy-3*k)
+  }
+  return {profile:api.apicalProfile([...a,55+dx,30+dy],depth)}
+ }
+ const scan={frames:Array.from({length:10},(_,i)=>profile(i/3,i/2,-i/2)),T:10}
+ const b={ed:0,es:9}
+ const data=api.apicalMotion(scan,b)
+ assert.deepEqual(Array.from(data.ids),[14,16,9,12,3,6])
+ assert.deepEqual(Array.from(data.series,s=>s.at(-1)),[0,0,5,0,0,0])
+ assert.equal(api.apicalMotion(scan,{...b,flag:true}),null)
+ scan.frames[9]=profile(-3,0,0,19)
+ const weak=api.apicalMotion(scan,b)
+ assert.deepEqual(Array.from(weak.series,s=>s.at(-1)),[0,0,-5,0,null,null])
+ console.log('Named LV segments, signed motion, rotation, translation and weak borders passed')
 }

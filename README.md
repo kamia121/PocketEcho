@@ -1,4 +1,4 @@
-# PocketEcho 0.12.0
+# PocketEcho 0.13.0
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
@@ -12,11 +12,30 @@ A and B comparisons use the original full frame and the selected corrections. Th
 
 ## Review the LV border
 
-Open or record an A4C clip, select **LV**, and tap **Analyze LV EF**. Press **Play** to follow the estimated endocardial border over the analyzed interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Toggle **Loop scan** off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
+Open or record an A4C clip, select **LV**, and tap **Analyze LV EF**. Press **Play** to follow the estimated endocardial border during the selected ED to ES interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Collapse **LV segment motion** to loop the full scan. Toggle looping off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
 
-The open line follows the two visible LV walls. Amber indicates a partial trace or a red analysis warning. A partial trace omits both basal ends. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
+With the segment panel closed, the open line follows the two visible LV walls. Amber indicates a partial trace or a red analysis warning. A partial trace omits both basal ends. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
 
 Recorded playback uses FrameTracer and bidirectional patch matching between adjacent images. The worker groups identical consecutive images, checks contour shape and continuity, and blends consistent local displacements with the current prediction. It hides flagged ED and ES samples and their repeats. The ED and ES review images and EF still use the original BeatTracer estimates, which may differ from the playback overlay. The playback path does not follow individual myocardial tissue points, calculate strain, or classify regional wall motion. It runs locally after recorded analysis and needs no extra model.
+
+## Named LV segments
+
+Pause to see segment numbers beside the outline. Tap a name to isolate its arc, or tap again to see all arcs. Color identifies the region. The white dot follows the displayed sample along the ED to ES curve. The value beside the curve is the signed change at ES. Positive means inward. Use **ED** and **ES** to inspect the endpoints. The colors and numbers carry no normal or abnormal cutoffs.
+
+| Recorded view | Orientation and sampling | AHA segment numbers |
+| --- | --- | --- |
+| A4C | After LV analysis, check the RV side and tap **Pair** to switch beats. The RV switch swaps the labels only. | 3 and 9 inferoseptal, 6 and 12 anterolateral, 14 apical septal and 16 apical lateral |
+| Basal or mid PSAX | Trace both phases. Mark the anterior RV insertion, then the middle of the septum. | Basal 1 to 6 or mid 7 to 12, in order from anterior through anteroseptal, inferoseptal, inferior, inferolateral and anterolateral |
+| Apical PSAX | Trace both phases. Mark the middle of the anterior wall, then the middle of the septum. | 13 anterior, 14 septal, 15 inferior and 16 lateral |
+
+For PSAX select **LV**, choose ED and ES on the same beat and at a fixed slice level, then fit or draw both borders. Select the level below the tracing controls, press **Orient & track** and tap the two landmarks on the ED image. The second tap establishes which way to count around the cavity. Review the orientation even if all curves look smooth. Editing a phase or changing the level clears the previous tracking results.
+
+These are experimental geometric estimates. The names and numbering follow [AHA nomenclature](https://www.ahajournals.org/doi/pdf/10.1161/hc0402.102975) and [ASE/EACVI view conventions](https://asecho.org/wp-content/uploads/2016/02/2015_ChamberQuantificationREV.pdf). The measurement algorithm has no clinical validation.
+
+- **A4C** compares perpendicular distances to each frame's apex-to-base axis at corresponding chord levels. Apical, mid and basal regions use levels 1 to 7, 8 to 13 and 14 to 20. The display uses median inward displacement as a percentage of ED long-axis length. Flagged phase pairs are withheld. A glare warning can remain on an otherwise measurable pair.
+- **PSAX** uses 48 rays and a search center interpolated between the two manually traced centroids. A temporal edge search favors visible dark-to-bright transitions near the expected radius. The endpoint value comes from the two input traces, scaled by the ED equivalent diameter (twice the radius of a circle of equal area). Intermediate samples require image support. The angles stay fixed after orientation. Keep the view square, stable and at fixed zoom.
+- **Gaps** indicate missing support. A region needs both endpoints and at least 75% sample coverage, with no jump over 12 percentage points between adjacent valid samples. These are prototype checks. In SAX, dashed arcs on the endpoints show your traces for unsupported regions. Do not infer absent movement from a gap.
+- **Limitations** include off-axis views, changing depth, angle, rotation, papillary muscle interference, glare and uncertainty in the reference axis or center. The two views use different denominators. These values do not measure myocardial deformation or wall thickening. No RWMA diagnosis or wall motion score is produced. Existing EF and FAC calculations are unchanged.
 
 ## Quick A4C review
 

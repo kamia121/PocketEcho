@@ -10,6 +10,7 @@ el.beats.appendChild=o=>el.beats.options.push(o)
 for(const k of ['ED','ES'])el[k].getContext=el.c.getContext
 const pair=(ef,flag)=>({ed:2,es:20,ef,flag,drawable:true,pointsED:Array(84).fill(20),pointsES:Array(84).fill(25),issues:flag?['Review ED']:[]})
 sandbox.output={ef:60,grade:'red',reason:'Review ED',passed:2,screened:59,first:1,beats:[pair(83,true),pair(58,false),pair(60,false)]}
+vm.runInContext(fs.readFileSync('dist/motion.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/chambers.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/app.js','utf8'),sandbox)
 vm.runInContext("load(new Blob([]));moveTo=async t=>{v.currentTime=t};job=async()=>output",sandbox)
@@ -69,6 +70,25 @@ el.v.duration=1;el.bar.max=1
  assert.equal(callback,null)
  assert.equal(el.v.playbackRate,1)
  el.v.paused=true;el.v.currentTime=.1;el.walls.onclick()
+ // Use a centered A4C contour to check names, laterality and selection.
+ for(let j=0;j<50;j++){
+  const arc=[56,91]
+  for(let k=1;k<=40;k++)arc.push(k<=20?40+j*.1:72-j*.1,91-Math.min(k,41-k)*3)
+  sandbox.output.wall.points.set([...arc,56,31],j*84)
+ }
+ sandbox.output.wall.valid.fill(20)
+ el.motionPanel.open=true
+ await el.analyze.onclick()
+ assert.equal(el.segName0.textContent,'14 Apical septal')
+ assert.equal(el.segName5.textContent,'6 Basal anterolateral')
+ el.rvSide.onclick()
+ assert.equal(el.segName0.textContent,'16 Apical lateral')
+ el.segment1.onclick()
+ assert.equal(vmCall('track.selected'),1)
+ el.toES.onclick()
+ assert.equal(el.v.currentTime,.4)
+ el.beats.value='0';await el.beats.onchange()
+ assert.equal(el.motionGrid.hidden,true)
  el.la.onclick()
  assert.equal(el.wallReview.hidden,true)
  assert.equal(vmCall('track.on'),false)
@@ -123,6 +143,33 @@ el.v.duration=1;el.bar.max=1
   el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(width)
   assert.equal(el.result.textContent,'PSAX '+key.toUpperCase()+' FAC '+(100-width)+'.0%')
  }
+ // Isolate the SAX controller from the video decoder using a moving circle.
+ el.lv.onclick()
+ const ring=r=>Array.from({length:24},(_,i)=>({x:300+r*Math.cos(i*Math.PI/12),y:240+r*Math.sin(i*Math.PI/12)}))
+ sandbox.rings={ed:{time:0,points:ring(80)},es:{time:.3,points:ring(60)}}
+ vmCall('study.lv=traces=rings')
+ const oldCanvas=sandbox.document.createElement
+ sandbox.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){
+  const data=new Uint8Array(624*480*4)
+  for(let y=100;y<380;y++)for(let x=160;x<440;x++){
+   const i=(624*y+x)*4
+   data[i]=data[i+1]=data[i+2]=Math.hypot(x-300,y-240)>80-20*el.v.currentTime/.3?180:Math.round(el.v.currentTime*30)
+  }
+  return {data}
+ }})})
+ el.saxLevel.value='mid';el.saxLevel.onchange()
+ el.saxStart.onclick()
+ await vmCall('markSax({x:300,y:160})')
+ await vmCall('markSax({x:220,y:240})')
+ assert.equal(vmCall('track?.supported'),6,el.saxHelp.textContent)
+ assert.equal(el.segName0.textContent,'8 Anteroseptal')
+ assert.equal(el.reading0.textContent,'+12.5%')
+ assert.equal(el.cyclePair.hidden,true)
+ el.es.onclick();el.reset.onclick()
+ assert.equal(vmCall('track'),null)
+ assert.equal(el.wallReview.hidden,true)
+ sandbox.document.createElement=oldCanvas
+ console.log('SAX landmarks, segment labels and trace invalidation passed')
  switchView('sc4')
  el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
  el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)

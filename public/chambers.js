@@ -4,8 +4,11 @@ const emptyStudy=()=>({lv:{},rv:{},la:{},ra:{},notice:'',box:'1',guided:true})
 const volumeMode=()=>chamber==='lv'&&plane!=='psax'
 function changeView(){
  if(busy||!url)return
+ if(track?.on)$('walls').onclick()
  plane=$('plane').value
  study=studies[plane]??=emptyStudy()
+ track=study.cine||null
+ if(track)wallControls()
  $('boxSize').value=study.box
  choose('lv')
 }
@@ -13,6 +16,7 @@ let chamber='lv',study={},scaleMarks=[],scaling=false,pxPerCm=0,drag=null,lvPair
 const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
 function clearStudy(){
+ saxMarks=null;saxNote='';$('saxLevel').value='';$('saxBar').hidden=true
  autoScale=true;$('autoScale').checked=true;$('autoFrame').checked=true;$('longScan').checked=false
  plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
  $('flipAtria').checked=false;$('boxSize').value='1';$('autoProgress').hidden=true
@@ -24,7 +28,7 @@ function clearStudy(){
 }
 function choose(key){
  if(busy||!url)return
- v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
+ saxMarks=null;v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
  $('loupe').hidden=true;drawing=false;anchor=null;$('crop').textContent='Crop sector'
  if(picking)clearQuad()
  if(!lv&&track?.on)$('walls').onclick()
@@ -52,7 +56,7 @@ function valueFor(name){
 }
 function setPhase(key){
  if(!url||busy||v.seeking)return
- v.pause();scaling=false;drag=null;drawing=false;anchor=null
+ saxMarks=null;v.pause();scaling=false;drag=null;drawing=false;anchor=null
  if(picking)clearQuad()
  $('crop').textContent='Crop sector'
  if(track?.on)$('walls').onclick()
@@ -62,6 +66,7 @@ function setPhase(key){
  render()
 }
 function recordEdit(t){
+ if(plane==='psax'&&chamber==='lv')clearSax()
  t.undo??=[];t.undo.push({points:t.points.map(p=>({...p})),auto:t.auto,note:t.note})
  if(t.undo.length>40)t.undo.shift()
 }
@@ -81,6 +86,7 @@ function magnify(p){
 function startTouch(e){
  if(busy||v.seeking||!v.paused||!e.isPrimary||!url)return
  const p=handlePoint(e);if(!inside(p))return
+ if(saxMarks)return markSax(p)
  if(picking)return addCorner(p.x,p.y)
  if(drawing)return mark(p.x,p.y)
  if(scaling){
@@ -228,7 +234,7 @@ function initStudy(){
  $('manualLV').ontoggle=()=>{if(!$('manualLV').open&&lv)active='';render()}
  $('useTiming').onclick=()=>{if(lvPair)seek((lvPair.start||0)+lvPair.es/50)}
  $('scaleStart').onclick=()=>{
-  v.pause();active='';scaling=!scaling
+  saxMarks=null;v.pause();active='';scaling=!scaling
   if(scaling)scaleMarks=[]
   render()
  }
@@ -247,8 +253,8 @@ function initStudy(){
   if(inside(p)){Object.assign(drag.point,p);magnify(p);render()}
  }
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null;$('loupe').hidden=true;render()}
- $('undo').onclick=()=>{const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
- $('reset').onclick=()=>{if(isAtrium())study.notice='';delete traces[active];active='';render()}
+ $('undo').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
+ $('reset').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();if(isAtrium())study.notice='';delete traces[active];active='';render()}
 }
 
 const rvCacheName='rv-fac-v1:'+location.pathname.replace(/index\.html$/,'')
@@ -561,6 +567,7 @@ async function analyzePlane(single){
 // displacement and abrupt changes between adjacent samples.
 function guidedHelp(t){
  if(t?.auto)return 'Inspect the draft border. Drag points to adjust, tap to insert or undo to restore landmarks.'
+ if(plane==='psax'&&chamber==='lv')return 'For each phase tap 4 or more points around the LV, then fit the border. Or trace 6+ points manually. Use one beat.'
  if(plane==='psax')return 'Set ED and ES in one beat. For each phase, tap 4 or more points around the cavity in order. Include both RV tips and the septal curve. Fit the border or trace manually with 6+ points.'
  if(volumeMode())return 'Set ED and ES in one beat. Tap mitral hinge, apex, opposite hinge, then fit the border. Or trace manually from hinge to hinge with 6+ points.'
  return 'Set both phases. Mark at least 4 points from tricuspid hinge around the apex to the opposite hinge, then fit the border.'

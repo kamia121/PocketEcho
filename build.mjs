@@ -26,7 +26,7 @@ for(const [model, count] of [['rv',8],['plax',7]]){
 const entries=[]
 for(const name of readdirSync('dist').sort()){
  if(/^(rv|plax)-\d+\.bin$/.test(name))continue
- if(!/^(atria2?\.bin|plax\.json|rv\.json|chambers\.js|index\.html|manifest\.webmanifest|icon\.png|style\.css|.*LICENSE[\w.-]*|ort[\w.-]+|app\.js|worker\.js)$/.test(name))throw Error(name)
+ if(!/^(atria2?\.bin|plax\.json|rv\.json|motion\.js|chambers\.js|index\.html|manifest\.webmanifest|icon\.png|style\.css|.*LICENSE[\w.-]*|ort[\w.-]+|app\.js|worker\.js)$/.test(name))throw Error(name)
  const data=read('dist/'+name),sum=hash(data)
  if(checks[name]&&checks[name]!==sum)throw Error('Invalid runtime '+name)
  entries.push({name,url:name,size:data.length,sum})
