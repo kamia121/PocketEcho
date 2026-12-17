@@ -16,3 +16,18 @@ for(const [values,color] of [[[61],'red'],[[61,62],'yellow'],[[60,65,64],'green'
 }
 assert.throws(()=>ctx.assess({beats:[]},150))
 console.log('UI bindings and quality thresholds passed')
+// A plausible translated outline can pass the geometry test while tracking the wrong location.
+const displaced=p.map((x,i)=>i%2?x:x+18)
+const pair=(ef,es=p)=>({ef,ed:1,es:21,pointsED:p,pointsES:es})
+const reviewed=ctx.assess({points:Array(50).fill(p).flat(),beats:[pair(83,displaced),pair(58),pair(60)]},50)
+assert.equal(reviewed.ef,60)
+assert.equal(reviewed.screened,59)
+assert.equal(reviewed.grade,'red')
+assert.equal(reviewed.passed,2)
+assert.ok(reviewed.first!==0)
+assert.match(reviewed.beats[0].issues.join(' '),/ES contour/)
+const failed=ctx.assess({points:Array(50).fill(p).flat(),beats:[pair(60,displaced),pair(61,displaced)]},50)
+assert.equal(failed.screened,null)
+assert.equal(failed.passed,0)
+assert.equal(failed.grade,'red')
+console.log('Contour displacement, raw median and review selection passed')

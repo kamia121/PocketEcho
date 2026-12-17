@@ -4,7 +4,7 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#071420">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#73ead2"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="#061927" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.6.0</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#73ead2"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="#061927" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.6.1</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section>
 <div id=empty>
@@ -28,14 +28,14 @@
 <label><input type=checkbox id=denoise> Reduce speckle</label>
 <small>For oblique views, choose the actual image rectangle ratio and mark its corners. This replaces cropping. Skip if unknown.</small>
 <select id=aspect aria-label="Original width to height"><option value="1.33333333333">4:3</option><option value="1.77777777778">16:9</option><option value="1">1:1</option><option value="1.6">16:10</option><option value="1.25">5:4</option></select><button id=align>Mark corners</button></details></details><small id=proc></small></div><small id=light style="color:#ffca75;display:block;margin:6px 0"></small><small id=source></small><div id=msg role=status></div>
-<div id=report hidden><output id=median></output><small id=agreement></small><select id=beats aria-label="Review a phase pair"></select><div><figure><canvas id=ED></canvas><small>End-diastole</small></figure><figure><canvas id=ES></canvas><small>End-systole</small></figure></div>
- <small>Inspect both outlines. Experimental geometry checks only. View and border accuracy are unverified. Do not use for diagnosis or treatment.</small></div>
+<div id=report hidden><output id=median></output><small id=agreement></small><small id=selection role=status></small><select id=beats aria-label="Review a phase pair"></select><small id=pairNote></small><div><figure><canvas id=ED></canvas><small>End-diastole</small></figure><figure><canvas id=ES></canvas><small>End-systole</small></figure></div>
+ <button id=includePair disabled>Include this pair</button><small>Inspect both outlines. Experimental geometry checks only. View and border accuracy are unverified. Do not use for diagnosis or treatment.</small></div>
 <div hidden id=compare><strong>What changed?</strong><small id=changes></small>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><canvas id=before width=112 height=112></canvas><small>Original full frame</small></div><div><canvas id=after width=112 height=112></canvas><small id=afterLabel></small></div></div>
 <input id=compareBar type=range min=0 aria-label="Compare frames"><small id=compareTime></small>
 <div class=row><button id=replay>Replay comparison</button><label><input id=diff type=checkbox> Difference x8</label></div>
 <button hidden id=baseline>Compare original EF</button><small id=delta></small></div>
-<details><summary>How to read trace quality</summary><small>Raw median of all finite single-plane estimates, including flagged pairs. Red means a warning, one estimate or spread over 10 points. Green requires at least 3 estimates within 5 points and no warning. Other results are yellow. Repeated loops can agree even when wrong. These experimental checks do not establish accuracy or confirm an A4C view. Research only.</small></details> </section><aside><div class=readout><span>ON DEVICE</span><span>SimpsonEF</span></div>
+<details><summary>How to read trace quality</summary><small>Raw median of all finite single-plane estimates, including flagged pairs. Red means a warning, one estimate or spread over 10 points. Green requires at least 3 estimates within 5 points and no warning. Other results are yellow. Pair checks also compare borders against nearby frames. Changing your selection leaves the raw median and its warning unchanged. Repeated loops can agree even when wrong. These experimental checks do not establish accuracy or confirm an A4C view. Research only.</small></details> </section><aside><div class=readout><span>ON DEVICE</span><span>SimpsonEF</span></div>
 <div id=setup><div><small role=status id=offline>Preparing offline copy...</small><progress id=saveBar aria-label="Offline installation" max=100></progress><div id=meter></div></div><button id=verify disabled>Verify models</button></div>
 <small id=installHint hidden>On iPhone, tap Share, then Add to Home Screen. Open the icon online once and verify the models before going offline.</small>
 <p class=notice>Use deidentified clips only. Single-plane EF uses the first 4 seconds. Research only. Do not use for diagnosis or treatment.</p>

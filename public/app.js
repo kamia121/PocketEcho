@@ -34,195 +34,6 @@ function measure(p,lv){
 }
 if(typeof module!=='undefined')module.exports=measure
 
-/* SimpsonEF inference pipeline (browser and Node). Mirrors src/pipeline.py (SimpsonEF.analyse):
- *   frames (T x 112 x 112, uint8 grey) -> FrameTracer on every frame -> chords -> BeatFinder -> ED / ES of every beat
- *   -> BeatTracer on each beat's ED and ES windows -> Simpson's rule per beat -> median over beats -> conformal 90% interval;
- * analyseBiplane mirrors SimpsonEF.analyse_biplane (4- and 2-chamber views, FrameTracer tracings, one disk height).
- * Points use the tracing convention of EchoNet-Dynamic: x = column + 1, y = 112 - row.
- * The browser demo skips the 15-copy input averaging of src/pipeline.py (on VAL it changes R2 by less than 0.001). */
-(function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.SimpsonEF = factory();
-})(typeof self !== "undefined" ? self : this, function () {
-  "use strict";
-  const S = 112, NP = 42;
-
-  function chords(P, off) {                    // P: Float32Array of 42 x 2 points starting at off -> 20 widths + axis length
-    const out = new Float32Array(21);
-    for (let i = 0; i < 20; i++) {
-      const a = off + 2 * (1 + i), b = off + 2 * (40 - i);
-      out[i] = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1]);
-    }
-    out[20] = Math.hypot(P[off] - P[off + 82], P[off + 1] - P[off + 83]);
-    return out;
-  }
-
-  function volume(c) {                          // method of disks, pixel units (pi / 4 / 20 cancels in EF)
-    let s = 0;
-    for (let i = 0; i < 20; i++) s += c[i] * c[i];
-    return (Math.PI / 4) * s * c[20] / 20;
-  }
-
-  function windowStack(frames, T, t, offsets, dst, dstOff) {   // frames at t + offset, clipped to the clip, as channels in [0, 1]
-    const n = S * S;
-    for (let k = 0; k < offsets.length; k++) {
-      const f = Math.min(T - 1, Math.max(0, t + offsets[k]));
-      const src = f * n, d = dstOff + k * n;
-      for (let j = 0; j < n; j++) dst[d + j] = frames[src + j] / 255;
-    }
-  }
-
-  /* scipy.signal.find_peaks(x, prominence=p): local maxima (middle of plateaus) whose prominence is at least p. */
-  function findPeaks(x, prom) {
-    const n = x.length, peaks = [];
-    let i = 1;
-    while (i < n - 1) {
-      if (x[i - 1] < x[i]) {
-        let ahead = i + 1;
-        while (ahead < n - 1 && x[ahead] === x[i]) ahead++;
-        if (x[ahead] < x[i]) { peaks.push(Math.floor((i + ahead - 1) / 2)); i = ahead; }
-      }
-      i++;
-    }
-    return peaks.filter(function (p) {
-      let lmin = x[p], j = p - 1;
-      while (j >= 0 && x[j] <= x[p]) { if (x[j] < lmin) lmin = x[j]; j--; }
-      let rmin = x[p]; j = p + 1;
-      while (j < n && x[j] <= x[p]) { if (x[j] < rmin) rmin = x[j]; j++; }
-      return x[p] - Math.max(lmin, rmin) >= prom;
-    });
-  }
-
-  const sigmoid = function (v) { return 1 / (1 + Math.exp(-v)); };
-  function median(a) { const b = a.slice().sort(function (p, q) { return p - q; }); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
-
-  async function run(session, Tensor, data, dims) {
-    const feeds = {}; feeds[session.inputNames[0]] = new Tensor("float32", data, dims);
-    return await session.run(feeds);
-  }
-
-  /* Steps 1-2 for one view. frames: Uint8Array of T * 112 * 112; models: {frametracer, beatfinder, beattracer} ORT sessions;
-   * cfg: docs/models/config.json. Returns FrameTracer's points on every frame, the volume curve, BeatFinder's output and the beats. */
-  async function traceAndFindBeats(frames, T, models, Tensor, cfg, progress) {
-    const n = S * S, offA = cfg.frametracer_offsets, chunk = 4;
-    // 1. FrameTracer on every frame
-    const P = new Float32Array(T * NP * 2);
-    for (let s = 0; s < T; s += chunk) {
-      const m = Math.min(chunk, T - s), x = new Float32Array(m * offA.length * n);
-      for (let b = 0; b < m; b++) windowStack(frames, T, s + b, offA, x, b * offA.length * n);
-      const o = await run(models.frametracer, Tensor, x, [m, offA.length, S, S]);
-      P.set(o.points.data, s * NP * 2);
-      progress("frames", (s + m) / T,s+m,T);
-    }
-    const feats = new Float32Array(T * 21), vol = new Float32Array(T);
-    for (let t = 0; t < T; t++) { const c = chords(P, t * NP * 2); feats.set(c, t * 21); vol[t] = volume(c); }
-    // 2. BeatFinder on the whole clip; every ED peak with the first ES peak before the next ED peak
-    const fo = await run(models.beatfinder, Tensor, feats, [1, T, 21]);
-    const heat = fo.heat.data, q = Array.from(fo.ef.data).map(function (v) { return 100 * v; });
-    const hed = [0], hes = [0];
-    for (let t = 0; t < T; t++) { hed.push(sigmoid(heat[2 * t])); hes.push(sigmoid(heat[2 * t + 1])); }
-    hed.push(0); hes.push(0);
-    const ed = findPeaks(hed, cfg.peak_prominence).map(function (p) { return p - 1; });
-    const es = findPeaks(hes, cfg.peak_prominence).map(function (p) { return p - 1; });
-    let beats = [];
-    for (let i = 0; i < ed.length; i++) {
-      const nxt = i + 1 < ed.length ? ed[i + 1] : 1e9, c = es.filter(function (v) { return v > ed[i] && v < nxt; });
-      if (c.length) beats.push({ ed: ed[i], es: c[0] });
-    }
-    if (!beats.length) {                        // no ED -> ES pair: the frames of largest and smallest FrameTracer volume
-      let a = 0, b = 0;
-      for (let t = 1; t < T; t++) { if (vol[t] > vol[a]) a = t; if (vol[t] < vol[b]) b = t; }
-      beats = [{ ed: a, es: b, fallback: true }];
-    }
-    return { T: T, points: P, volume: Array.from(vol), beats: beats, edFrames: ed, esFrames: es,
-             efBeatFinder: q[0], q05: Math.min(q[1], q[2]), q95: Math.max(q[1], q[2]) };
-  }
-
-  /* Single plane (EchoNet-Dynamic convention): steps 1-2, BeatTracer on each beat, Simpson per beat, median, conformal interval. */
-  async function analyse(frames, T, models, Tensor, cfg, progress) {
-    progress = progress || function () {};
-    const r = await traceAndFindBeats(frames, T, models, Tensor, cfg, progress), n = S * S, offB = cfg.beattracer_offsets, cB = 2 * offB.length;
-    progress("pairs", 0,0,r.beats.length);
-    for (let k = 0; k < r.beats.length; k++) {
-      const b = r.beats[k], x = new Float32Array(cB * n);
-      windowStack(frames, T, b.ed, offB, x, 0); windowStack(frames, T, b.es, offB, x, offB.length * n);
-      const p = (await run(models.beattracer, Tensor, x, [1, cB, S, S])).points.data;
-      b.pointsED = Array.from(p.slice(0, NP * 2)); b.pointsES = Array.from(p.slice(NP * 2, 2 * NP * 2));
-      b.ef = 100 * (1 - volume(chords(p, NP * 2)) / volume(chords(p, 0)));
-      progress("pairs", (k + 1) / r.beats.length,k+1,r.beats.length);
-    }
-    r.ef = median(r.beats.map(function (b) { return b.ef; }));
-    const sc = (r.q95 - r.q05) / 2 + Math.abs(r.ef - r.efBeatFinder), Q = cfg.conformal_Q90;
-    r.lo = r.ef - Q * sc; r.hi = r.ef + Q * sc; r.mode = "single";
-    return r;
-  }
-
-  /* Biplane (CAMUS convention): steps 1-2 on each view, FrameTracer's ED and ES tracings, one disk height for both phases:
-   * EF = 1 - sum a_ES b_ES / sum a_ED b_ED. The i-th beat of one view is paired with the i-th of the other; median over pairs. */
-  async function analyseBiplane(f4, T4, f2, T2, models, Tensor, cfg, progress) {
-    progress = progress || function () {};
-    const pick = function (r) {
-      r.beats.forEach(function (b) {
-        b.pointsED = Array.from(r.points.slice(b.ed * NP * 2, (b.ed + 1) * NP * 2)); b.pointsES = Array.from(r.points.slice(b.es * NP * 2, (b.es + 1) * NP * 2));
-        b.ef = 100 * (1 - volume(chords(b.pointsES, 0)) / volume(chords(b.pointsED, 0)));
-      });
-      return r;
-    };
-    const a = pick(await traceAndFindBeats(f4, T4, models, Tensor, cfg, function (w, f) { progress(w + " (4-chamber)", f / 2); }));
-    const b = pick(await traceAndFindBeats(f2, T2, models, Tensor, cfg, function (w, f) { progress(w + " (2-chamber)", 0.5 + f / 2); }));
-    const efs = [];
-    for (let i = 0; i < Math.min(a.beats.length, b.beats.length); i++) {
-      const aE = chords(a.beats[i].pointsED, 0), aS = chords(a.beats[i].pointsES, 0), bE = chords(b.beats[i].pointsED, 0), bS = chords(b.beats[i].pointsES, 0);
-      let num = 0, den = 0;
-      for (let j = 0; j < 20; j++) { num += aS[j] * bS[j]; den += aE[j] * bE[j]; }
-      efs.push(100 * (1 - num / den));
-    }
-    return { mode: "biplane", ef: median(efs), beatEF: efs, views: { "4CH": a, "2CH": b } };
-  }
-
-  return { analyse: analyse, analyseBiplane: analyseBiplane, findPeaks: findPeaks, chords: chords, volume: volume, S: S };
-});
-
-
-const config={
- "frametracer_offsets": [
-  -24,
-  -20,
-  -16,
-  -12,
-  -8,
-  -4,
-  0,
-  4,
-  8,
-  12,
-  16,
-  20,
-  24
- ],
- "beattracer_offsets": [
-  -24,
-  -20,
-  -16,
-  -12,
-  -8,
-  -4,
-  0,
-  4,
-  8,
-  12,
-  16,
-  20,
-  24
- ],
- "fps": 50,
- "size": 112,
- "peak_prominence": 0.1,
- "conformal_Q90": 0.8543990912411858,
- "interval": "EF +- Q90 * ((q95 - q05) / 2 + |EF_formula - EF_beatfinder|), EF in points",
- "fallback": "no ED -> ES pair: frames of largest and smallest FrameTracer volume"
-}
-const modelNames=['frametracer','beatfinder','beattracer']
 function square(w,h){
  const k=112/Math.max(w,h),dx=(112-w*k)/2,dy=(112-h*k)/2
  return {k,dx,dy,map:(p,i)=>[(p[i*2]-.5-dx)/k,(112.5-p[i*2+1]-dy)/k]}
@@ -235,34 +46,6 @@ function suspect(p){
  for(let i=1;i<=20;i++)if(dist(i,41-i)>1.15*L)return true
  return false
 }
-function assess(r,frames){
- const reasons=new Set()
- for(const b of r.beats){
-  const why=[]
-  if(b.fallback)why.push('Fallback frames, no paired beat')
-  if(b.es<=b.ed)why.push('Uncertain phase order')
-  if(!Number.isFinite(b.ef)||b.ef<=0||b.ef>=100)why.push('EF outside expected bounds')
-  b.drawable=[b.ed,b.es].every(i=>Number.isInteger(i)&&i>=0&&i<frames)&&
-   [b.pointsED,b.pointsES].every(a=>a?.length===84&&a.every(Number.isFinite))
-  if(!b.drawable||suspect(b.pointsED)||suspect(b.pointsES))why.push('Check contour geometry')
-  b.flag=!!why.length
-  why.forEach(x=>reasons.add(x))
- }
- const e=r.beats.map(b=>b.ef).filter(Number.isFinite).sort((a,b)=>a-b)
- if(!e.length)throw Error('No finite Simpson EF returned. Try another clip.')
- const n=e.length,m=n>>1,span=e[n-1]-e[0]
- r.ef=n%2?e[m]:e[m-1]/2+e[m]/2
- if(n===1)reasons.add('Only one estimate')
- if(span>10)reasons.add('Wide variation')
- r.grade=reasons.size?'red':n>=3&&span<=5?'green':'yellow'
- r.reason=[...reasons,n+' estimate'+(n===1?'':'s'),...(n>1?['Range '+e[0].toFixed(1)+' to '+e[n-1].toFixed(1)+'% ('+span.toFixed(1)+' points)']:[])].join(' · ')
- return r
-}
-async function infer(data,T,models,Tensor,progress,api){
- if(T<50||T>200||data.length!==T*112*112)throw Error('Use a 1 to 4 second A4C segment.')
- return assess(await api.analyse(data,T,models,Tensor,config,progress),T)
-}
-if(typeof module!=='undefined')module.exports={square,assess,infer,config}
 // Map a rectified image back to four clockwise video coordinates.
 function project(q){
  const [a,b,c,d]=q
@@ -499,7 +282,7 @@ function inferMeter(id,stage,f,count,total){
  const trace=stage==='frames'
  meterFor(id,trace?20+65*f:85+13*f,(trace?'Tracing frames ':'Checking ED/ES pairs ')+count+' / '+total)
 }
-function resetAI(){terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
+function resetAI(){$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
  for(const id of ['ED','ES']){$(id).width=1;$(id).height=1}
@@ -525,7 +308,7 @@ function drawReview(id,p,index){
  for(let i=0;i<=20;i++){g.moveTo(...pt(i));g.lineTo(...pt(41-i))}
  g.stroke()
 }
-function lock(b){busy=b;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
+function lock(b){busy=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
  for(const id of ['suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
  $('screen').inert=b;$('manual').inert=b;tools()
 }
@@ -569,14 +352,38 @@ document.getElementById('analyze').onclick=async()=>{
   }
   checkpoint('drawing contours')
   meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r);lightFor('agreement',r.grade,agreement(r)+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
+  const included=new Set(r.beats.filter(b=>!b.flag))
+  let edited=false
+  function summary(){
+   const values=[...included].map(b=>b.ef).sort((a,b)=>a-b),n=values.length
+   const count=n+' of '+r.beats.length+' pairs'
+   const median=n?(values[(n-1)>>1]+values[n>>1])/2:null
+   $('selection').textContent=edited?(n?'Your selection: '+median.toFixed(1)+'% ('+count+')':'No pairs selected'):
+    r.passed===r.beats.length?count+' passed pair checks.':
+    count+' passed pair checks.'+(Number.isFinite(r.screened)&&!glare&&!pipe.missed()?' Screened median: '+r.screened.toFixed(1)+'%':'')
+   r.beats.forEach((b,i)=>{
+    $('beats').options[i].text=(included.has(b)?'Included':'Excluded')+' / '+(i+1)+' / '+(Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':'')
+   })
+   const b=r.beats[+$('beats').value]
+   $('includePair').textContent=included.has(b)?'Exclude this pair':'Include this pair'
+  }
   async function review(i){
    lock(true);$('beats').disabled=true
    try{
     const beat=r.beats[i]
+    $('includePair').onclick=null
+    $('pairNote').textContent=(beat.ed/50).toFixed(2)+' to '+(beat.es/50).toFixed(2)+' s · '+(beat.issues.join('. ')||'Check both outlines before including.')
+    $('pairNote').className=beat.flag?'red':''
+    summary()
     for(const key of ['ED','ES'])$(key).width=1
     if(!beat.drawable)throw Error('Contours unavailable for this pair.')
     for(const phase of ['ES','ED']){
      check();await moveTo(beat[phase.toLowerCase()]/50);check();drawReview(phase,beat['points'+phase],beat[phase.toLowerCase()])
+    }
+    if(Number.isFinite(beat.ef))$('includePair').onclick=()=>{
+     if(busy||id!==runId)return
+     if(included.has(beat))included.delete(beat);else included.add(beat)
+     edited=true;summary()
     }
     $('report').hidden=false
    }catch(e){if(id===runId){
@@ -590,7 +397,7 @@ document.getElementById('analyze').onclick=async()=>{
   $('beats').onchange=()=>review(+$('beats').value).catch(e=>{if(id===runId){$('report').hidden=true;status(e.message)}})
   $('median').textContent='Raw LV EF '+r.ef.toFixed(1)+'%'
   $('median').className=r.grade;$('report').hidden=false
-  const first=Math.max(0,r.beats.findIndex(b=>b.flag));$('beats').value=String(first);await review(first)
+  const first=r.first;$('beats').value=String(first);await review(first)
   check();meterFor('state',100,'Complete · '+T+' frames · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
  }catch(e){if(id===runId){meterFor('state',null,'');lightFor('state','red','No EF. '+e.message);$('report').hidden=true}}
  finally{if(id===runId){checkpoint('');lock(false)}}
@@ -669,7 +476,7 @@ function markWall(){
  const j=Math.round(v.currentTime*50)
  if(j>=track.T)return
  const p=track.exact.get(j)||track.points.subarray(j*84,j*84+84)
- if(suspect(p))return
+ if(track.flagged.has(j)||suspect(p))return
  const z=zone(),q=square(z.w,z.h)
  ctx.save()
  ctx.lineWidth=2/fit().scale
@@ -688,15 +495,15 @@ function follow(){
 }
 function keepTrace(r){
  if(r.beats.some(b=>!b.drawable))return
- const exact=new Map()
- for(const b of r.beats){exact.set(b.ed,b.pointsED);exact.set(b.es,b.pointsES)}
- track={points:r.points,exact,T:r.T,on:false}
+ const exact=new Map(),flagged=new Set()
+ for(const b of r.beats){if(b.flag){flagged.add(b.ed);flagged.add(b.es)}else{exact.set(b.ed,b.pointsED);exact.set(b.es,b.pointsES)}}
+ track={points:r.points,exact,flagged,T:r.T,on:false}
  $('walls').disabled=false
 }
 $('walls').onclick=()=>{
  if(!track)return
  track.on=!track.on;$('walls').textContent=track.on?'Hide LV trace':'Show LV trace'
- $('trackinfo').textContent=track.on?'Blue shows frame estimates. Green shows measured phases. Check the border throughout playback.':''
+ $('trackinfo').textContent=track.on?'Blue shows frame estimates. Green shows unflagged phases. Flagged phases are hidden during playback. Check the border throughout playback.':''
  render();follow()
 }
 v.addEventListener('play',follow)

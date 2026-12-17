@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: node build.mjs && node tests/check.mjs
+      - run: node build.mjs && node tests/check.mjs && node tests/review.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

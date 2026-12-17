@@ -198,6 +198,33 @@ function suspect(p){
  for(let i=1;i<=20;i++)if(dist(i,41-i)>1.15*L)return true
  return false
 }
+// Compare BeatTracer to the coordinate-wise median of FrameTracer in +/-40 ms.
+// Use the reference long axis so a stray apex cannot inflate the denominator.
+function drift(points,index,p){
+ if(!points||points.length<84)return false
+ const start=Math.max(0,index-2),end=Math.min(points.length/84,index+3)
+ const q=[]
+ for(let k=0;k<84;k++){
+  const xs=[]
+  for(let t=start;t<end;t++)xs.push(points[t*84+k])
+  if(!xs.length||!xs.every(Number.isFinite))return true
+  xs.sort((a,b)=>a-b)
+  q.push((xs[(xs.length-1)>>1]+xs[xs.length>>1])/2)
+ }
+ const L=Math.hypot(q[0]-q[82],q[1]-q[83])
+ if(L<5)return true
+ let outside=0
+ for(let j=0;j<84;j+=2){
+  const ratio=Math.hypot(p[j]-q[j],p[j+1]-q[j+1])/L
+  if(ratio>.32)return true
+  if(ratio>.18)outside++
+ }
+ return outside>=5
+}
+function middle(values){
+ const a=values.slice().sort((x,y)=>x-y)
+ return a.length?(a[(a.length-1)>>1]+a[a.length>>1])/2:null
+}
 function assess(r,frames){
  const reasons=new Set()
  for(const b of r.beats){
@@ -208,6 +235,10 @@ function assess(r,frames){
   b.drawable=[b.ed,b.es].every(i=>Number.isInteger(i)&&i>=0&&i<frames)&&
    [b.pointsED,b.pointsES].every(a=>a?.length===84&&a.every(Number.isFinite))
   if(!b.drawable||suspect(b.pointsED)||suspect(b.pointsES))why.push('Check contour geometry')
+  if(b.drawable)for(const phase of ['ED','ES']){
+   if(drift(r.points,b[phase.toLowerCase()],b['points'+phase]))why.push(phase+' contour disagrees with nearby frames')
+  }
+  b.issues=why
   b.flag=!!why.length
   why.forEach(x=>reasons.add(x))
  }
@@ -215,6 +246,15 @@ function assess(r,frames){
  if(!e.length)throw Error('No finite Simpson EF returned. Try another clip.')
  const n=e.length,m=n>>1,span=e[n-1]-e[0]
  r.ef=n%2?e[m]:e[m-1]/2+e[m]/2
+ const passing=r.beats.filter(b=>!b.flag)
+ r.passed=passing.length
+ const center=middle(passing.map(b=>b.ef))
+ r.screened=passing.length>=2&&passing.length>r.beats.length/2&&
+  Math.max(...passing.map(b=>b.ef))-Math.min(...passing.map(b=>b.ef))<=10?center:null
+ const choices=passing.length?passing:r.beats.filter(b=>b.drawable&&Number.isFinite(b.ef))
+ const target=center??r.ef
+ const selected=choices.sort((a,b)=>Math.abs(a.ef-target)-Math.abs(b.ef-target))[0]
+ r.first=selected?r.beats.indexOf(selected):0
  if(n===1)reasons.add('Only one estimate')
  if(span>10)reasons.add('Wide variation')
  r.grade=reasons.size?'red':n>=3&&span<=5?'green':'yellow'
@@ -382,8 +422,10 @@ self.onmessage=async({data:d})=>{
   }
   if(d.type==='recorded'){self.postMessage({result:r});return}
   if(d.glare){r.grade='red';r.reason='Possible glare. '+r.reason}
-  const pair=r.beats.filter(b=>b.drawable&&Number.isFinite(b.ef)).sort((a,b)=>Math.abs(a.ef-r.ef)-Math.abs(b.ef-r.ef))[0]
+  const pair=r.beats[r.first]?.drawable?r.beats[r.first]:null
+  r.reason+= ' · '+r.passed+'/'+r.beats.length+' passed pair checks.'
   if(!pair){self.postMessage({seq,end,ef:r.ef,grade:'red',detail:'No drawable contours. '+r.reason});return}
+  r.reason+=' Shown pair '+(r.first+1)+(pair.flag?' (flagged)':'')+'.'
   const grab=i=>data.slice(i*12544,(i+1)*12544)
   self.postMessage({seq,end,ef:r.ef,grade:r.grade,detail:agreement(r),pair,a:grab(pair.ed),b:grab(pair.es)})
  }catch(e){self.postMessage({type:'error',message:e.message})}

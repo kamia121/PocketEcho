@@ -21,3 +21,9 @@ No recording upload endpoint, analytics, or saved case history. The phone reques
 Use Node 24. Run `node build.mjs && node tests/check.mjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back by reverting the offending commit on main.
 
 The separate inference job uses ffmpeg, curl and `node --experimental-vm-modules tests/model.cjs`. It downloads a checksum-pinned [educational clip from Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cardiogenic-shock-following-administration-of-propofol-and-fentanyl-in-a-healthy-woman-a-case-report-1752-1947-5-382-S3.ogv) and tests it alongside a blank negative control. This is software regression testing only.
+
+## Pair review (0.6.1)
+
+The raw EF includes all finite pairs. The first review shows the unflagged pair closest to the unflagged median when one is available. If all fail, inspect the red warning and retake the clip. An optional screened median appears for partially flagged recordings when at least two pairs pass, a majority pass, their range is at most 10 percentage points, and there is no detected glare or stabilization failure. Including or excluding a pair changes only the separate selection median. The raw EF and quality warning stay visible.
+
+The worker compares each ED and ES trace to the coordinate-wise median of up to five FrameTracer predictions centered on that phase. It flags a displacement above 32% of the reference long axis at one point or above 18% at five or more points. These are experimental heuristics. Both tracers can fail together. Variation across beats can be real, and removing beats can bias the result. There is no clinical validation or change to trained weights.
