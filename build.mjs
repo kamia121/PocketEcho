@@ -1,0 +1,20 @@
+import {readFileSync as read,writeFileSync as write,cpSync,readdirSync,rmSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+const hash=data=>createHash('sha256').update(data).digest('hex')
+const checks=JSON.parse(read('checksums.json'))
+const sizes={'beatfinder.onnx':2132650,'beattracer.onnx':10206418,'frametracer.onnx':5782508}
+const upstream='https://raw.githubusercontent.com/gowthamaanp/simpsonef/b78e18dc0371458f59a6b3df7089c60c7e797cbf/docs/models/'
+rmSync('dist',{recursive:true,force:true})
+cpSync('public','dist',{recursive:true,filter:p=>!p.endsWith('.DS_Store')})
+const entries=[]
+for(const name of readdirSync('dist').sort()){
+ if(!/^(index\.html|manifest\.webmanifest|icon\.png|style\.css|.*LICENSE[\w.-]*|ort[\w.-]+|app\.js|worker\.js)$/.test(name))throw Error(name)
+ const data=read('dist/'+name),sum=hash(data)
+ if(checks[name]&&checks[name]!==sum)throw Error('Invalid runtime '+name)
+ entries.push({name,url:name,size:data.length,sum})
+}
+for(const [name,size] of Object.entries(sizes))entries.push({name,url:upstream+name,size,sum:checks[name]})
+const sw=read('src/sw.js','utf8')
+const id=hash(sw+JSON.stringify(entries)).slice(0,16)
+write('dist/sw.js','const id='+JSON.stringify(id)+', entries='+JSON.stringify(entries)+';\n'+sw)
+console.log('PocketEcho build',id)

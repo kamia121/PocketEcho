@@ -1,0 +1,390 @@
+/* SimpsonEF inference pipeline (browser and Node). Mirrors src/pipeline.py (SimpsonEF.analyse):
+ *   frames (T x 112 x 112, uint8 grey) -> FrameTracer on every frame -> chords -> BeatFinder -> ED / ES of every beat
+ *   -> BeatTracer on each beat's ED and ES windows -> Simpson's rule per beat -> median over beats -> conformal 90% interval;
+ * analyseBiplane mirrors SimpsonEF.analyse_biplane (4- and 2-chamber views, FrameTracer tracings, one disk height).
+ * Points use the tracing convention of EchoNet-Dynamic: x = column + 1, y = 112 - row.
+ * The browser demo skips the 15-copy input averaging of src/pipeline.py (on VAL it changes R2 by less than 0.001). */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.SimpsonEF = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  const S = 112, NP = 42;
+
+  function chords(P, off) {                    // P: Float32Array of 42 x 2 points starting at off -> 20 widths + axis length
+    const out = new Float32Array(21);
+    for (let i = 0; i < 20; i++) {
+      const a = off + 2 * (1 + i), b = off + 2 * (40 - i);
+      out[i] = Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1]);
+    }
+    out[20] = Math.hypot(P[off] - P[off + 82], P[off + 1] - P[off + 83]);
+    return out;
+  }
+
+  function volume(c) {                          // method of disks, pixel units (pi / 4 / 20 cancels in EF)
+    let s = 0;
+    for (let i = 0; i < 20; i++) s += c[i] * c[i];
+    return (Math.PI / 4) * s * c[20] / 20;
+  }
+
+  function windowStack(frames, T, t, offsets, dst, dstOff) {   // frames at t + offset, clipped to the clip, as channels in [0, 1]
+    const n = S * S;
+    for (let k = 0; k < offsets.length; k++) {
+      const f = Math.min(T - 1, Math.max(0, t + offsets[k]));
+      const src = f * n, d = dstOff + k * n;
+      for (let j = 0; j < n; j++) dst[d + j] = frames[src + j] / 255;
+    }
+  }
+
+  /* scipy.signal.find_peaks(x, prominence=p): local maxima (middle of plateaus) whose prominence is at least p. */
+  function findPeaks(x, prom) {
+    const n = x.length, peaks = [];
+    let i = 1;
+    while (i < n - 1) {
+      if (x[i - 1] < x[i]) {
+        let ahead = i + 1;
+        while (ahead < n - 1 && x[ahead] === x[i]) ahead++;
+        if (x[ahead] < x[i]) { peaks.push(Math.floor((i + ahead - 1) / 2)); i = ahead; }
+      }
+      i++;
+    }
+    return peaks.filter(function (p) {
+      let lmin = x[p], j = p - 1;
+      while (j >= 0 && x[j] <= x[p]) { if (x[j] < lmin) lmin = x[j]; j--; }
+      let rmin = x[p]; j = p + 1;
+      while (j < n && x[j] <= x[p]) { if (x[j] < rmin) rmin = x[j]; j++; }
+      return x[p] - Math.max(lmin, rmin) >= prom;
+    });
+  }
+
+  const sigmoid = function (v) { return 1 / (1 + Math.exp(-v)); };
+  function median(a) { const b = a.slice().sort(function (p, q) { return p - q; }); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
+
+  async function run(session, Tensor, data, dims) {
+    const feeds = {}; feeds[session.inputNames[0]] = new Tensor("float32", data, dims);
+    return await session.run(feeds);
+  }
+
+  /* Steps 1-2 for one view. frames: Uint8Array of T * 112 * 112; models: {frametracer, beatfinder, beattracer} ORT sessions;
+   * cfg: docs/models/config.json. Returns FrameTracer's points on every frame, the volume curve, BeatFinder's output and the beats. */
+  async function traceAndFindBeats(frames, T, models, Tensor, cfg, progress) {
+    const n = S * S, offA = cfg.frametracer_offsets, chunk = 4;
+    // 1. FrameTracer on every frame
+    const P = new Float32Array(T * NP * 2);
+    for (let s = 0; s < T; s += chunk) {
+      const m = Math.min(chunk, T - s), x = new Float32Array(m * offA.length * n);
+      for (let b = 0; b < m; b++) windowStack(frames, T, s + b, offA, x, b * offA.length * n);
+      const o = await run(models.frametracer, Tensor, x, [m, offA.length, S, S]);
+      P.set(o.points.data, s * NP * 2);
+      progress("frames", (s + m) / T,s+m,T);
+    }
+    const feats = new Float32Array(T * 21), vol = new Float32Array(T);
+    for (let t = 0; t < T; t++) { const c = chords(P, t * NP * 2); feats.set(c, t * 21); vol[t] = volume(c); }
+    // 2. BeatFinder on the whole clip; every ED peak with the first ES peak before the next ED peak
+    const fo = await run(models.beatfinder, Tensor, feats, [1, T, 21]);
+    const heat = fo.heat.data, q = Array.from(fo.ef.data).map(function (v) { return 100 * v; });
+    const hed = [0], hes = [0];
+    for (let t = 0; t < T; t++) { hed.push(sigmoid(heat[2 * t])); hes.push(sigmoid(heat[2 * t + 1])); }
+    hed.push(0); hes.push(0);
+    const ed = findPeaks(hed, cfg.peak_prominence).map(function (p) { return p - 1; });
+    const es = findPeaks(hes, cfg.peak_prominence).map(function (p) { return p - 1; });
+    let beats = [];
+    for (let i = 0; i < ed.length; i++) {
+      const nxt = i + 1 < ed.length ? ed[i + 1] : 1e9, c = es.filter(function (v) { return v > ed[i] && v < nxt; });
+      if (c.length) beats.push({ ed: ed[i], es: c[0] });
+    }
+    if (!beats.length) {                        // no ED -> ES pair: the frames of largest and smallest FrameTracer volume
+      let a = 0, b = 0;
+      for (let t = 1; t < T; t++) { if (vol[t] > vol[a]) a = t; if (vol[t] < vol[b]) b = t; }
+      beats = [{ ed: a, es: b, fallback: true }];
+    }
+    return { T: T, points: P, volume: Array.from(vol), beats: beats, edFrames: ed, esFrames: es,
+             efBeatFinder: q[0], q05: Math.min(q[1], q[2]), q95: Math.max(q[1], q[2]) };
+  }
+
+  /* Single plane (EchoNet-Dynamic convention): steps 1-2, BeatTracer on each beat, Simpson per beat, median, conformal interval. */
+  async function analyse(frames, T, models, Tensor, cfg, progress) {
+    progress = progress || function () {};
+    const r = await traceAndFindBeats(frames, T, models, Tensor, cfg, progress), n = S * S, offB = cfg.beattracer_offsets, cB = 2 * offB.length;
+    progress("pairs", 0,0,r.beats.length);
+    for (let k = 0; k < r.beats.length; k++) {
+      const b = r.beats[k], x = new Float32Array(cB * n);
+      windowStack(frames, T, b.ed, offB, x, 0); windowStack(frames, T, b.es, offB, x, offB.length * n);
+      const p = (await run(models.beattracer, Tensor, x, [1, cB, S, S])).points.data;
+      b.pointsED = Array.from(p.slice(0, NP * 2)); b.pointsES = Array.from(p.slice(NP * 2, 2 * NP * 2));
+      b.ef = 100 * (1 - volume(chords(p, NP * 2)) / volume(chords(p, 0)));
+      progress("pairs", (k + 1) / r.beats.length,k+1,r.beats.length);
+    }
+    r.ef = median(r.beats.map(function (b) { return b.ef; }));
+    const sc = (r.q95 - r.q05) / 2 + Math.abs(r.ef - r.efBeatFinder), Q = cfg.conformal_Q90;
+    r.lo = r.ef - Q * sc; r.hi = r.ef + Q * sc; r.mode = "single";
+    return r;
+  }
+
+  /* Biplane (CAMUS convention): steps 1-2 on each view, FrameTracer's ED and ES tracings, one disk height for both phases:
+   * EF = 1 - sum a_ES b_ES / sum a_ED b_ED. The i-th beat of one view is paired with the i-th of the other; median over pairs. */
+  async function analyseBiplane(f4, T4, f2, T2, models, Tensor, cfg, progress) {
+    progress = progress || function () {};
+    const pick = function (r) {
+      r.beats.forEach(function (b) {
+        b.pointsED = Array.from(r.points.slice(b.ed * NP * 2, (b.ed + 1) * NP * 2)); b.pointsES = Array.from(r.points.slice(b.es * NP * 2, (b.es + 1) * NP * 2));
+        b.ef = 100 * (1 - volume(chords(b.pointsES, 0)) / volume(chords(b.pointsED, 0)));
+      });
+      return r;
+    };
+    const a = pick(await traceAndFindBeats(f4, T4, models, Tensor, cfg, function (w, f) { progress(w + " (4-chamber)", f / 2); }));
+    const b = pick(await traceAndFindBeats(f2, T2, models, Tensor, cfg, function (w, f) { progress(w + " (2-chamber)", 0.5 + f / 2); }));
+    const efs = [];
+    for (let i = 0; i < Math.min(a.beats.length, b.beats.length); i++) {
+      const aE = chords(a.beats[i].pointsED, 0), aS = chords(a.beats[i].pointsES, 0), bE = chords(b.beats[i].pointsED, 0), bS = chords(b.beats[i].pointsES, 0);
+      let num = 0, den = 0;
+      for (let j = 0; j < 20; j++) { num += aS[j] * bS[j]; den += aE[j] * bE[j]; }
+      efs.push(100 * (1 - num / den));
+    }
+    return { mode: "biplane", ef: median(efs), beatEF: efs, views: { "4CH": a, "2CH": b } };
+  }
+
+  return { analyse: analyse, analyseBiplane: analyseBiplane, findPeaks: findPeaks, chords: chords, volume: volume, S: S };
+});
+
+const config={
+ "frametracer_offsets": [
+  -24,
+  -20,
+  -16,
+  -12,
+  -8,
+  -4,
+  0,
+  4,
+  8,
+  12,
+  16,
+  20,
+  24
+ ],
+ "beattracer_offsets": [
+  -24,
+  -20,
+  -16,
+  -12,
+  -8,
+  -4,
+  0,
+  4,
+  8,
+  12,
+  16,
+  20,
+  24
+ ],
+ "fps": 50,
+ "size": 112,
+ "peak_prominence": 0.1,
+ "conformal_Q90": 0.8543990912411858,
+ "interval": "EF +- Q90 * ((q95 - q05) / 2 + |EF_formula - EF_beatfinder|), EF in points",
+ "fallback": "no ED -> ES pair: frames of largest and smallest FrameTracer volume"
+}
+const modelNames=['frametracer','beatfinder','beattracer']
+function square(w,h){
+ const k=112/Math.max(w,h),dx=(112-w*k)/2,dy=(112-h*k)/2
+ return {k,dx,dy,map:(p,i)=>[(p[i*2]-.5-dx)/k,(112.5-p[i*2+1]-dy)/k]}
+}
+function suspect(p){
+ const dist=(a,b)=>Math.hypot(p[2*a]-p[2*b],p[2*a+1]-p[2*b+1])
+ const L=dist(0,41)
+ if(!Number.isFinite(L)||L<5||p.some(x=>x<1.5||x>111))return true
+ for(let i=0;i<40;i++)if(i!==20&&dist(i,i+1)>.30*L)return true
+ for(let i=1;i<=20;i++)if(dist(i,41-i)>1.15*L)return true
+ return false
+}
+function assess(r,frames){
+ const reasons=new Set()
+ for(const b of r.beats){
+  const why=[]
+  if(b.fallback)why.push('Fallback frames, no paired beat')
+  if(b.es<=b.ed)why.push('Uncertain phase order')
+  if(!Number.isFinite(b.ef)||b.ef<=0||b.ef>=100)why.push('EF outside expected bounds')
+  b.drawable=[b.ed,b.es].every(i=>Number.isInteger(i)&&i>=0&&i<frames)&&
+   [b.pointsED,b.pointsES].every(a=>a?.length===84&&a.every(Number.isFinite))
+  if(!b.drawable||suspect(b.pointsED)||suspect(b.pointsES))why.push('Check contour geometry')
+  b.flag=!!why.length
+  why.forEach(x=>reasons.add(x))
+ }
+ const e=r.beats.map(b=>b.ef).filter(Number.isFinite).sort((a,b)=>a-b)
+ if(!e.length)throw Error('No finite Simpson EF returned. Try another clip.')
+ const n=e.length,m=n>>1,span=e[n-1]-e[0]
+ r.ef=n%2?e[m]:e[m-1]/2+e[m]/2
+ if(n===1)reasons.add('Only one estimate')
+ if(span>10)reasons.add('Wide variation')
+ r.grade=reasons.size?'red':n>=3&&span<=5?'green':'yellow'
+ r.reason=[...reasons,n+' estimate'+(n===1?'':'s'),...(n>1?['Range '+e[0].toFixed(1)+' to '+e[n-1].toFixed(1)+'% ('+span.toFixed(1)+' points)']:[])].join(' · ')
+ return r
+}
+async function infer(data,T,models,Tensor,progress,api){
+ if(T<50||T>200||data.length!==T*112*112)throw Error('Use a 1 to 4 second A4C segment.')
+ return assess(await api.analyse(data,T,models,Tensor,config,progress),T)
+}
+if(typeof module!=='undefined')module.exports={square,assess,infer,config}
+// Map a rectified image back to four clockwise video coordinates.
+function project(q){
+ const [a,b,c,d]=q
+ for(let i=0;i<4;i++){
+  const p=q[i],r=q[(i+1)%4],s=q[(i+2)%4]
+  if((r.x-p.x)*(s.y-p.y)-(r.y-p.y)*(s.x-p.x)<=0)throw Error('Select a convex rectangle clockwise from the top left.')
+ }
+ const u=b.x-c.x,v=d.x-c.x,m=b.y-c.y,n=d.y-c.y
+ const x=a.x-b.x+c.x-d.x,y=a.y-b.y+c.y-d.y
+ const den=u*n-v*m,g=(x*n-v*y)/den,h=(u*y-x*m)/den
+ if(Math.max(Math.abs(g),Math.abs(h))>.48||1+g+h<.55)throw Error('Angle too steep. Face the screen more directly.')
+ return (s,t)=>{
+  const w=1+g*s+h*t
+  return [(a.x+(b.x*(1+g)-a.x)*s+(d.x*(1+h)-a.x)*t)/w,(a.y+(b.y*(1+g)-a.y)*s+(d.y*(1+h)-a.y)*t)/w]
+ }
+}
+function plane(z,quad,ratio){
+ const w=quad?ratio:z.w,h=quad?1:z.h
+ const map=quad?project(quad):(u,v)=>[z.x+u*w,z.y+v*h]
+ const sq=square(w,h)
+ return {w,h,map,sq,point(p,i,shift){
+  const [x,y]=sq.map(p,i),xy=map(x/w,y/h)
+  return [xy[0]+shift[0],xy[1]+shift[1]]
+ }}
+}
+// Residual-dependent bilateral smoothing in flat regions only.
+function smoothFrame(a){
+ const out=a.slice()
+ for(let y=1;y<111;y++)for(let x=1;x<111;x++){
+  const i=y*112+x,p=a[i]
+  if(p<8||p>240)continue
+  let sum=0,wt=0,lo=p,hi=p
+  for(let k=-1;k<=1;k++)for(let j=-1;j<=1;j++){
+   const b=a[i+112*k+j],d=b-p,w=1/(1+d*d/256)
+   sum+=w*b;wt+=w;lo=Math.min(lo,b);hi=Math.max(hi,b)
+  }
+  const mix=.65*Math.max(0,1-(hi-lo)/66)
+  out[i]=Math.round(p+(sum/wt-p)*mix)
+ }
+ return out
+}
+// Match textured peripheral patches to the first frame, never to the previous beat.
+function landmarks(a){
+ const list=[]
+ for(let y=16;y<209;y+=16)for(let x=16;x<209;x+=16){
+  if(x>56&&x<168&&y>56&&y<168)continue
+  let sum=0,ss=0
+  for(let dy=-5;dy<=5;dy++)for(let dx=-5;dx<=5;dx++){
+   const v=a[(y+dy)*224+x+dx];sum+=v;ss+=v*v
+  }
+  const score=ss/121-(sum/121)**2
+  if(score>220)list.push({x,y,score})
+ }
+ return list.sort((a,b)=>b.score-a.score).slice(0,32)
+}
+function translate(ref,now,points){
+ const votes=[]
+ for(const p of points){
+  let best=Infinity,second=Infinity,u=0,v=0
+  for(let dy=-8;dy<=8;dy++)for(let dx=-8;dx<=8;dx++){
+   let err=0
+   for(let k=-5;k<=5;k+=2)for(let j=-5;j<=5;j+=2){
+    const a=(p.y+k)*224+p.x+j
+    err+=Math.abs(ref[a]-now[a+dy*224+dx])
+   }
+   if(err<best){second=best;best=err;u=dx;v=dy}else if(err<second)second=err
+  }
+  if(best<36*14&&best<second*.87)votes.push({...p,u,v})
+ }
+ let cluster=[]
+ for(const a of votes){
+  const near=votes.filter(b=>Math.abs(a.u-b.u)<=1&&Math.abs(a.v-b.v)<=1)
+  if(near.length>cluster.length)cluster=near
+ }
+ if(cluster.length<4||cluster.length<votes.length*.6||!cluster.some(a=>cluster.some(b=>Math.hypot(a.x-b.x,a.y-b.y)>84)))return null
+ return ['u','v'].map(k=>cluster.map(p=>p[k]).sort((a,b)=>a-b)[Math.floor(cluster.length/2)])
+}
+function samplePlane(rgba,w,h,plan,shift){
+ const out=new Uint8ClampedArray(112*112*4),{dx,dy,k}=plan.sq
+ for(let j=0;j<112;j++)for(let i=0;i<112;i++){
+  const u=(i+.5-dx)/(plan.w*k),v=(j+.5-dy)/(plan.h*k)
+  if(u<0||u>1||v<0||v>1)continue
+  const pos=plan.map(u,v),x=pos[0]+shift[0]-.5,y=pos[1]+shift[1]-.5
+  if(x<0||x>=w-1||y<0||y>=h-1)continue
+  const a=Math.floor(x),b=Math.floor(y),fx=x-a,fy=y-b
+  for(let ch=0;ch<3;ch++){
+   const ix=(b*w+a)*4+ch,iy=ix+4*w
+   out[(j*112+i)*4+ch]=(1-fy)*((1-fx)*rgba[ix]+fx*rgba[ix+4])+fy*((1-fx)*rgba[iy]+fx*rgba[iy+4])
+  }
+  out[(j*112+i)*4+3]=255
+ }
+ return out
+}
+function gray(px){
+ const a=new Uint8Array(px.length/4)
+ for(let i=0;i<a.length;i++)a[i]=(px[4*i]+px[4*i+1]+px[4*i+2])/3
+ return a
+}
+function agreement(r){return r.reason}
+
+let pack
+
+function bytes(key){
+ if(pack[key] instanceof Uint8Array){const value=pack[key];delete pack[key];return value}
+ const bin=atob(pack[key]),a=new Uint8Array(bin.length)
+ for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i)
+ return a
+}
+async function startModels(){
+ if(!pack)throw Error('Run the installer first.')
+ if(!self.ort){
+  const lib=URL.createObjectURL(new Blob([bytes('ort.wasm.min.js')],{type:'text/javascript'}))
+  importScripts(lib)
+  ort.env.wasm.numThreads=1
+  ort.env.wasm.proxy=false
+  // The Emscripten factory resolves its filename even with bytes in memory.
+  // A blob URL cannot act as the base of a relative URL. Supply locateFile.
+  const jsURL=source=>URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+  const factoryURL=jsURL(bytes('ort-wasm-simd-threaded.mjs'))
+  const binary=bytes('ort-wasm-simd-threaded.wasm')
+  const wasmURL=URL.createObjectURL(new Blob([binary],{type:'application/wasm'}))
+  ort.env.wasm.wasmPaths={mjs:jsURL(
+   'import factory from '+JSON.stringify(factoryURL)+';export default options=>factory({...options,locateFile:()=>'+JSON.stringify(wasmURL)+'})'
+  )}
+  ort.env.wasm.wasmBinary=binary
+ }
+ const m={}
+ try{
+  for(const name of modelNames)m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
+  return m
+ }catch(e){for(const session of Object.values(m))await session.release();throw e}
+}
+let models
+self.onmessage=async({data:d})=>{
+ try{
+  if(d.type==='boot'){
+   pack=d.pack
+   models=await startModels()
+   self.postMessage({type:'ready'});return
+  }
+  const {data,end,seq}=d
+  let r
+  try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
+  catch(e){self.postMessage({seq,reason:e.message});return}
+  let low=255,high=0,moving=false
+  for(let i=0;i<data.length;i+=5){
+   low=Math.min(low,data[i]);high=Math.max(high,data[i])
+   if(Math.abs(data[i]-data[i%12544])>5)moving=true
+   if(moving&&high-low>12)break
+  }
+  if(!moving||high-low<=12){
+   r.grade='red'
+   r.reason='Possible blank or frozen input. No interpretable measurement. '+r.reason
+  }
+  if(d.type==='recorded'){self.postMessage({result:r});return}
+  if(d.glare){r.grade='red';r.reason='Possible glare. '+r.reason}
+  const pair=r.beats.filter(b=>b.drawable&&Number.isFinite(b.ef)).sort((a,b)=>Math.abs(a.ef-r.ef)-Math.abs(b.ef-r.ef))[0]
+  if(!pair){self.postMessage({seq,end,ef:r.ef,grade:'red',detail:'No drawable contours. '+r.reason});return}
+  const grab=i=>data.slice(i*12544,(i+1)*12544)
+  self.postMessage({seq,end,ef:r.ef,grade:r.grade,detail:agreement(r),pair,a:grab(pair.ed),b:grab(pair.es)})
+ }catch(e){self.postMessage({type:'error',message:e.message})}
+}

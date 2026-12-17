@@ -1,0 +1,54 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; media-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><link rel=icon href="./icon.png"><title>PocketEcho | Cine review</title>
+
+<link rel=stylesheet href="./style.css"><meta name="theme-color" content="#071420">
+
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#73ead2"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="#061927" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.6.0</span></header>
+<button id=update hidden class=primary>Update available · Reload</button>
+<main><section>
+<div id=empty>
+<div class=readout><span>A4C</span><span>4 SEC</span></div>
+<svg viewBox="0 0 340 180" aria-hidden="true">
+<defs><radialGradient id=beam cx=".5" cy="0" r="1"><stop stop-color="#7aead8" stop-opacity=".35"/><stop offset="1" stop-color="#367d96" stop-opacity=".07"/></radialGradient><pattern id=dots width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#8fdcd6" opacity=".28"/></pattern></defs>
+<g fill="none" stroke="#377678" stroke-width="1"><path d="M170 9 46 113 Q170 211 294 113Z" fill="url(#beam)"/><path d="M170 9 46 113 Q170 211 294 113Z" fill="url(#dots)"/><path d="M79 85Q170 156 261 85M110 60Q170 107 230 60M140 34Q170 58 200 34" stroke-dasharray="3 5"/><path d="M170 10V162" stroke-dasharray="2 5"/></g>
+<g stroke="#70e8d3" stroke-width="2.2" fill="none" stroke-linecap="round"><path d="M166 111C156 78 166 38 182 40S225 74 215 107M157 55Q116 71 123 107M161 56Q140 80 154 110M123 122Q128 149 151 142L155 126M171 125Q178 159 204 140L213 119" opacity=".72"/><path d="M175 107C163 77 171 39 186 51S211 88 206 106" stroke-width="3"/><path d="M175 107L206 106" stroke-dasharray="3 4" opacity=".65"/></g>
+<g fill="#92fce5"><circle cx="175" cy="107" r="3.5"/><circle cx="206" cy="106" r="3.5"/><circle cx="170" cy="9" r="3"/></g>
+</svg>
+<h1>Capture a four-chamber view</h1>
+<p>Center the entire left ventricle. Keep the camera steady and avoid screen reflections.</p>
+</div>
+<div class=row id=actions><label for=file>Open clip<input hidden type=file accept="video/*" id=file></label><button id=cam class=primary>Camera</button><button id=clearAll hidden>Discard</button></div>
+<div id=screen hidden><video id=v playsinline muted loop preload=auto></video><canvas id=c></canvas></div>
+<div class=row id=controls><button id=play hidden>Play</button><button hidden id=startLive>Live EF</button><small id=time></small></div>
+<div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
+<input id=bar aria-label="Cine position" type=range min=0 max=1 step=.001 value=0>
+<div id=options hidden><div id=runBox><button class=primary id=analyze>Analyze LV EF</button><progress hidden class=analysis max=100 id=stateBar aria-label="Recorded EF analysis"></progress><small id=state role=status></small></div><details id=toolsMenu><summary>Crop and image corrections</summary><div class=row><button id=suggest>Suggest crop</button><button id=crop>Crop sector</button><button id=uncrop>Full frame</button></div><button id=walls disabled>Show LV trace</button><small id=trackinfo style="display:block"></small><details id=adjust open><summary>Stabilization, speckle and perspective</summary>
+<label><input type=checkbox id=stabilize> Stabilize using screen edges</label>
+<label><input type=checkbox id=denoise> Reduce speckle</label>
+<small>For oblique views, choose the actual image rectangle ratio and mark its corners. This replaces cropping. Skip if unknown.</small>
+<select id=aspect aria-label="Original width to height"><option value="1.33333333333">4:3</option><option value="1.77777777778">16:9</option><option value="1">1:1</option><option value="1.6">16:10</option><option value="1.25">5:4</option></select><button id=align>Mark corners</button></details></details><small id=proc></small></div><small id=light style="color:#ffca75;display:block;margin:6px 0"></small><small id=source></small><div id=msg role=status></div>
+<div id=report hidden><output id=median></output><small id=agreement></small><select id=beats aria-label="Review a phase pair"></select><div><figure><canvas id=ED></canvas><small>End-diastole</small></figure><figure><canvas id=ES></canvas><small>End-systole</small></figure></div>
+ <small>Inspect both outlines. Experimental geometry checks only. View and border accuracy are unverified. Do not use for diagnosis or treatment.</small></div>
+<div hidden id=compare><strong>What changed?</strong><small id=changes></small>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><canvas id=before width=112 height=112></canvas><small>Original full frame</small></div><div><canvas id=after width=112 height=112></canvas><small id=afterLabel></small></div></div>
+<input id=compareBar type=range min=0 aria-label="Compare frames"><small id=compareTime></small>
+<div class=row><button id=replay>Replay comparison</button><label><input id=diff type=checkbox> Difference x8</label></div>
+<button hidden id=baseline>Compare original EF</button><small id=delta></small></div>
+<details><summary>How to read trace quality</summary><small>Raw median of all finite single-plane estimates, including flagged pairs. Red means a warning, one estimate or spread over 10 points. Green requires at least 3 estimates within 5 points and no warning. Other results are yellow. Repeated loops can agree even when wrong. These experimental checks do not establish accuracy or confirm an A4C view. Research only.</small></details> </section><aside><div class=readout><span>ON DEVICE</span><span>SimpsonEF</span></div>
+<div id=setup><div><small role=status id=offline>Preparing offline copy...</small><progress id=saveBar aria-label="Offline installation" max=100></progress><div id=meter></div></div><button id=verify disabled>Verify models</button></div>
+<small id=installHint hidden>On iPhone, tap Share, then Add to Home Screen. Open the icon online once and verify the models before going offline.</small>
+<p class=notice>Use deidentified clips only. Single-plane EF uses the first 4 seconds. Research only. Do not use for diagnosis or treatment.</p>
+<div id=manual>
+<h2>Manual measurement</h2>
+<div class=row><button id=lv class=on>LV EF</button><button id=rv>RV FAC</button></div>
+<select id=view aria-label="Acquisition view"><option>Apical 4-chamber</option><option>RV-focused apical 4</option><option>Subcostal 4 · experimental</option></select>
+<div class=row><button id=ed>Set ED</button><button id=es>Set ES</button></div>
+<p id=help></p>
+<div class=row><button id=undo>Undo point</button><button id=reset>Clear phase</button></div>
+<output id=result></output><small id=detail></small>
+<p>Use the same beat and a fixed camera angle and zoom. Skip incomplete borders. Only use deidentified teaching clips.</p>
+</div></aside></main>
+<footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span>Local processing · No uploads · Noncommercial research only</span>
+</footer>
+<script src="./app.js"></script></html>
