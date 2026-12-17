@@ -1,4 +1,4 @@
-# PocketEcho 0.11.0
+# PocketEcho 0.12.0
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
@@ -9,6 +9,14 @@
 3. Record a centered view or open a short loop. Choose the matching view after recording. Live EF remains A4C only. Review the phase pairs and contours. Discard before applying a downloaded update.
 
 A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
+
+## Review the LV border
+
+Open or record an A4C clip, select **LV**, and tap **Analyze LV EF**. Press **Play** to follow the estimated endocardial border over the analyzed interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Toggle **Loop scan** off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
+
+The open line follows the two visible LV walls. Amber indicates a partial trace or a red analysis warning. A partial trace omits both basal ends. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
+
+Recorded playback uses FrameTracer and bidirectional patch matching between adjacent images. The worker groups identical consecutive images, checks contour shape and continuity, and blends consistent local displacements with the current prediction. It hides flagged ED and ES samples and their repeats. The ED and ES review images and EF still use the original BeatTracer estimates, which may differ from the playback overlay. The playback path does not follow individual myocardial tissue points, calculate strain, or classify regional wall motion. It runs locally after recorded analysis and needs no extra model.
 
 ## Quick A4C review
 

@@ -429,7 +429,10 @@ self.onmessage=async({data:d})=>{
    r.grade='red'
    r.reason='Possible blank or frozen input. No interpretable measurement. '+r.reason
   }
-  if(d.type==='recorded'){self.postMessage({result:r});return}
+  if(d.type==='recorded'){
+   if(moving&&high-low>12)r.wall=wallTrack(data,r)
+   self.postMessage({result:r});return
+  }
   if(d.glare){r.grade='red';r.reason='Possible glare. '+r.reason}
   const pair=r.beats[r.first]?.drawable?r.beats[r.first]:null
   r.reason+= ' · '+r.passed+'/'+r.beats.length+' passed pair checks.'
@@ -556,4 +559,116 @@ function valveContrast(mask,image){
  if(!values.length)return 0
  values.sort((a,b)=>a-b)
  return Math.min(1,values[Math.floor(values.length*.5)]/50)
+}
+
+// Recorded review only. FrameTracer supplies a fresh contour at every sample.
+// Compare 7x7 patches in adjacent images, requiring a reverse match before
+// a neighbor can influence the displayed point. No cumulative propagation.
+function wallPatch(from,to,x,y){
+ if(x<7||x>104||y<7||y>104)return null
+ const base=y*112+x
+ let sum=0,squares=0
+ for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){
+  const a=from[base+j*112+i];sum+=a;squares+=a*a
+ }
+ const variance=squares-sum*sum/49
+ if(variance<49*36)return null
+ let best=.76,match=null
+ for(let v=-3;v<=3;v++)for(let u=-3;u<=3;u++){
+  const delta=v*112+u
+  let bsum=0,b2=0,ab=0
+  for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++){
+   const index=base+j*112+i,b=to[index+delta]
+   bsum+=b;b2+=b*b;ab+=from[index]*b
+  }
+  const denom=variance*(b2-bsum*bsum/49)
+  if(denom<=0)continue
+  const score=(ab-sum*bsum/49)/Math.sqrt(denom)-.003*(u*u+v*v)
+  if(score>best){best=score;match=[u,v]}
+ }
+ return match
+}
+function wallFlow(from,to,x,y){
+ const d=wallPatch(from,to,x,y)
+ if(!d)return null
+ const back=wallPatch(to,from,x+d[0],y+d[1])
+ return back&&Math.hypot(d[0]+back[0],d[1]+back[1])<=1?d:null
+}
+function wallGeometry(p){
+ if(p.length!==84||!p.every(Number.isFinite)||p.some(x=>x<1.5||x>111))return 0
+ // The apex is 0. Point 41 is the axis reference, outside the wall sequence.
+ const dx=p[82]-p[0],dy=p[83]-p[1],length=Math.hypot(dx,dy)
+ if(length<5)return 0
+ const step=(i,j)=>Math.hypot(p[i*2]-p[j*2],p[i*2+1]-p[j*2+1])
+ // If the only discontinuity is the last basal step, leave both ends open.
+ const depth=step(19,20)>.30*length||step(21,22)>.30*length?19:20
+ let width=0
+ for(let i=1;i<=depth;i++){
+  const a=i*2,b=(41-i)*2
+  if(step(i-1,i)>.30*length||step(i===1?0:42-i,41-i)>.30*length||step(i,41-i)>1.15*length)return 0
+  const w=((p[b+1]-p[a+1])*dx-(p[b]-p[a])*dy)/length
+  if(w<=0)return 0
+  width+=w
+ }
+ if(width/depth<length*.1)return 0
+ // Reject folds, including where a motion-adjusted point crosses a wall.
+ const cross=(i,j,k)=>(p[j]-p[i])*(p[k+1]-p[i+1])-(p[j+1]-p[i+1])*(p[k]-p[i])
+ const next=a=>a===depth*2?(41-depth)*2:(a+2)%82
+ for(let a=0;a<82;a+=2)for(let c=a+2;c<82;c+=2){
+  if(depth===19&&(a===40||a===42||c===40||c===42))continue
+  const b=next(a),d=next(c)
+  if(a===d||b===c)continue
+  if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0
+ }
+ return depth
+}
+function wallTrack(frames,r){
+ const points=new Float32Array(84*r.T),valid=new Uint8Array(r.T)
+ const groups=[]
+ // Several 50 Hz analysis samples can represent one decoded camera frame.
+ for(let t=0;t<r.T;t++){
+  const image=frames.subarray(t*12544,(t+1)*12544),last=groups.at(-1)
+  if(last&&image.every((v,i)=>v===last.image[i]))last.end=t+1
+  else groups.push({image,start:t,end:t+1})
+ }
+ if(groups.length<3)return {points,valid}
+ for(const g of groups){
+  const p=new Float32Array(84)
+  for(let t=g.start;t<g.end;t++)for(let i=0;i<84;i++)p[i]+=r.points[t*84+i]/(g.end-g.start)
+  g.depth=wallGeometry(p)
+  if(g.depth)g.p=p
+ }
+ for(let j=0;j<groups.length;j++){
+  const {p,image,start,end}=groups[j]
+  if(!p)continue
+  const adjacent=[groups[j-1],groups[j+1]].filter(g=>g?.p)
+  const limit=Math.hypot(p[0]-p[82],p[1]-p[83])*.18
+  const close=adjacent.filter(g=>{
+   let n=0
+   for(let i=0;i<82;i+=2)if(Math.hypot(p[i]-g.p[i],p[i+1]-g.p[i+1])>limit)n++
+   return n<14
+  })
+  if(!close.length)continue
+  const q=p.slice()
+  for(let i=0;i<82;i+=2){
+   let sx=0,sy=0,n=0
+   for(const g of close){
+    const x=g.p[i],y=g.p[i+1]
+    const d=wallFlow(g.image,image,Math.round(x-1),Math.round(112-y))
+    if(!d)continue
+    const u=x+d[0]-p[i],v=y-d[1]-p[i+1]
+    if(Math.hypot(u,v)>Math.min(3,limit*.5))continue
+    sx+=u;sy+=v;n++
+   }
+   q[i]+=sx/(2+n);q[i+1]+=sy/(2+n)
+  }
+  const shown=wallGeometry(q)===groups[j].depth?q:p
+  for(let t=start;t<end;t++){valid[t]=groups[j].depth;points.set(shown,84*t)}
+ }
+ // A rejected EF phase should never appear as an accepted contour.
+ for(const b of r.beats)if(b.flag)for(const t of [b.ed,b.es]){
+  const g=groups.find(g=>g.start<=t&&g.end>t)
+  if(g)valid.fill(0,g.start,g.end)
+ }
+ return {points,valid}
 }

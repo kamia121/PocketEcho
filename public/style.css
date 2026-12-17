@@ -112,3 +112,9 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
  #report canvas{max-height:29svh;object-fit:contain;background:#030b10}
  #views #plane{padding:6px}
 }
+#wallReview{margin:4px 0 8px}
+#wallReview>div{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:5px}
+#wallReview button{font-size:clamp(12px,3.6vw,14px);padding:8px 2px;min-height:38px}
+#wallLoop[aria-pressed=true]{color:var(--teal);background:var(--pale);box-shadow:inset 0 0 0 1px #88cec0}
+#wallStatus{font-size:12px;margin:4px 0;text-align:center;font-variant-numeric:tabular-nums;min-height:1.48em}
+#wallStatus.caution{color:#885307}

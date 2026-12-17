@@ -40,7 +40,13 @@ async function send(input){context.input=input;await vm.runInContext('onmessage(
   const {result,reason}=await send({type:'recorded',T:input.length/12544,data:input})
   assert.ok(result&&Number.isFinite(result.ef),reason)
   console.log(result.ef,result.grade,result.reason)
-  if(input!==frames)assert.match(result.reason,/blank or frozen/)
-  else assert.ok(result.beats.length&&progress>10)
+  if(input!==frames){
+   assert.match(result.reason,/blank or frozen/)
+   assert.equal(result.wall,undefined)
+  }else{
+   assert.ok(result.beats.length&&progress>10)
+   assert.equal(result.wall.valid.length,150)
+   assert.ok(result.wall.valid.some(depth=>depth===20))
+  }
  }
 })().catch(e=>{console.error(e);process.exitCode=1})

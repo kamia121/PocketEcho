@@ -4,7 +4,7 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.11.0</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.12.0</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section id=lab>
 <div id=empty>
@@ -35,7 +35,10 @@
 <div id=transport><div class=row id=controls><button id=play hidden>Play</button><button hidden id=startLive>Live A4C EF</button><small id=time></small></div>
 <div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
 <input id=bar aria-label="Cine position" type=range min=0 max=1 step=.001 value=0></div>
-<div id=options hidden><div id=aiTools><div id=runBox><button class=primary id=analyze>Analyze LV EF</button><progress hidden class=analysis max=100 id=stateBar aria-label="Recorded EF analysis"></progress><small id=state role=status></small></div><details id=toolsMenu><summary>Crop and image corrections</summary><label><input type=checkbox id=phoneCrop checked>Auto crop portrait clips</label><div class=row><button id=suggest>Suggest crop</button><button id=crop>Crop sector</button><button id=uncrop>Full frame</button></div><button id=walls disabled>Show LV trace</button><small id=trackinfo style="display:block"></small><details id=adjust open><summary>Stabilization, speckle and perspective</summary>
+<div id=wallReview hidden>
+<div id=wallButtons><button id=walls>Hide border</button><button id=wallLoop aria-pressed=true>Loop scan</button><button id=wallSpeed>1x speed</button></div>
+<small id=wallStatus></small></div>
+<div id=options hidden><div id=aiTools><div id=runBox><button class=primary id=analyze>Analyze LV EF</button><progress hidden class=analysis max=100 id=stateBar aria-label="Recorded EF analysis"></progress><small id=state role=status></small></div><details id=toolsMenu><summary>Crop and image corrections</summary><label><input type=checkbox id=phoneCrop checked>Auto crop portrait clips</label><div class=row><button id=suggest>Suggest crop</button><button id=crop>Crop sector</button><button id=uncrop>Full frame</button></div><small id=trackinfo style="display:block"></small><details id=adjust open><summary>Stabilization, speckle and perspective</summary>
 <label><input type=checkbox id=stabilize> Stabilize using screen edges</label>
 <label><input type=checkbox id=denoise> Reduce speckle</label>
 <small>For oblique views, choose the actual image rectangle ratio and mark its corners. This replaces cropping. Skip if unknown.</small>

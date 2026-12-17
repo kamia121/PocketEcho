@@ -33,7 +33,46 @@ el.v.duration=1;el.bar.max=1
  function rectangle(width){
   for(const [x,y] of [[0,0],[0,50],[0,100],[width/2,100],[width,100],[width,50],[width,0]])tap(x+100,y+100)
  }
+ // Feed a deterministic display track, including a withheld and partial sample.
+ const vmCall=script=>vm.runInContext(script,sandbox)
+ assert.match(el.wallStatus.textContent,/No usable/)
+ sandbox.output.T=50
+ sandbox.output.wall={valid:new Uint8Array(50).fill(20),points:new Float32Array(50*84).fill(56)}
+ sandbox.output.wall.valid[4]=0
+ sandbox.output.wall.valid[5]=19
+ await el.analyze.onclick()
+ assert.equal(el.wallReview.hidden,false)
+ assert.match(el.wallStatus.textContent,/LV border/)
+ assert.equal(vmCall('track.frames[2].path.length'),41)
+ assert.equal(vmCall('track.frames[5].path.length'),39)
+ el.wallSpeed.onclick()
+ assert.equal(el.v.playbackRate,.5)
+ el.wallSpeed.onclick()
+ assert.equal(el.v.playbackRate,.25)
+ el.bar.value=.08;el.bar.oninput()
+ assert.match(el.wallStatus.textContent,/withheld/)
+ el.next.onclick()
+ assert.match(el.wallStatus.textContent,/Partial/)
+ let callback
+ el.v.requestVideoFrameCallback=f=>{callback=f;return 1}
+ el.v.cancelVideoFrameCallback=()=>{callback=null}
+ el.v.paused=false;vmCall('follow()')
+ callback(0,{mediaTime:.08})
+ assert.match(el.wallStatus.textContent,/withheld/)
+ el.v.currentTime=1;callback(0,{mediaTime:1})
+ assert.equal(el.v.currentTime,0)
+ el.wallLoop.onclick()
+ el.v.currentTime=1;callback(0,{mediaTime:1})
+ assert.equal(el.v.currentTime,1)
+ assert.match(el.wallStatus.textContent,/Outside/)
+ el.walls.onclick()
+ assert.equal(callback,null)
+ assert.equal(el.v.playbackRate,1)
+ el.v.paused=true;el.v.currentTime=.1;el.walls.onclick()
  el.la.onclick()
+ assert.equal(el.wallReview.hidden,true)
+ assert.equal(vmCall('track.on'),false)
+ console.log('Border playback, gaps, speed, loop and chamber controls passed')
  el.area.onclick();rectangle(100)
  assert.match(el.result.textContent,/10,?000 px²/)
  el.scaleStart.onclick();tap(10,10);tap(10,110);el.scaleStart.onclick()
@@ -121,6 +160,7 @@ el.v.duration=1;el.bar.max=1
  assert.ok(long&&Math.abs(sandbox.measure(long,true)/(Math.PI*2500*100*2/3)-1)<.1)
  console.log('View isolation, bilateral PSAX, guided contours, SC4, PLAX and atria passed')
  el.clearAll.onclick()
+ assert.equal(vmCall('track'),null)
  assert.equal(el.laValue.textContent,'Area')
  assert.equal(el.raValue.textContent,'Area')
  assert.equal(el.rvValue.textContent,'FAC')

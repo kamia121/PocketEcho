@@ -32,3 +32,37 @@ assert.equal(failed.screened,null)
 assert.equal(failed.passed,0)
 assert.equal(failed.grade,'red')
 console.log('Contour displacement, raw median and review selection passed')
+
+// A textured image translated right by one pixel each frame. Introduce
+// a one-pixel error in the center prediction and check motion correction.
+{
+ const images=new Uint8Array(3*12544)
+ for(let y=0;y<112;y++)for(let x=0;x<112;x++)for(let t=0;t<3;t++)
+  images[t*12544+y*112+x]=Math.floor((Math.sin(13*(x-t)+y*73.11)*1e5)%127)+128
+ const arc=[56,91]
+ for(let i=1;i<=40;i++){
+  const theta=Math.min(i,41-i)*Math.PI/40
+  arc.push(56+(i<=20?-15:15)*Math.sin(theta),36+55*Math.cos(theta))
+ }
+ arc.push(56,36)
+ const move=dx=>arc.map((x,i)=>i%2?x:x+dx)
+ const r={T:3,points:[...arc,...move(2),...move(2)],beats:[]}
+ assert.deepEqual([...ctx.wallFlow(images,images.subarray(12544),55,21)],[1,0])
+ const w=ctx.wallTrack(images,r)
+ assert.deepEqual([...w.valid],[20,20,20])
+ assert.equal(w.points[84],57.5)
+ assert.equal(r.points[84],58)
+ assert.equal(ctx.wallGeometry(arc.map((x,i)=>i===40?60:x)),19)
+ assert.equal(ctx.wallGeometry(arc.map((x,i)=>i===16?85:x)),0)
+ assert.equal(ctx.wallGeometry(arc.map((x,i)=>i===12?NaN:x)),0)
+ const jump=ctx.wallTrack(images,{...r,points:[...arc,...move(30),...arc]})
+ assert.deepEqual([...jump.valid],[0,0,0])
+ assert.deepEqual([...ctx.wallTrack(new Uint8Array(images.length),r).valid],[0,0,0])
+ const duplicate=Uint8Array.from([...images.slice(0,12544),...images])
+ const repeat={T:4,points:[...arc,...r.points],beats:[]}
+ const stable=ctx.wallTrack(duplicate,repeat)
+ assert.deepEqual(stable.points.slice(0,84),stable.points.slice(84,168))
+ repeat.beats=[{ed:1,es:3,flag:true}]
+ assert.deepEqual([...ctx.wallTrack(duplicate,repeat).valid],[0,0,20,0])
+ console.log('Wall motion correction, geometry, frozen input and repeated phase checks passed')
+}
