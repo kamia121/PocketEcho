@@ -3,9 +3,10 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const code=name=>fs.readFileSync('dist/'+name,'utf8')
 const html=code('index.html'),app=code('app.js')
+const chamberCode=code('chambers.js');new vm.Script(chamberCode)
 const ids=[...html.matchAll(/ id=(\w+)/g)].map(m=>m[1])
 assert.equal(ids.length,new Set(ids).size)
-for(const [,id] of app.matchAll(/\$\('([\w]+)'\)/g))assert.ok(ids.includes(id),id)
+for(const [,id] of (app+chamberCode).matchAll(/\$\('([\w]+)'\)/g))assert.ok(ids.includes(id),id)
 for(const name of ['app.js','sw.js','worker.js'])new vm.Script(code(name))
 const ctx=vm.createContext({})
 vm.runInContext('self=globalThis;'+code('worker.js'),ctx)

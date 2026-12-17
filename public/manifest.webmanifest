@@ -1,1 +1,1 @@
-{"name":"PocketEcho","short_name":"PocketEcho","display":"standalone","start_url":"./","background_color":"#08131e","theme_color":"#08131e","icons":[{"src":"./icon.png","sizes":"512x512","type":"image/png"}]}
+{"name":"PocketEcho","short_name":"PocketEcho","display":"standalone","start_url":"./","background_color":"#f2f7f7","theme_color":"#f2f7f7","icons":[{"src":"./icon.png","sizes":"512x512","type":"image/png"}]}

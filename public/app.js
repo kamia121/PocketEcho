@@ -1,3 +1,4 @@
+let localCache=null,files=[]
 // Screen coordinates in the native video plane. The first and last points are hinge points.
 function measure(p,lv){
  if(p.length<6)return 0
@@ -10,6 +11,7 @@ function measure(p,lv){
   for(let j=i+2;j<p.length;j++){
    if(i===0&&j===p.length-1)continue
    const c=p[j],d=p[(j+1)%p.length]
+   if(Math.max(a.x,b.x)<Math.min(c.x,d.x)||Math.max(c.x,d.x)<Math.min(a.x,b.x)||Math.max(a.y,b.y)<Math.min(c.y,d.y)||Math.max(c.y,d.y)<Math.min(a.y,b.y))continue
    if(cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0)return 0
   }
  }
@@ -156,10 +158,11 @@ function checkpoint(s){
  previousStage=s
  try{if(s)localStorage.setItem(stageKey,s);else localStorage.removeItem(stageKey)}catch{}
 }
-async function sendAssets(w){
+async function sendAssets(w,rv){
  if(!localCache)throw Error('Finish offline setup first.')
  const parts={}
  for(const e of files){
+  if(rv&&e.name.endsWith(".onnx"))continue
   const res=await localCache.match(new URL(e.name,location.href).href)
   if(!res)throw Error('Missing '+e.name+'. Reopen online.')
   const data=await res.arrayBuffer()
@@ -167,9 +170,10 @@ async function sendAssets(w){
   if(sum!==e.sum)throw Error('File check failed for '+e.name)
   parts[e.name]=new Uint8Array(data)
  }
- w.postMessage({type:'boot',pack:parts},Object.values(parts).map(a=>a.buffer))
+ if(rv)parts['rv.onnx']=rv
+ w.postMessage({type:'boot',pack:parts,rv:!!rv},Object.values(parts).map(a=>a.buffer))
 }
-function job(data,progress){
+function job(data,progress,rv=null){
  if(terminateJob||worker)throw Error('Wait for the current analysis or stop Live EF.')
  return new Promise((resolve,reject)=>{
   const loc='./worker.js'
@@ -188,12 +192,12 @@ function job(data,progress){
     arm()
     if(d.type==='ready'){
      if(!data)return done(null,true)
-     task.postMessage({type:'recorded',data,T:data.length/12544})
+     task.postMessage({type:rv?'rv':'recorded',data,T:data.length/12544})
     }else if(d.type==='progress')progress(d.stage,d.f,d.count,d.total)
     else if(d.result)done(null,d.result)
     else done(d.reason||d.message||'No model result returned.')
    }
-   arm();sendAssets(task).catch(e=>done(e.message))
+   arm();sendAssets(task,rv).catch(e=>done(e.message))
   }catch(e){done(e.message)}
  })
 }
@@ -282,7 +286,7 @@ function inferMeter(id,stage,f,count,total){
  const trace=stage==='frames'
  meterFor(id,trace?20+65*f:85+13*f,(trace?'Tracing frames ':'Checking ED/ES pairs ')+count+' / '+total)
 }
-function resetAI(){$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
+function resetAI(){lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
  for(const id of ['ED','ES']){$(id).width=1;$(id).height=1}
@@ -308,13 +312,13 @@ function drawReview(id,p,index){
  for(let i=0;i<=20;i++){g.moveTo(...pt(i));g.lineTo(...pt(41-i))}
  g.stroke()
 }
-function lock(b){busy=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
+function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
  for(const id of ['suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
  $('screen').inert=b;$('manual').inert=b;tools()
 }
 document.getElementById('analyze').onclick=async()=>{
- if(busy||terminateJob)return
- if(stream||!v.src||!lv||view.selectedIndex!==0||!Number.isFinite(v.duration)||!v.videoWidth){$('state').textContent='Load a centered apical four-chamber clip and select LV EF first.';return}
+ if(busy||terminateJob||rvSaving)return
+ if(stream||!v.src||!lv||!Number.isFinite(v.duration)||!v.videoWidth){$('state').textContent='Load a centered apical four-chamber clip and select LV EF first.';return}
  if(drawing||picking){$('light').textContent='Finish or cancel the crop before analysis.';return}
  v.pause();active='';resetAI();render()
  const id=runId,t0=performance.now(),check=()=>{if(id!==runId)throw Error('Cancelled')}
@@ -370,7 +374,7 @@ document.getElementById('analyze').onclick=async()=>{
   async function review(i){
    lock(true);$('beats').disabled=true
    try{
-    const beat=r.beats[i]
+    const beat=r.beats[i];lvPair=beat.drawable&&Number.isFinite(beat.ef)?{...beat,median:r.ef,grade:r.grade}:null
     $('includePair').onclick=null
     $('pairNote').textContent=(beat.ed/50).toFixed(2)+' to '+(beat.es/50).toFixed(2)+' s · '+(beat.issues.join('. ')||'Check both outlines before including.')
     $('pairNote').className=beat.flag?'red':''
@@ -538,7 +542,7 @@ function preview(){
  const z=zone()
  if(!z.w||!z.h)return
  ctx.save()
- if(region){
+ if(region&&lv){
   ctx.fillStyle='rgba(0,0,0,.68)'
   ctx.beginPath();ctx.rect(0,0,c.width,c.height);ctx.rect(z.x,z.y,z.w,z.h);ctx.fill('evenodd')
   ctx.strokeStyle='#65dfc9';ctx.lineWidth=2/fit().scale;ctx.strokeRect(z.x,z.y,z.w,z.h)
@@ -558,7 +562,7 @@ function watch(){
  function checkLight(){
   if(document.hidden||v.readyState<2||v.seeking||$('screen').inert||drawing||!v.videoWidth)return
   spots=hotspots(frame(g,zone()))
-  $('light').textContent=spots.length?'Possible glare in amber. Move the light or crop outside the sector.':region?'Crop active. Confirm the entire LV stays visible.':stream?'Keep the camera square to the screen. Check the apex for reflections.':''
+  $('light').textContent=!lv?'':spots.length?'Possible glare in amber. Move the light or crop outside the sector.':region?'Crop active. Confirm the entire LV stays visible.':stream?'Keep the camera square to the screen. Check the apex for reflections.':''
   render()
  }
  checkLight();monitor=setInterval(checkLight,350)
@@ -589,7 +593,7 @@ function tools(){
  $('play').textContent=live?(recording?'Finish recording':'Record 4 s'):v.paused?'Play':'Pause'
  $('play').disabled=busy||(!live&&!clip)||!!worker||!!rec&&!recording
  $('startLive').hidden=!live||!!rec
- $('startLive').textContent=worker?'Stop live EF':'Live EF'
+ $('startLive').classList.toggle('stop',!!worker);$('startLive').textContent=worker?'Stop live EF':'Live EF'
  $('timeline').hidden=!clip
  $('bar').hidden=!clip
  $('time').textContent=live?(recording?Math.min(4,(performance.now()-recordStart)/1000).toFixed(1)+' / 4 s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
@@ -597,10 +601,12 @@ function tools(){
  $('screen').hidden=!live&&!url
  $('options').hidden=!clip
  $('analyze').disabled=busy||!clip
- $('manual').hidden=!clip
+ $('manual').hidden=!clip;$('chambers').hidden=!clip;$('timeline').hidden=!clip
  $('livepanel').hidden=!worker
  $('clearAll').hidden=!url&&!live&&!pending
  $('play').hidden=!live&&!url
+ $('saveRV').disabled=!localCache||busy||live||rvSaving
+ if(localCache)$('verify').disabled=busy||live||rvSaving||!!terminateJob
  $('bar').value=clip?v.currentTime:0
 }
 function stopLive(){meterFor('progress',null,'');
@@ -624,7 +630,7 @@ function liveStill(a,b,pair){
  }
 }
 function beginLive(){
- if(terminateJob){$('msg').textContent='Wait for model verification.';return}
+ if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
  const w=worker=new Worker('./worker.js')
  let frames=[],running=false,ready=false,finished=0,invalid=0,lastTime=-1,previousEnd=-Infinity,seq=0
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
@@ -721,7 +727,7 @@ $('play').onclick=async()=>{
    r.start();recordStart=performance.now();tools()
    recordTick=setInterval(()=>{if(rec===r){tools();if(performance.now()-recordStart>=4000&&r.state==='recording')r.stop()}},100)
   }catch{release();$('msg').textContent='Recording unavailable. Open a local clip.'}
- }else if(v.paused&&url){active='';await v.play().catch(()=>{$('msg').textContent='Cannot play this format.'})}else v.pause()
+ }else if(v.paused&&url){active='';scaling=false;await v.play().catch(()=>{$('msg').textContent='Cannot play this format.'})}else v.pause()
 }
 function invalidateOptions(){
  resetAI();render()
@@ -799,33 +805,15 @@ function pipeline(z){
  return {input,filter,shifts,plan,missed:()=>missed,describe:()=>[stabilize?'Translation up to '+(maxShift/2.24).toFixed(1)+'%':null,quad?'Perspective corrected':null,filter?'Adaptive smoothing':null].filter(Boolean).join(' · ')||'No image filters'}
 }
 
-function reset(){resetAI();lock(false);active='';traces={};render()}
+function reset(){resetAI();clearStudy();lock(false);render()}
 function fit(){
  const scale=Math.min(c.clientWidth/c.width,c.clientHeight/c.height)
  return {scale,x:(c.clientWidth-c.width*scale)/2,y:(c.clientHeight-c.height*scale)/2}
 }
 function render(){
- const t=traces[active]
- ctx.clearRect(0,0,c.width,c.height);preview();cornersPreview();markWall()
- if(t&&v.paused&&!v.seeking&&Math.abs(t.time-v.currentTime)<.005){
-  ctx.strokeStyle=ctx.fillStyle=active==='ed'?'#65dfc9':'#ffba62'
-  ctx.lineWidth=2/fit().scale
-  ctx.beginPath()
-  t.points.forEach(p=>ctx.lineTo(p.x,p.y))
-  ctx.closePath();ctx.stroke()
-  for(const p of t.points){ctx.beginPath();ctx.arc(p.x,p.y,4/fit().scale,0,7);ctx.fill()}
- }
- for(const k of ['ed','es']){
-  $(k).classList.toggle('on',active===k)
-  $(k).textContent=(traces[k]?k.toUpperCase()+' '+traces[k].time.toFixed(2)+' s':'Set '+k.toUpperCase())
-  $(k).disabled=!!stream||!v.videoWidth||v.seeking
- }
- tools()
- $('help').textContent=t?'Tap from one '+(lv?'mitral':'tricuspid')+' hinge along the endocardium through the apex to the opposite hinge. Use at least 6 points, then check the closing line. '+t.points.length+' points.':'Pause at end-diastole and tap Set ED. Trace the border, then scrub to end-systole and tap Set ES. Tap a saved phase to edit it.'
- const [d,s]=['ed','es'].map(k=>measure(traces[k]?.points||[],lv))
- const ok=d>0&&s>0&&s<d&&traces.es.time-traces.ed.time>.015
- $('result').textContent=ok?((1-s/d)*100).toFixed(1)+'%':''
- $('detail').textContent=(lv?'Single-plane EF · 20 circular disks':view.selectedIndex===1?'RV FAC · focused view':'Exploratory RV area change')+' | '+(ok?'ED '+Math.round(d)+' / ES '+Math.round(s)+(lv?' px³':' px²'):d&&s?'Check phase order and sizes.':'Complete both contours without crossing lines.')
+ ctx.clearRect(0,0,c.width,c.height)
+ if(lv){preview();cornersPreview();markWall()}else rvPreview()
+ paintTrace();renderStudy();tools()
 }
 function release(){pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
@@ -836,7 +824,7 @@ function release(){pending=false;clearInterval(recordTick);stopLive();clearQuad(
 }
 function load(blob){
  release();v.src=url=URL.createObjectURL(blob)
- $('source').textContent='Local clip · check the view before tracing'
+ $('source').textContent=''
  lv=true;$('lv').classList.toggle('on',true);$('rv').classList.toggle('on',false)
  view.selectedIndex=0;v.loop=true;render()
 }
@@ -850,38 +838,15 @@ v.onloadeddata=async()=>{
 }
 v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0}}
 for(const event of ['play','pause','seeked','timeupdate','seeking'])v.addEventListener(event,render)
-function seek(x){if(!stream&&v.src){v.pause();active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
+function seek(x){if(!stream&&v.src){v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
 bar.oninput=()=>seek(+bar.value)
 $('prev').onclick=()=>seek(v.currentTime-.02)
 $('next').onclick=()=>seek(v.currentTime+.02)
-for(const k of ['ed','es'])$(k).onclick=()=>{
- v.pause();active=k
- if(traces[k])v.currentTime=traces[k].time
- else traces[k]={time:v.currentTime,points:[]}
- render()
-}
-c.onpointerdown=e=>{
- if((!active&&!drawing&&!picking)||v.seeking||!v.paused||!e.isPrimary)return
- const f=fit(),r=c.getBoundingClientRect(),x=(e.clientX-r.left-f.x)/f.scale,y=(e.clientY-r.top-f.y)/f.scale
- if(picking)return addCorner(x,y)
- if(drawing)return mark(x,y)
- if(x>=0&&x<c.width&&y>=0&&y<c.height)traces[active].points.push({x,y})
- render()
-}
-$('undo').onclick=()=>{traces[active]?.points.pop();render()}
-$('reset').onclick=()=>{delete traces[active];active='';render()}
-function mode(isLV){
- lv=isLV;$('lv').classList.toggle('on',lv);$('rv').classList.toggle('on',!lv)
- if(lv)view.selectedIndex=0
- reset()
-}
-$('lv').onclick=()=>mode(true);$('rv').onclick=()=>mode(false)
-view.onchange=()=>mode(view.selectedIndex===0&&lv)
+initStudy()
 document.onvisibilitychange=()=>{if(document.hidden&&(pending||stream))release()}
 window.onpagehide=release
-v.onended=()=>{if(!stream&&v.loop&&!$('analyze').disabled){v.currentTime=0;v.play().catch(()=>{})}}
+v.onended=()=>{if(!stream&&v.loop&&!busy){v.currentTime=0;v.play().catch(()=>{})}}
 render()
-let localCache=null,files=[]
 async function offlineCheck(){
  const label=$('offline'),btn=$('verify'),bar=$('saveBar'),meter=$('meter'),sw=navigator.serviceWorker
  btn.disabled=true;bar.hidden=false;bar.removeAttribute('value')
@@ -902,7 +867,7 @@ async function offlineCheck(){
    const b=$('update')
    b.hidden=false
    b.onclick=()=>{
-    if(stream||busy||url||terminateJob){$('msg').textContent='Discard the current clip or stop the camera before updating.';return}
+    if(stream||busy||url||terminateJob||rvSaving){$('msg').textContent='Discard the current clip or stop the camera before updating.';return}
     if(!reg.waiting)return location.reload()
     sw.addEventListener('controllerchange',()=>location.reload(),{once:true})
     reg.waiting.postMessage('activate')
@@ -929,15 +894,16 @@ async function offlineCheck(){
   for(const item of info.entries){
    if(!await cache.match(new URL(item.name,home).href))throw Error('Missing '+item.name)
   }
-  localCache=cache;files=info.entries.filter(x=>x.name.endsWith('.onnx')||x.name.startsWith('ort'))
+  localCache=cache;$('saveRV').disabled=false;checkRV().catch(()=>{});files=info.entries.filter(x=>x.name.endsWith('.onnx')||x.name.startsWith('ort'))
   if(standalone)try{await navigator.storage?.persist?.()}catch{}
   bar.value=100;bar.hidden=true;meter.textContent=(info.all/1e6).toFixed(1)+' MB on device'
   label.textContent=standalone?'Ready offline':'Saved in this browser'
   $('installHint').hidden=standalone
   btn.disabled=false
   btn.onclick=async()=>{
+   if(busy||worker||terminateJob||rvSaving)return
    btn.disabled=true
-   try{label.textContent='Checking models...';await job(null);label.textContent='All 3 models ready'}
+   try{label.textContent='Checking models...';await job(null);label.textContent='All 3 LV models ready'}
    catch(e){label.textContent=e.message}
    finally{btn.disabled=false}
   }

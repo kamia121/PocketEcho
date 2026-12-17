@@ -374,7 +374,7 @@ function bytes(key){
  for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i)
  return a
 }
-async function startModels(){
+async function startModels(rv=false){
  if(!pack)throw Error('Run the installer first.')
  if(!self.ort){
   const lib=URL.createObjectURL(new Blob([bytes('ort.wasm.min.js')],{type:'text/javascript'}))
@@ -394,7 +394,7 @@ async function startModels(){
  }
  const m={}
  try{
-  for(const name of modelNames)m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
+  for(const name of (rv?['rv']:modelNames))m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
   return m
  }catch(e){for(const session of Object.values(m))await session.release();throw e}
 }
@@ -403,10 +403,11 @@ self.onmessage=async({data:d})=>{
  try{
   if(d.type==='boot'){
    pack=d.pack
-   models=await startModels()
+   models=await startModels(d.rv)
    self.postMessage({type:'ready'});return
   }
   const {data,end,seq}=d
+  if(d.type==='rv'){self.postMessage({result:await segmentRV(data,d.T)});return}
   let r
   try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
   catch(e){self.postMessage({seq,reason:e.message});return}
@@ -429,4 +430,65 @@ self.onmessage=async({data:d})=>{
   const grab=i=>data.slice(i*12544,(i+1)*12544)
   self.postMessage({seq,end,ef:r.ef,grade:r.grade,detail:agreement(r),pair,a:grab(pair.ed),b:grab(pair.es)})
  }catch(e){self.postMessage({type:'error',message:e.message})}
+}
+// Largest 4-connected RV island. Follow exposed pixel edges, preserving
+// concavities, then sample the exterior loop at equal perimeter intervals.
+function rvBoundary(logits){
+ const N=112,labels=new Int32Array(N*N),queue=new Int32Array(N*N)
+ let num=0,best=0,size=0,total=0
+ for(let i=0;i<labels.length;i++){
+  if(labels[i]||!(logits[i]>0))continue
+  labels[i]=++num;queue[0]=i;let count=1
+  for(let k=0;k<count;k++){
+   const p=queue[k]
+   for(const j of [p-1,p+1,p-N,p+N]){
+    if(Math.abs(j%N-p%N)>1||labels[j]||!(logits[j]>0))continue
+    labels[j]=num;queue[count++]=j
+   }
+  }
+  if(count>size){size=count;best=num}
+  total+=count
+ }
+ if(size<40||size>5600)return null
+ const edges=new Map(),W=N+1
+ let sx=0,sy=0,cut=false
+ for(let i=0;i<labels.length;i++)if(labels[i]===best){
+  const x=i%N,y=Math.floor(i/N),a=x+W*y
+  sx+=x;sy+=y
+  if(x===0||x===N-1||y===0||y===N-1)cut=true
+  if(labels[i-N]!==best)edges.set(a,a+1)
+  if(x===N-1||labels[i+1]!==best)edges.set(a+1,a+1+W)
+  if(labels[i+N]!==best)edges.set(a+1+W,a+W)
+  if(!x||labels[i-1]!==best)edges.set(a+W,a)
+ }
+ let boundary=[]
+ while(edges.size){
+  const start=edges.keys().next().value,loop=[]
+  let k=start
+  while(edges.has(k)){
+   loop.push({x:k%W,y:Math.floor(k/W)})
+   const next=edges.get(k);edges.delete(k);k=next
+   if(k===start)break
+  }
+  if(k===start&&loop.length>boundary.length)boundary=loop
+ }
+ if(boundary.length<18)return null
+ const m=boundary.length
+ const points=Array.from({length:18},(_,i)=>{
+  const j=Math.floor(m*i/18),a=boundary[(j+m-1)%m],b=boundary[j],c=boundary[(j+1)%m]
+  return {x:(a.x+2*b.x+c.x)/4,y:(a.y+2*b.y+c.y)/4}
+ })
+ return {points,size,x:sx/size,y:sy/size,cut,split:size<total*.8}
+}
+async function segmentRV(data,T){
+ const masks=[]
+ for(let i=0;i<T;i++){
+  const x=new Float32Array(data.subarray(i*12544,(i+1)*12544))
+  const input=new ort.Tensor('float32',x,[1,1,112,112])
+  const {mask}=await models.rv.run({gray:input})
+  masks.push(rvBoundary(mask.data))
+  input.dispose?.();mask.dispose?.()
+  self.postMessage({type:'progress',stage:'rv',f:(i+1)/T,count:i+1,total:T})
+ }
+ return {masks}
 }

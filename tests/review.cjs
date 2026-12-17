@@ -3,16 +3,17 @@ const el={},html=fs.readFileSync('dist/index.html','utf8')
 for(const [,id] of html.matchAll(/ id=(\w+)/g))el[id]={removeAttribute(){},classList:{toggle(){}},clientWidth:624,clientHeight:480,getBoundingClientRect:()=>({left:0,top:0})}
 el.c.getContext=()=>new Proxy({},{get:()=>()=>{}})
 Object.assign(el.v,{videoWidth:624,videoHeight:480,currentTime:0,duration:3.92,paused:true,pause(){},load(){},removeAttribute(){},addEventListener(){}})
-el.beats.replaceChildren=()=>{};const sandbox=vm.createContext({navigator:{standalone:true},matchMedia:()=>({matches:true}),cancelAnimationFrame(){},clearInterval(){},setInterval(){},document:{createElement:()=>({getContext:()=>({fillRect(){},drawImage(){},getImageData:()=>({data:new Uint8Array(50176)})})}),getElementById:id=>el[id]},window:{},location:{href:'https://example.org/',protocol:'https:'},URL})
+el.beats.replaceChildren=()=>{};const sandbox=vm.createContext({navigator:{standalone:true},matchMedia:()=>({matches:true}),cancelAnimationFrame(){},clearInterval(){},setInterval(){},document:{createElement:()=>({getContext:()=>({fillRect(){},drawImage(){},getImageData:()=>({data:new Uint8Array(50176)})})}),getElementById:id=>el[id]},window:{},location:{pathname:'/',href:'https://example.org/',protocol:'https:'},URL})
 Object.assign(sandbox,{performance,Blob,setTimeout,clearTimeout,Option:class{}})
 el.beats.replaceChildren=()=>el.beats.options=[]
 el.beats.appendChild=o=>el.beats.options.push(o)
 for(const k of ['ED','ES'])el[k].getContext=el.c.getContext
 const pair=(ef,flag)=>({ed:2,es:20,ef,flag,drawable:true,pointsED:Array(84).fill(20),pointsES:Array(84).fill(25),issues:flag?['Review ED']:[]})
 sandbox.output={ef:60,grade:'red',reason:'Review ED',passed:2,screened:59,first:1,beats:[pair(83,true),pair(58,false),pair(60,false)]}
+vm.runInContext(fs.readFileSync('dist/chambers.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/app.js','utf8'),sandbox)
 vm.runInContext("load(new Blob([]));moveTo=async t=>{v.currentTime=t};job=async()=>output",sandbox)
-el.v.duration=1
+el.v.duration=1;el.bar.max=1
 ;(async()=>{
  await el.analyze.onclick()
  assert.equal(el.stateBar.value,100,el.state.textContent)
@@ -27,7 +28,59 @@ el.v.duration=1
  el.includePair.onclick()
  assert.match(el.selection.textContent,/71.5%/)
  assert.equal(el.median.textContent,'Raw LV EF 60.0%')
+ el.c.width=624;el.c.height=480;el.loupe.getContext=el.c.getContext;el.loupe.style={}
+ const tap=(x,y)=>{el.c.onpointerdown({isPrimary:true,clientX:x,clientY:y,pointerId:1});el.c.onpointerup()}
+ function rectangle(width){
+  for(const [x,y] of [[0,0],[0,50],[0,100],[width/2,100],[width,100],[width,50],[width,0]])tap(x+100,y+100)
+ }
+ el.la.onclick()
+ el.area.onclick();rectangle(100)
+ assert.match(el.result.textContent,/10,?000 px²/)
+ el.scaleStart.onclick();tap(10,10);tap(10,110);el.scaleStart.onclick()
+ assert.equal(el.result.textContent,'LA area 25.0 cm²')
+ el.ra.onclick();el.area.onclick();rectangle(80)
+ assert.equal(el.result.textContent,'RA area 20.0 cm²')
+ el.c.onpointerdown({isPrimary:true,clientX:180,clientY:150,pointerId:2})
+ el.c.onpointermove({clientX:200,clientY:150,pointerId:2});el.c.onpointerup()
+ assert.equal(el.result.textContent,'RA area 22.5 cm²')
+ el.undo.onclick()
+ assert.equal(el.result.textContent,'RA area 20.0 cm²')
+ el.rv.onclick();el.ed.onclick();rectangle(100);el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
+ assert.equal(el.result.textContent,'RV FAC 40.0%')
+ el.lv.onclick()
+ assert.equal(el.median.textContent,'Raw LV EF 60.0%')
+ el.la.onclick();assert.equal(el.result.textContent,'LA area 25.0 cm²')
+ el.rv.onclick();el.rvClear.onclick()
+ el.view.selectedIndex=2;el.view.onchange()
+ assert.equal(el.rvAI.hidden,true)
+ el.view.selectedIndex=1;el.view.onchange()
+ el.lv.onclick();el.manualLV.open=true;el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
+ el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
+ assert.match(el.result.textContent,/Manual LV EF/)
+ el.rv.onclick()
+ el.view.selectedIndex=1
+ const fake={size:150,x:20,y:40,points:[[14,20],[14,35],[14,50],[28,50],[42,50],[42,35],[42,20]].map(([x,y])=>({x,y}))}
+ sandbox.segments=[fake]
+ vm.runInContext('rvReady=true;rvBytes=async()=>new Uint8Array(1);job=async()=>({masks:segments})',sandbox)
+ el.ed.onclick()
+ await el.rvSuggest.onclick()
+ assert.match(el.rvStatus.textContent,/Draft ED/)
+ el.undo.onclick()
+ assert.equal(vm.runInContext('traces.ed.points.length',sandbox),0)
+ el.rvClear.onclick()
+ sandbox.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){return {data:new Uint8Array(50176).fill(el.v.currentTime*220)}}})})
+ sandbox.segments=[110,150,180,150,110,90,100,140,180,115,90,120].map(size=>({...fake,size,points:fake.points.map(p=>({...p,x:p.x*size/180}))}))
+ await el.rvRun.onclick()
+ assert.match(el.result.textContent,/Draft RV FAC 50.0%/,el.rvStatus.textContent)
+ el.lv.onclick()
+ el.beats.value='1';await el.beats.onchange()
+ assert.match(el.pairNote.textContent,/Check both/)
  el.clearAll.onclick()
+ assert.equal(el.laValue.textContent,'Area')
+ assert.equal(el.raValue.textContent,'Area')
+ assert.equal(el.rvValue.textContent,'FAC')
+ assert.equal(vm.runInContext('pxPerCm',sandbox),0)
+
  assert.equal(el.selection.textContent,'')
  assert.equal(el.includePair.onclick,null)
  console.log('Pair review edits and discard passed')

@@ -1,24 +1,49 @@
-# PocketEcho
+# PocketEcho 0.9.9
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
 ## iPhone setup
 
 1. Let the app finish saving, then tap Share and Add to Home Screen.
-2. Open the new icon online once and select Verify models. Check that all three load. Reopen in airplane mode to confirm offline use.
+2. Open the new icon online once and select **Verify LV**. Select **Save RV offline** to install the optional RV model (~79 MB). Reopen in airplane mode to confirm offline use.
 3. Record a centered A4C view or open a short loop. Review the phase pairs and contours. Discard before applying a downloaded update.
 
-A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC is manual.
+A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
+
+## Four-chamber review
+
+Choose a chamber after loading a clip. The four tabs keep separate measurements until you discard or replace the clip. The displayed values stay in memory for this study only.
+
+- **LV** runs the original single-plane SimpsonEF analysis. Review the selected phase pair, change included beats, or trace manually. Live EF operates on LV only. Corrections in the LV panel apply to the LV model only.
+- **RV** analyzes up to two seconds of a centered, standard or RV-focused B-mode apical view. Prefer an RV-focused acquisition. Put the whole RV in the square. If the RV appears on the right, enable the orientation switch. Review the draft ED and ES by tapping the phase buttons. Drag the points to correct them. For a different frame clear the phase, scrub, set it again and tap **Suggest border** or trace manually. Subcostal area change is manual and exploratory.
+- **LA and RA** are manual single-frame areas. Pause at maximal atrial size before the respective AV valve opens. You can start at the reviewed LV ES time and then adjust it. Tap **Trace** and outline the inner border with at least six points. Close across the annulus, excluding venous entries and the appendage. These measurements do not estimate atrial volumes.
+- **Scale** is shared by the atria and RV. Select **Calibrate area in cm²**, then **Set scale**. Enter the actual separation of two depth marks in cm, tap both marks and finish. Until calibrated, areas are in pixels squared. Use a straight-on view with fixed distance, zoom and square pixels. Camera tilt, zoom and aspect ratio errors bias the result. FAC is 100 times the difference between ED and ES areas divided by ED area.
+
+See the [ASE chamber quantification guidance](https://www.asecho.org/wp-content/uploads/2025/04/2015_ChamberQuantificationREV.pdf) for acquisition and measurement conventions.
+
+### RV draft method and limits
+
+The [EchoNet-RV segmentation module](https://github.com/echonet/RV/tree/e3773acd16d404534f5aeeafe5e04c8e6cb7648f) by Tokodi et al. is used for frame masks only. PocketEcho independently selects phases and calculates area change from editable polygons. Published results for the separate EchoNet-RV video regression model do not apply. The app samples 12 frames/s, normalizes a square grayscale crop and uses the largest component from channel 0. An 18-point polygon approximates the exterior boundary. Local maxima and subsequent minima of smoothed mask area suggest ED/ES pairs. The selected pair is closest to the median mask-based area change, with a preference for the middle of the clip in a tie. The final displayed result uses the editable polygons. Low frame rate, masking artifacts, foreshortening, rhythm variation or poor borders can produce large errors. Check timing and redraw if needed. There is no automatic view verification. A short clip can contain too few usable phases.
 
 ## Privacy and distribution
 
 No recording upload endpoint, analytics, or saved case history. The phone requests static software from GitHub Pages and three pinned model files from the upstream GitHub project. Those hosts receive ordinary request metadata. Verification uses SHA-256. The app caches software and models locally and can retain the interrupted processing stage. Browser storage can be evicted. A public installation is not a controlled clinical environment.
 
-[SimpsonEF](https://github.com/gowthamaanp/simpsonef) by Gowthamaan Palani and Ganapathy Krishnamurthi. The browser pipeline has been adapted for worker execution and quality review. See the [source license](public/LICENSE-SimpsonEF.txt), [model terms](public/MODEL_LICENSE.md), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and [EchoNet-Dynamic](https://echonet.github.io/dynamic/). No weights or recordings are distributed in this repository. [ONNX Runtime Web 1.20.1](public/LICENSE-ORT.txt) runs locally.
+[SimpsonEF](https://github.com/gowthamaanp/simpsonef) by Gowthamaan Palani and Ganapathy Krishnamurthi. The browser pipeline has been adapted for worker execution and quality review. See the [source license](public/LICENSE-SimpsonEF.txt), [model terms](public/MODEL_LICENSE.md), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and [EchoNet-Dynamic](https://echonet.github.io/dynamic/). No recordings or trained weights are committed. The Pages build generates optional RV model files from the [original checkpoint](https://github.com/echonet/RV/releases/tag/v1). See [conversion source](models/export.py), [build steps](.github/workflows/pages.yml), [upstream source](https://github.com/echonet/RV), and [GPL v3](public/LICENSE-RV.md). The modified export (December 2026) uses a single grayscale input, channel 0 output, and reduced precision weight storage. The RV files are served from Pages in eight checksum-verified pieces only on request. [ONNX Runtime Web 1.20.1](public/LICENSE-ORT.txt) runs locally.
 
 ## Development
 
-Use Node 24. Run `node build.mjs && node tests/check.mjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back by reverting the offending commit on main.
+Use Node 24. For a base build without the optional model, run `node build.mjs && node tests/check.mjs && node tests/review.cjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back by reverting the offending commit on main.
+
+For RV, use the Python 3.12 dependencies pinned in the Pages workflow, then run the following from the repository root.
+
+```sh
+tmp=$(mktemp -d)
+curl -fLsS https://github.com/echonet/RV/releases/download/v1/segmentation.pt -o "$tmp/rv.pt"
+python models/export.py "$tmp/rv.pt" "$tmp/rv"
+RV_DIR="$tmp/rv" node build.mjs
+node --experimental-vm-modules tests/rv.cjs
+```
 
 The separate inference job uses ffmpeg, curl and `node --experimental-vm-modules tests/model.cjs`. It downloads a checksum-pinned [educational clip from Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cardiogenic-shock-following-administration-of-propofol-and-fentanyl-in-a-healthy-woman-a-case-report-1752-1947-5-382-S3.ogv) and tests it alongside a blank negative control. This is software regression testing only.
 
