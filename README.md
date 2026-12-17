@@ -1,14 +1,20 @@
-# PocketEcho 0.10.0
+# PocketEcho 0.11.0
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
 ## iPhone setup
 
 1. Let the app finish saving, then tap Share and Add to Home Screen.
-2. Open the new icon online once and select **Verify LV**. The atrial model is included. Select **Save RV offline** (~79 MB) or **Save PLAX offline** (~63 MB) for those optional models. Reopen in airplane mode to confirm offline use.
+2. Open the new icon online once and select **Verify LV**. The atrial models are included. Expand **Offline models** and select **Save RV offline** (~79 MB) or **Save PLAX offline** (~63 MB) for those optional models. Reopen in airplane mode to confirm offline use.
 3. Record a centered view or open a short loop. Choose the matching view after recording. Live EF remains A4C only. Review the phase pairs and contours. Discard before applying a downloaded update.
 
 A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
+
+## Quick A4C review
+
+After recording, choose A4C and select LA or RA. Tap **Analyze LA + RA** once. Review the outlines on both tabs. The default analyzes the last 1.8 seconds for atria and last 2 seconds for LV or RV. **Long scan** uses the first 3 seconds for atria, first 4 seconds for LV and first 2 seconds for RV. Analysis windows are capped at the clip duration.
+
+Keep the full sector and the entire depth ladder in view. A yellow overlay is a proposed 0 to 15 cm scale. Verify it against the numbers and check that each interval is 1 cm. The detector uses tick geometry and nearby label shapes, without reading the digits or units. Incorrect spacing, tilt and non-square pixels bias areas. Unrecognized rulers leave results in pixels. Use **Scale and calibration** to disable automatic scaling or set a known distance manually. Manual calibration overrides all frames, so it requires fixed zoom.
 
 ## Choose the view
 
@@ -23,8 +29,8 @@ Choose a chamber after loading a clip. The four tabs keep separate measurements 
 
 - **LV** runs the original single-plane SimpsonEF analysis. Review the selected phase pair, change included beats, or trace manually. Live EF operates on LV only. Corrections in the LV panel apply to the LV model only.
 - **RV** analyzes up to two seconds of a centered, standard or RV-focused B-mode apical view. Prefer an RV-focused acquisition. Put the whole RV in the square. If the RV appears on the right, enable the orientation switch. Review the draft ED and ES by tapping the phase buttons. Drag the points to correct them. For a different frame clear the phase, scrub, set it again and tap **Suggest border** or trace manually. Subcostal area change is manual and exploratory.
-- **LA and RA** use a new on-device model. Select either atrium and tap **Analyze LA + RA**. The first 3 seconds are scanned for separate area peaks. Tap each tab to review the suggested phase, then drag points to edit. Existing traces are kept. Clear a trace and use **This frame** to suggest a border at a specific time, or trace manually. Pause at maximal atrial size before the respective AV valve opens. You can start at the reviewed LV ES time and then adjust it. Tap **Trace** and outline the inner border with at least six points. Close across the annulus, excluding venous entries and the appendage. These measurements do not estimate atrial volumes.
-- **Scale** is shared by the atria and RV. Select **Calibrate area in cm²**, then **Set scale**. Enter the actual separation of two depth marks in cm, tap both marks and finish. Until calibrated, areas are in pixels squared. Use a straight-on view with fixed distance, zoom and square pixels. Camera tilt, zoom and aspect ratio errors bias the result. FAC is 100 times the difference between ED and ES areas divided by ED area.
+- **LA and RA** use a new on-device model. Select either atrium and tap **Analyze LA + RA**. The app prefers a shared frame with large areas and a visible boundary near both valves. Otherwise it searches separately. Tap each tab to review the suggested phase, then drag points to edit. Existing traces are kept. Clear a trace and use **This frame** to suggest a border at a specific time, or trace manually. Pause at maximal atrial size before the respective AV valve opens. You can start at the reviewed LV ES time and then adjust it. Tap **Trace** and outline the inner border with at least six points. Close across the annulus, excluding venous entries and the appendage. These measurements do not estimate atrial volumes.
+- **Manual scale** is shared by the atria and RV. Select **Scale and calibration**, then **Set scale**. Enter the actual separation of two depth marks in cm, tap both marks and finish. Until calibrated, areas are in pixels squared. Use a straight-on view with fixed distance, zoom and square pixels. Camera tilt, zoom and aspect ratio errors bias the result. FAC is 100 times the difference between ED and ES areas divided by ED area.
 
 See the [ASE chamber quantification guidance](https://www.asecho.org/wp-content/uploads/2025/04/2015_ChamberQuantificationREV.pdf) for acquisition and measurement conventions.
 

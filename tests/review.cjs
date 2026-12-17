@@ -68,7 +68,7 @@ el.v.duration=1;el.bar.max=1
  el.undo.onclick()
  assert.equal(vm.runInContext('traces.ed.points.length',sandbox),0)
  el.rvClear.onclick()
- sandbox.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){return {data:new Uint8Array(50176).fill(el.v.currentTime*220)}}})})
+ sandbox.document.createElement=()=>({getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:new Uint8Array(50176).fill(el.v.currentTime*220)}}})})
  sandbox.segments=[110,150,180,150,110,90,100,140,180,115,90,120].map(size=>({...fake,size,points:fake.points.map(p=>({...p,x:p.x*size/180}))}))
  await el.rvRun.onclick()
  assert.match(el.result.textContent,/Draft RV FAC 50.0%/,el.rvStatus.textContent)
@@ -105,13 +105,13 @@ el.v.duration=1;el.bar.max=1
  vm.runInContext('atrialBytes=async()=>new Uint8Array(1);job=async()=>({masks:segments})',sandbox)
  await el.autoRun.onclick()
  assert.match(el.raValue.textContent,/cm²/,el.autoStatus.textContent)
- assert.equal(el.area.textContent,'RA 0.25 s')
- el.la.onclick();assert.equal(el.area.textContent,'LA 0.17 s')
+ assert.equal(el.area.textContent,'RA 1.45 s')
+ el.la.onclick();assert.equal(el.area.textContent,'LA 1.37 s')
  el.reset.onclick();el.bar.value=.6;el.bar.oninput()
  sandbox.segments=sandbox.segments.slice(0,1)
  await el.autoHere.onclick()
  assert.equal(el.area.textContent,'LA 0.60 s')
- assert.equal(vm.runInContext('study.ra.area.time',sandbox),.25)
+ assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.45)
  const circle=(x,y)=>Math.hypot(x-100,y-100)>50?180:10
  const landmarks=[{x:50,y:100},{x:100,y:50},{x:150,y:100},{x:100,y:150}]
  const fit=sandbox.fitContour(landmarks,true,false,circle)
@@ -130,3 +130,25 @@ el.v.duration=1;el.bar.max=1
  assert.equal(el.includePair.onclick,null)
  console.log('Pair review edits and discard passed')
 })().catch(e=>{console.error(e);process.exitCode=1})
+
+// Generated tick patterns only. No camera clips in the test suite.
+function ladder(spacing,labels=true,skip=[]){
+ const w=400,h=640,pixels=new Uint8Array(w*h)
+ for(let j=0;j<=15;j++){
+  if(skip.includes(j))continue
+  const y=85+spacing*j,x=342+Math.floor(j/4)
+  for(let k=0;k<2;k++)pixels.fill(230,(y+k)*w+x,(y+k)*w+x+(j%5?2:7))
+  if(j%5===0&&labels)for(let k=-5;k<=5;k++)pixels.fill(220,(y+k)*w+x+20,(y+k)*w+x+26)
+ }
+ return sandbox.depthLadder(pixels,w,h)
+}
+for(const n of [23,30,34])assert.ok(Math.abs(ladder(n).step-n)<.02)
+assert.equal(ladder(30,false),null)
+assert.equal(ladder(30,true,[1,5,8,14]),null)
+assert.equal(sandbox.depthLadder(new Uint8Array(400*640),400,640),null)
+console.log('Depth ticks, absent labels and missing ruler checks passed')
+const contour=(size,edge)=>({size,x:40,y:65,edge,points:[{x:25,y:55},{x:55,y:75}]})
+const peaks=[.75,.95,1,.8].map((size,i)=>({la:contour(400*size,i===2?.05:.95),ra:contour(300*size,.9)}))
+assert.equal(sandbox.jointPeak(peaks),1)
+assert.equal(sandbox.jointPeak(peaks.map(m=>({...m,ra:null}))),-1)
+console.log('Shared phase favors two supported borders')

@@ -41,6 +41,8 @@ async function send(input){context.input=input;await vm.runInContext('onmessage(
  delete runtime['plax.onnx']
  context.atrial=fs.readFileSync('dist/atria.bin')
  runtime['atria.onnx']=vm.runInContext('new Uint8Array(atrial)',context)
+ context.second=fs.readFileSync('dist/atria2.bin')
+ runtime['atriav2.onnx']=vm.runInContext('new Uint8Array(second)',context)
  assert.equal((await send({type:'boot',special:'atria',pack:runtime})).type,'ready',last?.message)
  const blank=await send({type:'atria',T:1,data:Buffer.alloc(12544)})
  assert.ok(blank.result,blank.message)

@@ -394,7 +394,7 @@ async function startModels(special){
  }
  const m={}
  try{
-  for(const name of (special?[special]:modelNames))m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
+  for(const name of (special==='atria'&&pack['atriav2.onnx']?['atria','atriav2']:special?[special]:modelNames))m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
   return m
  }catch(e){for(const session of Object.values(m))await session.release();throw e}
 }
@@ -508,15 +508,52 @@ async function segmentAtria(data,T){
   const input=new ort.Tensor('float32',x,[1,1,112,112])
   const {logits}=await models.atria.run({gray:input})
   const labels=new Uint8Array(12544),scores=logits.data
+  // Keep v1's right-sided classes while combining the LA evidence.
+  let left
+  if(models.atriav2){
+   const other=await models.atriav2.run({gray:input})
+   left=new Uint8Array(12544)
+   for(let j=0;j<left.length;j++){
+    const score=k=>scores[j+k*12544]+other.logits.data[j+k*12544]
+    if(score(2)>Math.max(score(0),score(1),score(3),score(4)))left[j]=1
+   }
+   other.logits.dispose?.()
+  }
   for(let j=0;j<labels.length;j++){
    for(let k=1;k<=4;k++)if(scores[j+12544*k]>scores[j+12544*labels[j]])labels[j]=k
   }
+  if(left)for(let j=0;j<labels.length;j++){
+   if(labels[j]===2&&!left[j])labels[j]=0
+   if(left[j]&&labels[j]!==3&&labels[j]!==4)labels[j]=2
+  }
   const [lv,la,ra,rv]=[1,2,3,4].map(k=>rvBoundary(labels.map(x=>+(k===x))))
+  // A split ventricular mask can have a larger, anatomically unrelated island.
+  const support=ra&&rv?.split?rvBoundary(labels.map((x,i)=>+(x===4&&Math.abs(i%112-ra.x)<22&&i%112<la?.x))):rv
   const usable=(a,b)=>a&&b&&!a.cut&&!a.split&&a.y>b.y+5&&Math.abs(a.x-b.x)<28&&a.size<2400
-  const oriented=la&&ra&&la.x>ra.x+5&&lv&&rv&&lv.x>rv.x
-  masks.push({la:oriented&&usable(la,lv)?la:null,ra:oriented&&usable(ra,rv)?ra:null})
+  const oriented=la&&ra&&la.x>ra.x+5&&lv&&support&&lv.x>support.x
+  if(la)la.edge=valveContrast(la,x)
+  if(ra)ra.edge=valveContrast(ra,x)
+  masks.push({la:oriented&&usable(la,lv)?la:null,ra:oriented&&usable(ra,support)?ra:null})
   input.dispose?.();logits.dispose?.()
   self.postMessage({type:'progress',stage:'atria',f:(i+1)/T,count:i+1,total:T})
  }
  return {masks}
+}
+
+// Look for a bright boundary between the valve-facing atrial edge and
+// the adjacent ventricle. Low contrast can also occur in a valid view.
+function valveContrast(mask,image){
+ if(!mask)return 0
+ const edges=mask.points.filter(p=>p.y<mask.y)
+ const values=[]
+ for(const p of edges){
+  const x=Math.round(p.x),y=Math.round(p.y)
+  if(x<2||x>109||y<6||y>105||Math.abs(p.x-mask.x)>Math.sqrt(mask.size)*.34)continue
+  const at=j=>(image[j*112+x-1]+image[j*112+x]+image[j*112+x+1])/3
+  const edge=Math.max(...[-3,-2,-1,0,1].map(d=>at(y+d)))
+  values.push(Math.max(0,edge-(at(y-5)+at(y+4))*.5))
+ }
+ if(!values.length)return 0
+ values.sort((a,b)=>a-b)
+ return Math.min(1,values[Math.floor(values.length*.5)]/50)
 }

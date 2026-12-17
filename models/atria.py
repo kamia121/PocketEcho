@@ -82,6 +82,17 @@ def augment(batch):
     a = F.grid_sample(batch[:, :1], grid, align_corners=False)
     b = F.grid_sample(batch[:, 1:], grid, mode='nearest', align_corners=False)
     a = 255*(a/255).pow(torch.rand(n,1,1,1)*.65+.7)
+    if len(sys.argv)>3:
+        # Synthetic exposure, veiling glare, and resolution variation.
+        def rand():
+            return torch.rand(n,1,1,1)
+        blurred = F.avg_pool2d(a,3,1,1)
+        a = a + rand()*.72*(blurred-a)
+        a = a*(.72+rand()*.9)
+        gx,gy = torch.linspace(-1,1,side).view(1,1,1,-1),torch.linspace(-1,1,side).view(1,1,-1,1)
+        shadow = 1+(rand()-.5)*gx*.55+(rand()-.5)*gy*.55
+        light = torch.exp(-((gx-2*rand()+1)**2/(.01+rand()*.1)+(gy+1-rand()*.7)**2/.24))
+        a = (a*shadow+(rand()*62)*shadow+light*rand()*190).clamp(0,255)
     return a+torch.randn_like(a)*torch.rand(n,1,1,1)*6, b[:,0].long()
 
 
@@ -93,9 +104,13 @@ def dice(pred, label):
 if __name__ == '__main__':
     train, test = load(Path(sys.argv[1]))
     net = Chambers().to(memory_format=torch.channels_last)
-    opt = torch.optim.AdamW(net.parameters(), lr=.003)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, 32, eta_min=.00015)
-    for epoch in range(32):
+    tune = len(sys.argv)>3
+    if tune:
+        net.load_state_dict(torch.load(sys.argv[3], map_location='cpu', weights_only=True))
+    epochs = 20 if tune else 32
+    opt = torch.optim.AdamW(net.parameters(), lr=.0007 if tune else .003)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, epochs, eta_min=.00015)
+    for epoch in range(epochs):
         net.train()
         scores = []
         for i in torch.randperm(len(train)).split(24):
@@ -103,6 +118,10 @@ if __name__ == '__main__':
             logits = net(x.contiguous(memory_format=torch.channels_last))
             score = dice(logits.softmax(1)[:,1:], y).mean()
             loss = 1-score+F.cross_entropy(logits,y,weight=torch.tensor([.18,1,1,1,1]))
+            if tune:
+                target = torch.stack([(y==k).sum((1,2)) for k in (2,3)],1)
+                predicted = logits.softmax(1)[:,2:4].sum((2,3))
+                loss = loss + .13*((predicted-target).abs()/(target+40)).mean()
             opt.zero_grad()
             loss.backward()
             opt.step()

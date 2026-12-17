@@ -170,7 +170,8 @@ async function sendAssets(w,rv,special){
   if(sum!==e.sum)throw Error('File check failed for '+e.name)
   parts[e.name]=new Uint8Array(data)
  }
- if(rv)parts[special+'.onnx']=rv
+ if(special==='atria'){parts['atria.onnx']=rv[0];parts['atriav2.onnx']=rv[1]}
+ else if(rv)parts[special+'.onnx']=rv
  w.postMessage({type:'boot',pack:parts,special},Object.values(parts).map(a=>a.buffer))
 }
 function job(data,progress,rv=null,special=rv?'rv':null){
@@ -219,7 +220,7 @@ function paintPair(i){
   }
   g.putImageData(img,0,0)
  }
- $('compareTime').textContent=(i/50).toFixed(2)+' s · shift '+shifts[i].map(x=>x.toFixed(1)).join(', ')+' px'
+ $('compareTime').textContent=(display.start+i/50).toFixed(2)+' s · shift '+shifts[i].map(x=>x.toFixed(1)).join(', ')+' px'
  $('compareBar').value=i
  $('afterLabel').textContent=$('diff').checked?'Difference ×8':'Model input'
 }
@@ -237,7 +238,7 @@ function showCompare(raw,buf,pipe,T,id,blocked){
   total+=d
   if(d>max){max=d;peak=i}
  }
- display={raw,buf,T,shifts:pipe.shifts}
+ display={raw,buf,T,start:pipe.start,shifts:pipe.shifts}
  const moved=pipe.shifts.filter(([x,y])=>x||y).length
  $('compare').hidden=false;$('compareBar').max=T-1;$('diff').checked=false
  $('changes').textContent=(count?count+' of '+T+' frames changed · mean absolute change '+(total/buf.length).toFixed(2)+' / 255.':'Inputs identical. No pixel changes.')+
@@ -327,13 +328,22 @@ document.getElementById('analyze').onclick=async()=>{
  try{
   checkpoint('reading frames');$('proc').textContent=''
   if(v.duration<1)throw Error('Use at least one second of video.')
-  const T=Math.floor(Math.min(v.duration,4)*50),buf=new Uint8Array(T*12544),original=new Uint8Array(buf.length)
+  const start=$('longScan').checked?0:Math.max(0,v.duration-2)
+  const T=Math.floor(Math.min(v.duration,$('longScan').checked?4:2)*50),buf=new Uint8Array(T*12544),original=new Uint8Array(buf.length)
   let baselineHot=0,blocked=false,glare=false
   const tmp=document.createElement('canvas');tmp.width=tmp.height=112
-  const g=tmp.getContext('2d',{willReadFrequently:true}),z=zone(),pipe=pipeline(z);let hot=0
+  const g=tmp.getContext('2d',{willReadFrequently:true})
+  let z=zone()
+  const automatic=!region&&!quad&&v.videoHeight>v.videoWidth*1.2&&$('phoneCrop').checked
+  if(automatic){
+   await moveTo(start);check()
+   const {x,y,side}=readSector().box
+   z={x,y,w:side,h:side}
+  }
+  const pipe=pipeline(z);pipe.start=start;let hot=0
   for(let i=0;i<T;i++){
    if(i%4===0){check();meterFor('state',20*i/T,'Reading frames '+i+' / '+T)}
-   await moveTo(i/50);check()
+   await moveTo(start+i/50);check()
    const orig=frame(g,{x:0,y:0,w:v.videoWidth,h:v.videoHeight})
    original.set(gray(orig),i*12544)
    baselineHot=hotspots(orig).length?baselineHot+1:0
@@ -355,7 +365,7 @@ document.getElementById('analyze').onclick=async()=>{
    r.grade='red';r.reason=(glare?'Possible glare. ':'')+(pipe.missed()?pipe.missed()+' frames could not be stabilized. ':'')+r.reason
   }
   checkpoint('drawing contours')
-  meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r);lightFor('agreement',r.grade,agreement(r)+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
+  meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r);lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
   const included=new Set(r.beats.filter(b=>!b.flag))
   let edited=false
   function summary(){
@@ -374,15 +384,15 @@ document.getElementById('analyze').onclick=async()=>{
   async function review(i){
    lock(true);$('beats').disabled=true
    try{
-    const beat=r.beats[i];lvPair=beat.drawable&&Number.isFinite(beat.ef)?{...beat,median:r.ef,grade:r.grade}:null
+    const beat=r.beats[i];lvPair=beat.drawable&&Number.isFinite(beat.ef)?{...beat,start,median:r.ef,grade:r.grade}:null
     $('includePair').onclick=null
-    $('pairNote').textContent=(beat.ed/50).toFixed(2)+' to '+(beat.es/50).toFixed(2)+' s · '+(beat.issues.join('. ')||'Check both outlines before including.')
+    $('pairNote').textContent=(start+beat.ed/50).toFixed(2)+' to '+(start+beat.es/50).toFixed(2)+' s · '+(beat.issues.join('. ')||'Check both outlines before including.')
     $('pairNote').className=beat.flag?'red':''
     summary()
     for(const key of ['ED','ES'])$(key).width=1
     if(!beat.drawable)throw Error('Contours unavailable for this pair.')
     for(const phase of ['ES','ED']){
-     check();await moveTo(beat[phase.toLowerCase()]/50);check();drawReview(phase,beat['points'+phase],beat[phase.toLowerCase()])
+     check();await moveTo(start+beat[phase.toLowerCase()]/50);check();drawReview(phase,beat['points'+phase],beat[phase.toLowerCase()])
     }
     if(Number.isFinite(beat.ef))$('includePair').onclick=()=>{
      if(busy||id!==runId)return
@@ -397,7 +407,7 @@ document.getElementById('analyze').onclick=async()=>{
     $('median').className='red'
    }}finally{if(id===runId){lock(false);$('beats').disabled=false}}
   }
-  r.beats.forEach((b,i)=>$('beats').appendChild(new Option('Pair '+(i+1)+' / '+((Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':' '))+' / '+(b.ed/50).toFixed(2)+' to '+(b.es/50).toFixed(2)+' s',i)))
+  r.beats.forEach((b,i)=>$('beats').appendChild(new Option('Pair '+(i+1)+' / '+((Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':' '))+' / '+(start+b.ed/50).toFixed(2)+' to '+(start+b.es/50).toFixed(2)+' s',i)))
   $('beats').onchange=()=>review(+$('beats').value).catch(e=>{if(id===runId){$('report').hidden=true;status(e.message)}})
   $('median').textContent='Raw LV EF '+r.ef.toFixed(1)+'%'
   $('median').className=r.grade;$('report').hidden=false
@@ -477,8 +487,8 @@ function clearTrack(){
 }
 function markWall(){
  if(!track||!track.on||active||v.seeking||$('screen').inert)return
- const j=Math.round(v.currentTime*50)
- if(j>=track.T)return
+ const j=Math.round((v.currentTime-analysis.start)*50)
+ if(j<0||j>=track.T)return
  const p=track.exact.get(j)||track.points.subarray(j*84,j*84+84)
  if(track.flagged.has(j)||suspect(p))return
  const z=zone(),q=square(z.w,z.h)
@@ -599,7 +609,7 @@ function tools(){
  $('time').textContent=live?(recording?Math.min(4,(performance.now()-recordStart)/1000).toFixed(1)+' / 4 s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
  $('empty').hidden=live||!!url
  $('screen').hidden=!live&&!url
- $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy
+ $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy;$('scanChoice').hidden=!clip||plane!=='a4c'
  $('analyze').disabled=busy||!clip
  $('manual').hidden=!clip;$('chambers').hidden=!clip||plane==='plax';$('timeline').hidden=!clip
  $('livepanel').hidden=!worker
@@ -769,7 +779,7 @@ $('align').onclick=async()=>{
  $('proc').textContent='On the first frame tap top left, top right, bottom right, then bottom left of the rectangular image. Use its true width / height.'
  render()}catch(e){$('proc').textContent=e.message}
 }
-for(const name of ['stabilize','denoise','aspect'])$(name).onchange=invalidateOptions
+for(const name of ['stabilize','denoise','aspect','phoneCrop'])$(name).onchange=invalidateOptions
 function pipeline(z){
  const stabilize=$('stabilize').checked,filter=$('denoise').checked
  const plan=perspectivePlane(z,quad,+$('aspect').value)
