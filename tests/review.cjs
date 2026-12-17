@@ -198,6 +198,14 @@ el.v.duration=1;el.bar.max=1
  await el.autoHere.onclick()
  assert.equal(el.area.textContent,'LA 0.60 s')
  assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.45)
+ const supported={la:{...fake,edge:.6},ra:{...fake,edge:.7}}
+ const good=Array(5).fill(supported),bad=Array(5).fill({la:null,ra:null})
+ assert.ok(sandbox.preferCentered(bad,good,false,'ra'))
+ assert.ok(!sandbox.preferCentered(good,good,false,'ra'))
+ assert.ok(!sandbox.preferCentered(good,bad,false,'la'))
+ assert.ok(!sandbox.preferCentered(bad,good.slice(0,2),false,'ra'))
+ assert.ok(sandbox.preferCentered([{la:fake}],[supported],true,'ra'))
+ assert.ok(!sandbox.preferCentered([{la:fake}],[supported],true,'la'))
  const circle=(x,y)=>Math.hypot(x-100,y-100)>50?180:10
  const landmarks=[{x:50,y:100},{x:100,y:50},{x:150,y:100},{x:100,y:150}]
  const fit=sandbox.fitContour(landmarks,true,false,circle)

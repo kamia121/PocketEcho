@@ -1,4 +1,4 @@
-# PocketEcho 0.13.0
+# PocketEcho 0.13.1
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
@@ -38,6 +38,8 @@ These are experimental geometric estimates. The names and numbering follow [AHA 
 - **Limitations** include off-axis views, changing depth, angle, rotation, papillary muscle interference, glare and uncertainty in the reference axis or center. The two views use different denominators. These values do not measure myocardial deformation or wall thickening. No RWMA diagnosis or wall motion score is produced. Existing EF and FAC calculations are unchanged.
 
 ## Quick A4C review
+
+On landscape A4C clips with automatic framing and no detected vertical ruler, the atrial scan also tests a full-height center square. It keeps the original crop when both atria have a supported shared frame. Otherwise it can switch the whole scan to the center crop for a shared frame or more usable chambers. This doubles model passes on eligible clips. Manual framing bypasses the comparison. Check the valve planes and poorly visible walls before using a draft for research.
 
 After recording, choose A4C and select LA or RA. Tap **Analyze LA + RA** once. Review the outlines on both tabs. The default analyzes the last 1.8 seconds for atria and last 2 seconds for LV or RV. **Long scan** uses the first 3 seconds for atria, first 4 seconds for LV and first 2 seconds for RV. Analysis windows are capped at the clip duration.
 

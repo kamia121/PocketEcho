@@ -481,6 +481,15 @@ function peakArea(masks,k){
  }
  return best
 }
+// Compare complete time series. Never let adjacent-frame checks cross a crop boundary.
+function preferCentered(primary,alternate,single,selected){
+ if(!alternate.length||primary.length!==alternate.length)return false
+ if(single)return !primary[0][selected]&&!!alternate[0][selected]
+ if(jointPeak(primary)>=0)return false
+ if(jointPeak(alternate)>=0)return true
+ const count=series=>['la','ra'].filter(k=>peakArea(series,k)>=0).length
+ return count(alternate)>count(primary)
+}
 async function analyzePlane(single){
  const plax=plane==='plax'
  if(busy||rvSaving||terminateJob||!url||(!plax&&!isAtrium()))return
@@ -503,7 +512,11 @@ async function analyzePlane(single){
   const weights=plax?await rvBytes(check,f=>progress(30*f,'Checking PLAX files'),'plax'):await Promise.all([atrialBytes(),atrialBytes('atria2.bin')])
   check()
   const tmp=document.createElement('canvas');tmp.width=tmp.height=112
-  const g=tmp.getContext('2d',{willReadFrequently:true}),data=new Uint8Array((plax?64*3:T)*12544)
+  // Wide screen exports can contain graphics that look like a second RV.
+  // Sample both crops in one seek pass and share the same worker and weights.
+  const centered={x:(v.videoWidth-v.videoHeight)/2,y:0,side:v.videoHeight}
+  let compare=!plax&&study.guided&&centered.x>0
+  const g=tmp.getContext('2d',{willReadFrequently:true}),data=new Uint8Array((plax?64*3:compare?2*T:T)*12544)
   if(flip){g.translate(112,0);g.scale(-1,1)}
   let motion=0,first,hot=0
   for(let i=0;i<T;i++){
@@ -523,13 +536,19 @@ async function analyzePlane(single){
      for(let k=0;k<3;k++)data[off+k]=rgba[j*4+k]
     }else data[i*12544+j]=pixels[j]
    }
+   if(info.ruler)compare=false
+   if(compare){
+    g.drawImage(v,centered.x,0,centered.side,centered.side,0,0,112,112)
+    data.set(gray(g.getImageData(0,0,112,112).data),(T+i)*12544)
+   }
    progress(30+30*(i+1)/T,'Reading '+(i+1)+' / '+T)
   }
   if(!single&&motion<T*40)throw Error('Too little motion. Check for a frozen loop.')
   const glare=hot>=T*.25?'Possible glare. ':''
   checkpoint(plax?'estimating PLAX EF':'segmenting atria')
   progress(60,plax?'Running PLAX model':'Outlining atria')
-  const result=await job(data,(_,f,i,n)=>progress(60+39*f,'Outlining '+i+' / '+n),weights,plax?'plax':'atria')
+  const batch=plax||compare?data:data.subarray(0,T*12544)
+  const result=await job(batch,(_,f,i,n)=>progress(60+39*f,'Outlining '+i+' / '+n),weights,plax?'plax':'atria')
   check()
   if(plax){
    await moveTo(origin);check()
@@ -537,11 +556,17 @@ async function analyzePlane(single){
    study.notice=glare+'Single model · '+T+' frames'+(T<64?' with black padding':'')+'. Review view and motion. Unvalidated on phone captures.'
    return
   }
+  const alternate=compare?result.masks.splice(T):[]
   // Never select a contour inferred in the padded part of a camera frame.
   result.masks.forEach((m,i)=>{
    const {crop}=frames[i]
    for(const k of ['la','ra'])if(m[k]?.points.some(p=>!inside(mapAtrialPoint(p,crop,flip))))m[k]=null
   })
+  const useCenter=preferCentered(result.masks,alternate,single,chamber)
+  if(useCenter){
+   result.masks=alternate
+   frames.forEach(frame=>{frame.crop=centered})
+  }
   const next={},notes=[],joint=single?-1:jointPeak(result.masks)
   for(const k of single?[chamber]:['la','ra']){
    const label=k.toUpperCase()
@@ -557,7 +582,7 @@ async function analyzePlane(single){
   await moveTo(target?.time??origin);check()
   for(const k of Object.keys(next))study[k].area=next[k]
   if(target)active='area'
-  study.notice=glare+(next.la&&next.ra&&joint>=0?'Both drafts at '+next.la.time.toFixed(2)+' s. Verify valve closure.':notes.join(' '))
+  study.notice=glare+(useCenter?'Center crop selected. ':'')+(next.la&&next.ra&&joint>=0?'Both drafts at '+next.la.time.toFixed(2)+' s. Verify valve closure.':notes.join(' '))
  }catch(e){if(id===runId)study.notice=e.message}
  finally{if(id===runId){checkpoint('');$('autoProgress').hidden=true;lock(false);render()}}
 }
