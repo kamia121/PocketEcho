@@ -1,22 +1,29 @@
-# PocketEcho 0.9.9
+# PocketEcho 0.10.0
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
 ## iPhone setup
 
 1. Let the app finish saving, then tap Share and Add to Home Screen.
-2. Open the new icon online once and select **Verify LV**. Select **Save RV offline** to install the optional RV model (~79 MB). Reopen in airplane mode to confirm offline use.
-3. Record a centered A4C view or open a short loop. Review the phase pairs and contours. Discard before applying a downloaded update.
+2. Open the new icon online once and select **Verify LV**. The atrial model is included. Select **Save RV offline** (~79 MB) or **Save PLAX offline** (~63 MB) for those optional models. Reopen in airplane mode to confirm offline use.
+3. Record a centered view or open a short loop. Choose the matching view after recording. Live EF remains A4C only. Review the phase pairs and contours. Discard before applying a downloaded update.
 
 A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
 
-## Four-chamber review
+## Choose the view
+
+- **PLAX** uses a separate optional video model. Center the entire sector, select PLAX and analyze a 2 to 4 second clip. This single-model research output has no contour or calibrated confidence.
+- **SC4** supports guided LV disc EF. Set ED, tap one mitral hinge, the apex and the other hinge, then choose **Fit border to image**. Repeat at ES. Check each point. RV area change is exploratory.
+- **PSAX** supports both LV and RV slice FAC. Select a chamber and mark at least four points in order around each phase, including the RV tips and septal curve for RV. Fit and review the border. Keep the level and beat fixed. Each chamber stores its own ED and ES. No global EF or standard RV FAC is inferred.
+- SC4 and PSAX use guided image processing. Both also accept manual traces of six or more points. No clinical validation was performed. See [model details, training data and test results](models/README.md).
+
+## A4C review
 
 Choose a chamber after loading a clip. The four tabs keep separate measurements until you discard or replace the clip. The displayed values stay in memory for this study only.
 
 - **LV** runs the original single-plane SimpsonEF analysis. Review the selected phase pair, change included beats, or trace manually. Live EF operates on LV only. Corrections in the LV panel apply to the LV model only.
 - **RV** analyzes up to two seconds of a centered, standard or RV-focused B-mode apical view. Prefer an RV-focused acquisition. Put the whole RV in the square. If the RV appears on the right, enable the orientation switch. Review the draft ED and ES by tapping the phase buttons. Drag the points to correct them. For a different frame clear the phase, scrub, set it again and tap **Suggest border** or trace manually. Subcostal area change is manual and exploratory.
-- **LA and RA** are manual single-frame areas. Pause at maximal atrial size before the respective AV valve opens. You can start at the reviewed LV ES time and then adjust it. Tap **Trace** and outline the inner border with at least six points. Close across the annulus, excluding venous entries and the appendage. These measurements do not estimate atrial volumes.
+- **LA and RA** use a new on-device model. Select either atrium and tap **Analyze LA + RA**. The first 3 seconds are scanned for separate area peaks. Tap each tab to review the suggested phase, then drag points to edit. Existing traces are kept. Clear a trace and use **This frame** to suggest a border at a specific time, or trace manually. Pause at maximal atrial size before the respective AV valve opens. You can start at the reviewed LV ES time and then adjust it. Tap **Trace** and outline the inner border with at least six points. Close across the annulus, excluding venous entries and the appendage. These measurements do not estimate atrial volumes.
 - **Scale** is shared by the atria and RV. Select **Calibrate area in cm²**, then **Set scale**. Enter the actual separation of two depth marks in cm, tap both marks and finish. Until calibrated, areas are in pixels squared. Use a straight-on view with fixed distance, zoom and square pixels. Camera tilt, zoom and aspect ratio errors bias the result. FAC is 100 times the difference between ED and ES areas divided by ED area.
 
 See the [ASE chamber quantification guidance](https://www.asecho.org/wp-content/uploads/2025/04/2015_ChamberQuantificationREV.pdf) for acquisition and measurement conventions.
@@ -33,7 +40,7 @@ No recording upload endpoint, analytics, or saved case history. The phone reques
 
 ## Development
 
-Use Node 24. For a base build without the optional model, run `node build.mjs && node tests/check.mjs && node tests/review.cjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back by reverting the offending commit on main.
+Use Node 24. For a base build without the RV, PLAX and atrial models, run `node build.mjs && node tests/check.mjs && node tests/review.cjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back by reverting the offending commit on main.
 
 For RV, use the Python 3.12 dependencies pinned in the Pages workflow, then run the following from the repository root.
 

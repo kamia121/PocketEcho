@@ -374,7 +374,7 @@ function bytes(key){
  for(let i=0;i<a.length;i++)a[i]=bin.charCodeAt(i)
  return a
 }
-async function startModels(rv=false){
+async function startModels(special){
  if(!pack)throw Error('Run the installer first.')
  if(!self.ort){
   const lib=URL.createObjectURL(new Blob([bytes('ort.wasm.min.js')],{type:'text/javascript'}))
@@ -394,7 +394,7 @@ async function startModels(rv=false){
  }
  const m={}
  try{
-  for(const name of (rv?['rv']:modelNames))m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
+  for(const name of (special?[special]:modelNames))m[name]=await ort.InferenceSession.create(bytes(name+'.onnx'),{executionProviders:['wasm'],graphOptimizationLevel:'all'})
   return m
  }catch(e){for(const session of Object.values(m))await session.release();throw e}
 }
@@ -403,10 +403,18 @@ self.onmessage=async({data:d})=>{
  try{
   if(d.type==='boot'){
    pack=d.pack
-   models=await startModels(d.rv)
+   models=await startModels(d.special||(d.rv?'rv':null))
    self.postMessage({type:'ready'});return
   }
   const {data,end,seq}=d
+  if(d.type==='atria'){self.postMessage({result:await segmentAtria(data,d.T)});return}
+  if(d.type==='plax'){
+   const rgb=new ort.Tensor('uint8',new Uint8Array(data),[1,64,112,112,3])
+   const {ef}=await models.plax.run({rgb})
+   const estimate=ef.data[0]
+   if(!Number.isFinite(estimate)||estimate<=0||estimate>=100)throw Error('Unusable PLAX output. Review the view and clip.')
+   self.postMessage({result:{ef:estimate}});return
+  }
   if(d.type==='rv'){self.postMessage({result:await segmentRV(data,d.T)});return}
   let r
   try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
@@ -489,6 +497,26 @@ async function segmentRV(data,T){
   masks.push(rvBoundary(mask.data))
   input.dispose?.();mask.dispose?.()
   self.postMessage({type:'progress',stage:'rv',f:(i+1)/T,count:i+1,total:T})
+ }
+ return {masks}
+}
+
+async function segmentAtria(data,T){
+ const masks=[]
+ for(let i=0;i<T;i++){
+  const x=new Float32Array(data.subarray(i*12544,(i+1)*12544))
+  const input=new ort.Tensor('float32',x,[1,1,112,112])
+  const {logits}=await models.atria.run({gray:input})
+  const labels=new Uint8Array(12544),scores=logits.data
+  for(let j=0;j<labels.length;j++){
+   for(let k=1;k<=4;k++)if(scores[j+12544*k]>scores[j+12544*labels[j]])labels[j]=k
+  }
+  const [lv,la,ra,rv]=[1,2,3,4].map(k=>rvBoundary(labels.map(x=>+(k===x))))
+  const usable=(a,b)=>a&&b&&!a.cut&&!a.split&&a.y>b.y+5&&Math.abs(a.x-b.x)<28&&a.size<2400
+  const oriented=la&&ra&&la.x>ra.x+5&&lv&&rv&&lv.x>rv.x
+  masks.push({la:oriented&&usable(la,lv)?la:null,ra:oriented&&usable(ra,rv)?ra:null})
+  input.dispose?.();logits.dispose?.()
+  self.postMessage({type:'progress',stage:'atria',f:(i+1)/T,count:i+1,total:T})
  }
  return {masks}
 }

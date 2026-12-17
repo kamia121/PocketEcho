@@ -1,10 +1,20 @@
 // All traces and scale marks belong to a single source clip. Values are in native video coordinates.
-let rvSaving=false
+let plane='a4c',studies={},plaxReady=false,rvSaving=false
+const emptyStudy=()=>({lv:{},rv:{},la:{},ra:{},notice:'',box:'1'})
+const volumeMode=()=>chamber==='lv'&&plane!=='psax'
+function changeView(){
+ if(busy||!url)return
+ plane=$('plane').value
+ study=studies[plane]??=emptyStudy()
+ $('boxSize').value=study.box
+ choose('lv')
+}
 let chamber='lv',study={},scaleMarks=[],scaling=false,pxPerCm=0,drag=null,lvPair=null,rvNotice='',rvReady=false
 const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
 function clearStudy(){
- study={lv:{},rv:{},la:{},ra:{}}
+ plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
+ $('flipAtria').checked=false;$('boxSize').value='1';$('autoProgress').hidden=true
  chamber='lv';traces=study.lv;lv=true;active='';lvPair=null
  scaleMarks=[];scaling=false;pxPerCm=0;drag=null;rvNotice=''
  $('rvStatus').textContent='';$('rvProgress').hidden=true
@@ -13,11 +23,12 @@ function clearStudy(){
 }
 function choose(key){
  if(busy||!url)return
- v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv';traces=study[key]
+ v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
  $('loupe').hidden=true;drawing=false;anchor=null;$('crop').textContent='Crop sector'
  if(picking)clearQuad()
  if(!lv&&track?.on)$('walls').onclick()
  if(!lv){replay(false);$('light').textContent=''}
+ if(isAtrium()&&traces.area){active='area';v.currentTime=traces.area.time}
  render()
 }
 function scaleValue(){
@@ -33,7 +44,7 @@ function areaText(area,scale){
 function valueFor(name){
  const record=study[name]
  if(name==='la'||name==='ra')return areaText(measure(record.area?.points||[],false),pxPerCm)
- const [d,s]=['ed','es'].map(k=>measure(record[k]?.points||[],name==='lv'))
+ const [d,s]=['ed','es'].map(k=>measure(record[k]?.points||[],name==='lv'&&plane!=='psax'))
  if(d&&s&&record.es.time-record.ed.time>.015&&s<d)return ((1-s/d)*100).toFixed(1)+'%'
  return ''
 }
@@ -49,7 +60,7 @@ function setPhase(key){
  render()
 }
 function recordEdit(t){
- t.undo??=[];t.undo.push(t.points.map(p=>({...p})))
+ t.undo??=[];t.undo.push({points:t.points.map(p=>({...p})),auto:t.auto,note:t.note})
  if(t.undo.length>40)t.undo.shift()
 }
 function handlePoint(e){
@@ -83,6 +94,7 @@ function startTouch(e){
   else if(t.auto){
    let best=Infinity
    t.points.forEach((a,i)=>{
+    if(plane==='sc4'&&i===t.points.length-1)return
     const b=t.points[(i+1)%t.points.length],u=b.x-a.x,w=b.y-a.y
     const f=Math.min(1,Math.max(0,((p.x-a.x)*u+(p.y-a.y)*w)/(u*u+w*w||1)))
     const d=Math.hypot(p.x-a.x-f*u,p.y-a.y-f*w)
@@ -110,27 +122,30 @@ function paintTrace(){
  ctx.restore()
 }
 function renderStudy(){
- const atrial=isAtrium(),rv=chamber==='rv',t=traces[active],sub=view.selectedIndex===2
+ const atrial=isAtrium(),rv=chamber==='rv',t=traces[active],apical=plane==='a4c',short=plane==='psax',sub=plane==='sc4'||(apical&&view.selectedIndex===2)
+ const pair=apical?lvPair:null,volume=volumeMode()
+ renderPlane(t)
  pxPerCm=scaleValue()
  for(const name of modes){
+  $(name).hidden=!apical&&(name==='la'||name==='ra')
   $(name).classList.toggle('on',name===chamber);$(name).disabled=busy
-  $(name+'Value').className=name==='lv'&&lvPair&&!valueFor('lv')?lvPair.grade:''
-  $(name+'Value').textContent=valueFor(name)||(name==='lv'&&lvPair?'AI '+lvPair.median.toFixed(1)+'%':({lv:'EF',rv:'FAC',la:'Area',ra:'Area'})[name])
+  $(name+'Value').className=name==='lv'&&pair&&!valueFor('lv')?pair.grade:''
+  $(name+'Value').textContent=valueFor(name)||(name==='lv'&&pair?'AI '+pair.median.toFixed(1)+'%':({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name])
  }
  $('manualLV').hidden=!lv
- $('rvPane').hidden=!rv
+ $('rvPane').hidden=!rv||!apical
  $('rvAI').hidden=sub
  $('subNote').hidden=!sub
- $('rulerBox').hidden=lv
+ $('rulerBox').hidden=volume
  $('atrial').hidden=!atrial
  $('phases').hidden=atrial
- $('traceTools').hidden=lv&&!$('manualLV').open
+ $('traceTools').hidden=plane==='plax'||lv&&!$('manualLV').open
  $('aiTools').hidden=!lv
  $('efContent').hidden=!lv
- $('useTiming').hidden=!lvPair||lv||rv
+ $('useTiming').hidden=!pair||lv||rv
  $('useTiming').disabled=!!traces.area
- $('useTiming').textContent='Go to LV ES'+(lvPair?.flag?' (flagged)':'')
- $('rvSuggest').hidden=!rv||sub||!t||!!t.points.length||!rvReady
+ $('useTiming').textContent='Go to LV ES'+(pair?.flag?' (flagged)':'')
+ $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||!rvReady
  $('rvRun').disabled=busy||rvSaving||sub||!!traces.ed?.points.length||!!traces.es?.points.length
  $('rvRun').textContent=rvReady?'Analyze RV FAC':'Download & analyze RV'
  $('rvSize').textContent=rvReady?'RV model saved on device':'First use downloads 79 MB over the internet.'
@@ -154,19 +169,25 @@ function renderStudy(){
  $('hint').hidden=!scaling&&!active
  $('hint').textContent=scaling?'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+t.points.length+' points':''
  $('help').textContent=scaling?'Use a straight-on image at fixed zoom. Calibration assumes equal horizontal and vertical scale.':
+  !apical?guidedHelp(t):
   t?(t.auto?'Review the suggested outline. Drag a point to adjust or tap a missing edge.':'Tap at least 6 points from hinge to hinge around the inner border. Drag to adjust.'):
   atrial?'Pause at maximum '+chamber.toUpperCase()+' size before '+(chamber==='la'?'mitral':'tricuspid')+' opening. Exclude '+(chamber==='la'?'pulmonary veins and appendage.':'caval veins and appendage.'):
   'Set ED first, then scrub to ES in the same beat. Trace from one '+(lv?'mitral':'tricuspid')+' hinge around the apex to the other.'
- const value=valueFor(chamber),label=atrial?chamber.toUpperCase()+' area':lv?'Manual LV EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
+ const value=valueFor(chamber),label=short?'PSAX '+chamber.toUpperCase()+' FAC':plane==='sc4'&&!rv?'SC4 LV EF · exploratory':atrial?chamber.toUpperCase()+' area':lv?'Manual LV EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
  $('result').textContent=value?label+' '+value:''
- const ed=measure(traces.ed?.points||[],lv),es=measure(traces.es?.points||[],lv)
- $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,lv)?'Invalid outline. Check for crossing or duplicate points.':
+ const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
+ $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
   atrial?value?(pxPerCm?'Calibrated 2D area.':'Uncalibrated area. Set the scale for cm².'):'The last point closes to the first across the valve plane.':
   ed&&es&&!value?'Check phase order and borders. ES must follow ED and be smaller.':
-  rv&& (ed||es)?'ED '+(areaText(ed,pxPerCm)||'...')+' · ES '+(areaText(es,pxPerCm)||'...'):
-  lv?'Single-plane Simpson method · 20 discs':'FAC uses the difference in areas divided by ED area.'
+  (rv||short)&& (ed||es)?'ED '+(areaText(ed,pxPerCm)||'...')+' · ES '+(areaText(es,pxPerCm)||'...'):
+  volume?'Single-plane Simpson method · 20 discs':'FAC uses the difference in areas divided by ED area.'
 }
 function initStudy(){
+ $('plane').onchange=changeView
+ $('boxSize').onchange=()=>{study.box=$('boxSize').value;if(plane==='plax'){study.ef=null;study.notice=''}render()}
+ $('autoRun').onclick=()=>analyzePlane(false)
+ $('autoHere').onclick=()=>analyzePlane(true)
+ $('fitWall').onclick=fitWall
  clearStudy()
  for(const k of modes)$(k).onclick=()=>choose(k)
  for(const k of ['ed','es','area'])$(k).onclick=()=>setPhase(k)
@@ -182,7 +203,8 @@ function initStudy(){
  $('view').onchange=render
  $('rvRun').onclick=()=>analyzeRV()
  $('rvSuggest').onclick=()=>analyzeRV(active)
- $('saveRV').onclick=saveRV
+ $('saveRV').onclick=()=>saveVideoModel('rv')
+ $('savePlax').onclick=()=>saveVideoModel('plax')
  $('rvClear').onclick=()=>{study.rv=traces={};active='';rvNotice='';render()}
  c.onpointerdown=startTouch
  c.onpointermove=e=>{
@@ -191,28 +213,29 @@ function initStudy(){
   if(inside(p)){Object.assign(drag.point,p);magnify(p);render()}
  }
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null;$('loupe').hidden=true;render()}
- $('undo').onclick=()=>{const t=traces[active];if(t?.undo?.length)t.points=t.undo.pop();if(t&&!t.points.length)t.auto=false;render()}
- $('reset').onclick=()=>{delete traces[active];active='';render()}
+ $('undo').onclick=()=>{const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
+ $('reset').onclick=()=>{if(isAtrium())study.notice='';delete traces[active];active='';render()}
 }
 
 const rvCacheName='rv-fac-v1:'+location.pathname.replace(/index\.html$/,'')
 function rvKey(e){return new URL(e.name+'?hash='+e.sum,location.href).href}
-async function rvManifest(){
+async function rvManifest(model='rv'){
  if(!localCache)throw Error('Finish offline setup first.')
- const res=await localCache.match(new URL('rv.json',location.href).href)
+ const res=await localCache.match(new URL(model+'.json',location.href).href)
  const entries=res&&await res.json()
- if(entries?.length!==8)throw Error('RV model unavailable in this build.')
+ if(entries?.length!==(model==='rv'?8:7))throw Error(model.toUpperCase()+' model unavailable in this build.')
  return entries
 }
-async function checkRV(){
+async function checkRV(model='rv'){
  try{
-  const entries=await rvManifest(),cache=await caches.open(rvCacheName)
+  const entries=await rvManifest(model),cache=await caches.open(rvCacheName)
   for(const e of entries)if(!await cache.match(rvKey(e)))return
+  if(model==='plax'){markPlax();render();return}
   rvReady=true;$('rvMeter').textContent='Saved on device';$('saveRV').textContent='Verify RV';render()
  }catch{}
 }
-async function rvBytes(check,progress){
- const entries=await rvManifest(),cache=await caches.open(rvCacheName)
+async function rvBytes(check,progress,model='rv'){
+ const entries=await rvManifest(model),cache=await caches.open(rvCacheName)
  const out=new Uint8Array(entries.reduce((a,b)=>a+b.size,0))
  let offset=0
  for(const e of entries){
@@ -221,17 +244,18 @@ async function rvBytes(check,progress){
   for(let attempt=0;attempt<2;attempt++){
    const hit=await cache.match(rvKey(e))
    const res=hit||await fetch(rvKey(e),{cache:'no-store',signal:AbortSignal.timeout(90000)})
-   if(!res.ok)throw Error('RV download interrupted. Reconnect and retry.')
+   if(!res.ok)throw Error('Model download interrupted. Reconnect and retry.')
    const data=await res.arrayBuffer()
    check()
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')
-   if(data.byteLength!==e.size||digest!==e.sum){await cache.delete(rvKey(e));rvReady=false;continue}
+   if(data.byteLength!==e.size||digest!==e.sum){await cache.delete(rvKey(e));if(model==='plax')plaxReady=false;else rvReady=false;continue}
    if(!hit)await cache.put(rvKey(e),new Response(data))
    out.set(new Uint8Array(data),offset);offset+=data.byteLength
    progress(offset/out.length);ok=true;break
   }
-  if(!ok)throw Error('RV file check failed. Retry online.')
+  if(!ok)throw Error('Model file check failed. Retry online.')
  }
+ if(model==='plax'){markPlax();return out}
  rvReady=true;$('rvMeter').textContent='Saved on device';$('saveRV').textContent='Verify RV'
  return out
 }
@@ -268,21 +292,25 @@ function rvPreview(){
  ctx.save();ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.rect(0,0,c.width,c.height);ctx.rect(x,y,side,side);ctx.fill('evenodd')
  ctx.strokeStyle='#a3e9ff';ctx.lineWidth=1.4/fit().scale;ctx.strokeRect(x,y,side,side);ctx.restore()
 }
-async function saveRV(){
+function markPlax(){
+ plaxReady=true;$('plaxMeter').textContent='Saved on device';$('savePlax').textContent='Verify PLAX'
+}
+async function saveVideoModel(name){
+ const plax=name==='plax',size=plax?'63 MB':'79 MB'
  if(rvSaving||busy||worker||terminateJob)return
  rvSaving=true;render()
- const meter=$('rvMeter'),bar=$('rvBar')
+ const meter=$(name+'Meter'),bar=$(name+'Bar')
  bar.hidden=false;bar.value=0;meter.textContent='Checking files...'
  try{
-  const model=await rvBytes(()=>{},f=>{bar.value=Math.round(100*f);meter.textContent=bar.value+'% · 79 MB'})
+  const model=await rvBytes(()=>{},f=>{bar.value=Math.round(100*f);meter.textContent=bar.value+'% · '+size},name)
   meter.textContent='Verifying model...'
-  await job(null,null,model)
-  meter.textContent='Verified · 79 MB on device'
+  await job(null,null,model,name)
+  meter.textContent='Verified · '+size+' on device'
  }catch(e){meter.textContent=e.message}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
 async function analyzeRV(single){
- if(rvSaving||busy||terminateJob||!url||chamber!=='rv'||view.selectedIndex===2)return
+ if(rvSaving||busy||terminateJob||!url||plane!=='a4c'||chamber!=='rv'||view.selectedIndex===2)return
  const id=runId,check=()=>{if(id!==runId)throw Error('Stopped')}
  const progress=(value,title)=>{
   check();$('rvProgress').hidden=false;$('rvProgress').value=Math.round(value)
@@ -339,4 +367,220 @@ async function analyzeRV(single){
   rvNotice=(hot>=3?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'. Check ED and ES. Clear a phase to redraw it.'
  }catch(e){if(id===runId)rvNotice=e.message}
  finally{if(id===runId){checkpoint('');$('rvProgress').hidden=true;lock(false);render()}}
+}
+
+// The centered square is independent of the A4C LV perspective/crop controls.
+function frameBox(){
+ const side=Math.min(v.videoWidth,v.videoHeight)*Number(study.box)
+ return {x:(v.videoWidth-side)/2,y:(v.videoHeight-side)/2,side}
+}
+function framePreview(){
+ if((plane!=='plax'&&!isAtrium())||active||scaling||!v.videoWidth)return
+ const {x,y,side}=frameBox()
+ ctx.save();ctx.strokeStyle='#7debe1';ctx.lineWidth=1.5/fit().scale
+ ctx.strokeRect(x,y,side,side);ctx.restore()
+}
+function renderPlane(t){
+ const plax=plane==='plax',guided=plane==='sc4'||plane==='psax'
+ $('planeNote').hidden=!guided
+ $('planeNote').textContent=plane==='psax'?'Exploratory slice FAC. Keep the same level in ED and ES. No global EF or standard RV-focused FAC.':
+ 'Exploratory SC4 only. LV EF assumes a visible apex and circular discs. Foreshortening can bias the estimate.'
+ $('fitWall').hidden=!guided||!t||scaling||t.auto
+ $('fitWall').disabled=busy||!t||t.points.length<(volumeMode()?3:4)||v.seeking
+ $('fitNote').textContent=guided&&t?.note||''
+ $('autoPane').hidden=!plax&&!isAtrium()
+ $('autoTitle').textContent=plax?'PLAX · LV EF':'A4C · Atrial areas'
+ $('plaxValue').textContent=plax&&study.ef?'Draft LV EF '+study.ef.toFixed(1)+'%':''
+ $('autoHelp').textContent=plax?'Center the entire PLAX sector. First 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
+  'Center all four chambers, RV on the left. Scan the first 3 s for each peak area, or trace the selected atrium on this frame. Clear a saved trace to replace it.'
+ $('autoRun').textContent=plax?(plaxReady?'Analyze PLAX EF':'Download & analyze · 63 MB'):'Analyze LA + RA'
+ $('autoHere').hidden=plax;$('flipLabel').hidden=plax
+ $('autoHere').disabled=busy||rvSaving||!!traces.area?.points.length||v.seeking
+ $('autoRun').disabled=busy||rvSaving||(!plax&&!!study.la.area?.points.length&&!!study.ra.area?.points.length)
+ $('autoStatus').textContent=study.notice
+}
+async function atrialBytes(){
+ if(!localCache)throw Error('Finish offline setup first.')
+ const res=await localCache.match(new URL('atria.bin',location.href).href)
+ if(!res)throw Error('Atrial model missing. Reopen online.')
+ const data=await res.arrayBuffer()
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')
+ if(digest!==res.headers.get('X-PE-SHA'))throw Error('Atrial file check failed. Reopen online.')
+ return new Uint8Array(data)
+}
+function peakArea(masks,k){
+ // Require support on both sides to avoid selecting a one-frame spike or an incomplete beat.
+ const a=masks.map(m=>m[k])
+ if(a.length===1)return a[0]?0:-1
+ let best=-1,score=0
+ for(let i=1;i<a.length-1;i++){
+  const b=a[i]
+  if(!b)continue
+  const neighbors=[a[i-1],a[i+1]]
+  if(neighbors.some(m=>!m||Math.hypot(m.x-b.x,m.y-b.y)>8||m.size<b.size*.65||m.size>b.size))continue
+  const s=(2*b.size+a[i-1].size+a[i+1].size)/4
+  if(s>score){score=s;best=i}
+ }
+ return best
+}
+async function analyzePlane(single){
+ const plax=plane==='plax'
+ if(busy||rvSaving||terminateJob||!url||(!plax&&!isAtrium()))return
+ const id=runId,check=()=>{if(id!==runId)throw Error('Stopped')}
+ const progress=(n,text)=>{
+  check()
+  $('autoProgress').hidden=false;$('autoProgress').value=Math.round(n)
+  study.notice=Math.floor(n)+'% · '+text;$('autoStatus').textContent=study.notice
+ }
+ const fps=plax?15:12,origin=v.currentTime,box=frameBox(),flip=!plax&&$('flipAtria').checked
+ const T=single?1:Math.min(plax?64:36,Math.ceil(v.duration*fps))
+ v.pause();active='';scaling=false;study.ef=null;lock(true);render()
+ try{
+  if(!Number.isFinite(T)||(!single&&T<(plax?30:12)))throw Error('Use a longer loop, at least '+(plax?2:1)+' seconds.')
+  checkpoint(plax?'preparing PLAX':'preparing atria')
+  progress(0,'Preparing model')
+  const weights=plax?await rvBytes(check,f=>progress(30*f,'Checking PLAX files'),'plax'):await atrialBytes()
+  check()
+  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
+  const g=tmp.getContext('2d',{willReadFrequently:true}),data=new Uint8Array((plax?64*3:T)*12544)
+  if(flip){g.translate(112,0);g.scale(-1,1)}
+  let motion=0,first,hot=0
+  for(let i=0;i<T;i++){
+   if(!single)await moveTo(i/fps)
+   check()
+   g.drawImage(v,box.x,box.y,box.side,box.side,0,0,112,112)
+   const rgba=g.getImageData(0,0,112,112).data,pixels=gray(rgba)
+   first??=pixels
+   if(hotspots(rgba).length)hot++
+   for(let j=0;j<12544;j++){
+    if(Math.abs(pixels[j]-first[j])>12)motion++
+    if(plax){
+     const off=(i*12544+j)*3
+     for(let k=0;k<3;k++)data[off+k]=rgba[j*4+k]
+    }else data[i*12544+j]=pixels[j]
+   }
+   progress(30+30*(i+1)/T,'Reading '+(i+1)+' / '+T)
+  }
+  if(!single&&motion<T*40)throw Error('Too little motion. Check for a frozen loop.')
+  const glare=hot>=T*.25?'Possible glare. ':''
+  checkpoint(plax?'estimating PLAX EF':'segmenting atria')
+  progress(60,plax?'Running PLAX model':'Outlining atria')
+  const result=await job(data,(_,f,i,n)=>progress(60+39*f,'Outlining '+i+' / '+n),weights,plax?'plax':'atria')
+  check()
+  if(plax){
+   await moveTo(origin);check()
+   study.ef=result.ef
+   study.notice=glare+'Single model · '+T+' frames'+(T<64?' with black padding':'')+'. Review view and motion. Unvalidated on phone captures.'
+   return
+  }
+  const next={},notes=[]
+  for(const k of single?[chamber]:['la','ra']){
+   const label=k.toUpperCase()
+   if(study[k].area?.points.length){notes.push(label+' preserved.');continue}
+   const i=peakArea(result.masks,k)
+   if(i<0){notes.push(label+' unavailable. Try This frame or trace manually.');continue}
+   const points=result.masks[i][k].points.map(p=>({x:box.x+(flip?112-p.x:p.x)*box.side/112,y:box.y+p.y*box.side/112}))
+   if(!measure(points,false)){notes.push(label+' border invalid.');continue}
+   next[k]={time:single?origin:i/fps,points,auto:true,undo:[]}
+   notes.push(label+' draft at '+next[k].time.toFixed(2)+' s.')
+  }
+  const target=next[chamber]||study[chamber].area
+  await moveTo(target?.time??origin);check()
+  for(const k of Object.keys(next))study[k].area=next[k]
+  if(target)active='area'
+  study.notice=glare+notes.join(' ')+' Check valve timing and exclude veins and appendages.'
+ }catch(e){if(id===runId)study.notice=e.message}
+ finally{if(id===runId){checkpoint('');$('autoProgress').hidden=true;lock(false);render()}}
+}
+
+// Landmark-guided deformable contour. Every supplied landmark stays fixed.
+// Search along the outward normal for a dark-to-bright step, penalizing
+// displacement and abrupt changes between adjacent samples.
+function guidedHelp(t){
+ if(t?.auto)return 'Inspect the draft border. Drag points to adjust, tap to insert or undo to restore landmarks.'
+ if(plane==='psax')return 'Set ED and ES in one beat. For each phase, tap 4 or more points around the cavity in order. Include both RV tips and the septal curve. Fit the border or trace manually with 6+ points.'
+ if(volumeMode())return 'Set ED and ES in one beat. Tap mitral hinge, apex, opposite hinge, then fit the border. Or trace manually from hinge to hinge with 6+ points.'
+ return 'Set both phases. Mark at least 4 points from tricuspid hinge around the apex to the opposite hinge, then fit the border.'
+}
+function fitContour(anchors,closed,volume,sample){
+ const n=anchors.length,base=[],fixed=[]
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+ const perimeter=anchors.reduce((s,a,i)=>s+dist(a,anchors[(i+1)%n]),0)
+ const signed=anchors.reduce((s,a,i)=>{const b=anchors[(i+1)%n];return s+a.x*b.y-a.y*b.x},0)
+ if(!signed||perimeter<30||anchors.some((p,i)=>dist(p,anchors[(i+1)%n])<2))return null
+ const point=i=>closed?anchors[(i+n)%n]:anchors[Math.max(0,Math.min(n-1,i))]
+ const steps=Math.max(2,Math.round(18/(closed?n:n-1)))
+ for(let i=0;i<(closed?n:n-1);i++){
+  const a=point(i-1),b=point(i),c=point(i+1),d=point(i+2)
+  for(let j=0;j<steps;j++){
+   const t=j/steps
+   function interp(k){
+    if(volume&&n===3){
+     // Hinge-apex-hinge defines an oblique half ellipse with a flat base.
+     const center=(anchors[0][k]+anchors[2][k])/2,angle=(i+t)*Math.PI/2
+     return center+(anchors[0][k]-center)*Math.cos(angle)+(anchors[1][k]-center)*Math.sin(angle)
+    }
+    return b[k]+.5*t*((c[k]-a[k])+t*(2*a[k]-5*b[k]+4*c[k]-d[k]+t*(3*b[k]-a[k]-3*c[k]+d[k])))
+   }
+   base.push({x:interp('x'),y:interp('y')});fixed.push(!j)
+  }
+ }
+ if(!closed){base.push(anchors.at(-1));fixed.push(true)}
+ const radius=perimeter*.032,unit=radius/6
+ const shifted=[],strength=[],paths=[]
+ let costs
+ for(let i=0;i<base.length;i++){
+  const p=base[i],a=base.at(i-1),b=base[(i+1)%base.length],scale=Math.sign(signed)/dist(a,b)
+  if(!Number.isFinite(scale))return null
+  const dx=(b.y-a.y)*scale,dy=(a.x-b.x)*scale
+  const at=d=>({x:p.x+d*dx,y:p.y+d*dy})
+  const level=d=>{
+   const q=at(d)
+   return (sample(q.x,q.y)*2+sample(q.x+dy*unit,q.y-dx*unit)+sample(q.x-dy*unit,q.y+dx*unit))/4
+  }
+  const current=[],prev=[],edge=[],points=[]
+  for(let j=0;j<13;j++){
+   const z=j-6,d=z*unit
+   const gradient=((level(d+unit)+level(d+2*unit))-(level(d-unit)+level(d-2*unit)))/2
+   const gain=Number.isFinite(gradient)?Math.min(80,Math.max(0,gradient)):0
+   let best=0,idx=6
+   if(costs){
+    best=Infinity
+    for(let k=0;k<13;k++){
+     const val=costs[k]+1.8*(j-k)**2
+     if(val<best){best=val;idx=k}
+    }
+   }
+   current.push(fixed[i]&&z?Infinity:best+.62*z*z-gain)
+   prev.push(idx);edge.push(gain);points.push(at(d))
+  }
+  costs=current;paths.push(prev);strength.push(edge);shifted.push(points)
+ }
+ const points=[]
+ const final=costs.map((v,k)=>v+(closed?1.8*(k-6)**2:0))
+ let j=final.indexOf(Math.min(...final))
+ let supported=0
+ for(let i=base.length-1;i>=0;i--){
+  points[i]=shifted[i][j]
+  if(strength[i][j]>=8&&!fixed[i])supported++
+  j=paths[i][j]
+ }
+ return supported>=.35*(points.length-n)&&measure(points,volume)?points:null
+}
+function fitWall(){
+ const t=traces[active]
+ if(!t||t.auto||busy||v.seeking||!v.paused||Math.abs(v.currentTime-t.time)>.005)return
+ const tmp=document.createElement('canvas'),scale=Math.min(1,720/Math.max(c.width,c.height))
+ tmp.width=Math.round(c.width*scale);tmp.height=Math.round(c.height*scale)
+ const g=tmp.getContext('2d')
+ g.drawImage(v,0,0,tmp.width,tmp.height)
+ const pixels=gray(g.getImageData(0,0,tmp.width,tmp.height).data)
+ const sample=(x,y)=>{
+  const u=Math.round(x*scale),w=Math.round(y*scale)
+  return u>=0&&w>=0&&u<tmp.width&&w<tmp.height?pixels[u+w*tmp.width]:NaN
+ }
+ const points=fitContour(t.points,plane==='psax',volumeMode(),sample)
+ if(!points||!points.every(inside))t.note='Weak edge or invalid shape. Adjust landmarks or finish manually.'
+ else{recordEdit(t);t.points=points;t.auto=true;t.note='Image-guided draft. Verify every edge.'}
+ render()
 }

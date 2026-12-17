@@ -64,7 +64,7 @@ function project(q){
   return [(a.x+(b.x*(1+g)-a.x)*s+(d.x*(1+h)-a.x)*t)/w,(a.y+(b.y*(1+g)-a.y)*s+(d.y*(1+h)-a.y)*t)/w]
  }
 }
-function plane(z,quad,ratio){
+function perspectivePlane(z,quad,ratio){
  const w=quad?ratio:z.w,h=quad?1:z.h
  const map=quad?project(quad):(u,v)=>[z.x+u*w,z.y+v*h]
  const sq=square(w,h)
@@ -158,7 +158,7 @@ function checkpoint(s){
  previousStage=s
  try{if(s)localStorage.setItem(stageKey,s);else localStorage.removeItem(stageKey)}catch{}
 }
-async function sendAssets(w,rv){
+async function sendAssets(w,rv,special){
  if(!localCache)throw Error('Finish offline setup first.')
  const parts={}
  for(const e of files){
@@ -170,10 +170,10 @@ async function sendAssets(w,rv){
   if(sum!==e.sum)throw Error('File check failed for '+e.name)
   parts[e.name]=new Uint8Array(data)
  }
- if(rv)parts['rv.onnx']=rv
- w.postMessage({type:'boot',pack:parts,rv:!!rv},Object.values(parts).map(a=>a.buffer))
+ if(rv)parts[special+'.onnx']=rv
+ w.postMessage({type:'boot',pack:parts,special},Object.values(parts).map(a=>a.buffer))
 }
-function job(data,progress,rv=null){
+function job(data,progress,rv=null,special=rv?'rv':null){
  if(terminateJob||worker)throw Error('Wait for the current analysis or stop Live EF.')
  return new Promise((resolve,reject)=>{
   const loc='./worker.js'
@@ -192,12 +192,12 @@ function job(data,progress,rv=null){
     arm()
     if(d.type==='ready'){
      if(!data)return done(null,true)
-     task.postMessage({type:rv?'rv':'recorded',data,T:data.length/12544})
+     task.postMessage({type:special||'recorded',data,T:data.length/12544})
     }else if(d.type==='progress')progress(d.stage,d.f,d.count,d.total)
     else if(d.result)done(null,d.result)
     else done(d.reason||d.message||'No model result returned.')
    }
-   arm();sendAssets(task,rv).catch(e=>done(e.message))
+   arm();sendAssets(task,rv,special).catch(e=>done(e.message))
   }catch(e){done(e.message)}
  })
 }
@@ -593,19 +593,19 @@ function tools(){
  $('play').textContent=live?(recording?'Finish recording':'Record 4 s'):v.paused?'Play':'Pause'
  $('play').disabled=busy||(!live&&!clip)||!!worker||!!rec&&!recording
  $('startLive').hidden=!live||!!rec
- $('startLive').classList.toggle('stop',!!worker);$('startLive').textContent=worker?'Stop live EF':'Live EF'
+ $('startLive').classList.toggle('stop',!!worker);$('startLive').textContent=worker?'Stop live EF':'Live A4C EF'
  $('timeline').hidden=!clip
  $('bar').hidden=!clip
  $('time').textContent=live?(recording?Math.min(4,(performance.now()-recordStart)/1000).toFixed(1)+' / 4 s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
  $('empty').hidden=live||!!url
  $('screen').hidden=!live&&!url
- $('options').hidden=!clip
+ $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy
  $('analyze').disabled=busy||!clip
- $('manual').hidden=!clip;$('chambers').hidden=!clip;$('timeline').hidden=!clip
+ $('manual').hidden=!clip;$('chambers').hidden=!clip||plane==='plax';$('timeline').hidden=!clip
  $('livepanel').hidden=!worker
  $('clearAll').hidden=!url&&!live&&!pending
  $('play').hidden=!live&&!url
- $('saveRV').disabled=!localCache||busy||live||rvSaving
+ $('savePlax').disabled=$('saveRV').disabled=!localCache||busy||live||rvSaving
  if(localCache)$('verify').disabled=busy||live||rvSaving||!!terminateJob
  $('bar').value=clip?v.currentTime:0
 }
@@ -772,7 +772,7 @@ $('align').onclick=async()=>{
 for(const name of ['stabilize','denoise','aspect'])$(name).onchange=invalidateOptions
 function pipeline(z){
  const stabilize=$('stabilize').checked,filter=$('denoise').checked
- const plan=plane(z,quad,+$('aspect').value)
+ const plan=perspectivePlane(z,quad,+$('aspect').value)
  const shifts=[]
  const temp=document.createElement('canvas');temp.width=temp.height=224
  const g=temp.getContext('2d',{willReadFrequently:true})
@@ -812,7 +812,7 @@ function fit(){
 }
 function render(){
  ctx.clearRect(0,0,c.width,c.height)
- if(lv){preview();cornersPreview();markWall()}else rvPreview()
+ if(lv){preview();cornersPreview();markWall()}else if(plane==='a4c'&&chamber==='rv')rvPreview();else framePreview()
  paintTrace();renderStudy();tools()
 }
 function release(){pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
@@ -894,7 +894,7 @@ async function offlineCheck(){
   for(const item of info.entries){
    if(!await cache.match(new URL(item.name,home).href))throw Error('Missing '+item.name)
   }
-  localCache=cache;$('saveRV').disabled=false;checkRV().catch(()=>{});files=info.entries.filter(x=>x.name.endsWith('.onnx')||x.name.startsWith('ort'))
+  localCache=cache;$('savePlax').disabled=$('saveRV').disabled=false;checkRV().catch(()=>{});checkRV('plax').catch(()=>{});files=info.entries.filter(x=>x.name.endsWith('.onnx')||x.name.startsWith('ort'))
   if(standalone)try{await navigator.storage?.persist?.()}catch{}
   bar.value=100;bar.hidden=true;meter.textContent=(info.all/1e6).toFixed(1)+' MB on device'
   label.textContent=standalone?'Ready offline':'Saved in this browser'

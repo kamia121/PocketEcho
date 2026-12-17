@@ -29,12 +29,18 @@ jobs:
         run: |
           curl --retry 3 --max-time 300 -fsSL https://github.com/echonet/RV/releases/download/v1/segmentation.pt -o "$RUNNER_TEMP/rv.pt"
           python models/export.py "$RUNNER_TEMP/rv.pt" "$RUNNER_TEMP/rv"
-          RV_DIR="$RUNNER_TEMP/rv" node build.mjs
+      - name: Prepare PLAX and A4C atrial models
+        run: |
+          curl --retry 3 --max-time 300 -fsSL https://huggingface.co/Jeff4899/202509_PLAX_EF/resolve/518c5d3fd52b2627d4f8a43c46f0f411f36293a5/0_2_r21d.pth -o "$RUNNER_TEMP/plax.pt"
+          python models/plax.py "$RUNNER_TEMP/plax.pt" "$RUNNER_TEMP/plax"
+          curl --retry 3 --max-time 120 -fsSL https://github.com/kamia121/PocketEcho/releases/download/atria-v1/atria.bin -o "$RUNNER_TEMP/atria.bin"
+          ATRIA_FILE="$RUNNER_TEMP/atria.bin" PLAX_DIR="$RUNNER_TEMP/plax" RV_DIR="$RUNNER_TEMP/rv" node build.mjs
       - run: node tests/check.mjs && node tests/review.cjs
       - name: Check RV segmentation, pair selection and blank control
         run: |
           if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
           node --experimental-vm-modules tests/rv.cjs
+          node --experimental-vm-modules tests/multiview.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

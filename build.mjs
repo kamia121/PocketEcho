@@ -6,20 +6,24 @@ const sizes={'beatfinder.onnx':2132650,'beattracer.onnx':10206418,'frametracer.o
 const upstream='https://raw.githubusercontent.com/gowthamaanp/simpsonef/b78e18dc0371458f59a6b3df7089c60c7e797cbf/docs/models/'
 rmSync('dist',{recursive:true,force:true})
 cpSync('public','dist',{recursive:true,filter:p=>!p.endsWith('.DS_Store')})
-const folder=process.env.RV_DIR
-const chunks=[]
-if(folder){
- for(let i=0;i<8;i++){
-  const name='rv-'+i+'.bin',data=read(folder+'/'+name)
+if(process.env.ATRIA_FILE){
+ const data=read(process.env.ATRIA_FILE)
+ if(hash(data)!=='cfda53294a362706c52855bceb9cfc90cf7822ab00ee10170851a4b8a7369fb4')throw Error('Unexpected atrial checkpoint')
+ write('dist/atria.bin',data)
+}
+for(const [model, count] of [['rv',8],['plax',7]]){
+ const folder=process.env[model.toUpperCase()+'_DIR'],chunks=[]
+ if(folder)for(let i=0;i<count;i++){
+  const name=model+'-'+i+'.bin',data=read(folder+'/'+name)
   chunks.push({name,size:data.length,sum:hash(data)})
   write('dist/'+name,data)
  }
+ write('dist/'+model+'.json',JSON.stringify(chunks))
 }
-write('dist/rv.json',JSON.stringify(chunks))
 const entries=[]
 for(const name of readdirSync('dist').sort()){
- if(/^rv-\d+\.bin$/.test(name))continue
- if(!/^(rv\.json|chambers\.js|index\.html|manifest\.webmanifest|icon\.png|style\.css|.*LICENSE[\w.-]*|ort[\w.-]+|app\.js|worker\.js)$/.test(name))throw Error(name)
+ if(/^(rv|plax)-\d+\.bin$/.test(name))continue
+ if(!/^(atria\.bin|plax\.json|rv\.json|chambers\.js|index\.html|manifest\.webmanifest|icon\.png|style\.css|.*LICENSE[\w.-]*|ort[\w.-]+|app\.js|worker\.js)$/.test(name))throw Error(name)
  const data=read('dist/'+name),sum=hash(data)
  if(checks[name]&&checks[name]!==sum)throw Error('Invalid runtime '+name)
  entries.push({name,url:name,size:data.length,sum})

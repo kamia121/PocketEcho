@@ -4,11 +4,11 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.9.9</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.10.0</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section id=lab>
 <div id=empty>
-<div class=readout><span>Apical four-chamber</span><span>4 sec</span></div>
+<div class=readout><span>A4C · PLAX · SC4 · PSAX</span><span>4 sec</span></div>
 <svg viewBox="0 0 340 180" aria-hidden="true">
 <defs><radialGradient id=beam cx=".5" cy="0" r="1"><stop stop-color="#7aead8" stop-opacity=".35"/><stop offset="1" stop-color="#367d96" stop-opacity=".07"/></radialGradient><pattern id=dots width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#8fdcd6" opacity=".28"/></pattern></defs>
 <g fill="none" stroke="#377678" stroke-width="1"><path d="M170 9 46 113 Q170 211 294 113Z" fill="url(#beam)"/><path d="M170 9 46 113 Q170 211 294 113Z" fill="url(#dots)"/><path d="M79 85Q170 156 261 85M110 60Q170 107 230 60M140 34Q170 58 200 34" stroke-dasharray="3 5"/><path d="M170 10V162" stroke-dasharray="2 5"/></g>
@@ -16,9 +16,15 @@
 <g fill="#92fce5"><circle cx="175" cy="107" r="3.5"/><circle cx="206" cy="106" r="3.5"/><circle cx="170" cy="9" r="3"/></g>
 </svg>
 <h1>Start a new study</h1>
-<p>Record a four-chamber loop or open a video. Keep the full heart in view and avoid glare.</p>
+<p>Record a loop or open a video, then choose the view. Keep the full heart in view and avoid glare.</p>
 </div>
 <div class=row id=actions><label for=file>Open clip<input hidden type=file accept="video/*" id=file></label><button id=cam class=primary>Camera</button><button id=clearAll hidden>Discard</button></div>
+<select id=plane aria-label="Echo view" hidden>
+<option value=a4c>A4C · Apical four-chamber</option>
+<option value=plax>PLAX · Parasternal long axis</option>
+<option value=sc4>SC4 · Subcostal four-chamber</option>
+<option value=psax>PSAX · Parasternal short axis</option>
+</select>
 <nav id=chambers aria-label="Chamber" hidden>
 <button id=lv class=on>LV <span id=lvValue>EF</span></button>
 <button id=rv>RV <span id=rvValue>FAC</span></button>
@@ -26,7 +32,7 @@
 <button id=ra>RA <span id=raValue>Area</span></button>
 </nav>
 <div id=screen hidden><video id=v playsinline muted loop preload=auto></video><canvas id=c></canvas><canvas id=loupe hidden width=192 height=192></canvas><span id=hint hidden></span></div>
-<div id=transport><div class=row id=controls><button id=play hidden>Play</button><button hidden id=startLive>Live EF</button><small id=time></small></div>
+<div id=transport><div class=row id=controls><button id=play hidden>Play</button><button hidden id=startLive>Live A4C EF</button><small id=time></small></div>
 <div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
 <input id=bar aria-label="Cine position" type=range min=0 max=1 step=.001 value=0></div>
 <div id=options hidden><div id=aiTools><div id=runBox><button class=primary id=analyze>Analyze LV EF</button><progress hidden class=analysis max=100 id=stateBar aria-label="Recorded EF analysis"></progress><small id=state role=status></small></div><details id=toolsMenu><summary>Crop and image corrections</summary><div class=row><button id=suggest>Suggest crop</button><button id=crop>Crop sector</button><button id=uncrop>Full frame</button></div><button id=walls disabled>Show LV trace</button><small id=trackinfo style="display:block"></small><details id=adjust open><summary>Stabilization, speckle and perspective</summary>
@@ -42,6 +48,19 @@
 <div class=row><button id=replay>Replay comparison</button><label><input id=diff type=checkbox> Difference x8</label></div>
 <button hidden id=baseline>Compare original EF</button><small id=delta></small></div>
 <details id=colors><summary>What do the colors mean?</summary><small>Raw median of all finite single-plane estimates, including flagged pairs. Red means a warning, one estimate or spread over 10 points. Green requires at least 3 estimates within 5 points and no warning. Other results are yellow. Pair checks also compare borders against nearby frames. Changing your selection leaves the raw median and its warning unchanged. Repeated loops can agree even when wrong. These experimental checks do not establish accuracy or confirm an A4C view. Research only.</small></details></div><div id=manual hidden>
+<div id=autoPane hidden>
+<div class=readout><span id=autoTitle></span><span>Research</span></div>
+<output id=plaxValue></output>
+<small id=autoHelp></small>
+<div class=row><button class=primary id=autoRun></button><button id=autoHere>This frame</button></div>
+<progress hidden max=100 class=analysis id=autoProgress aria-label="View analysis"></progress>
+<small id=autoStatus role=status></small>
+<details id=framing><summary>Adjust framing</summary>
+<select id=boxSize aria-label="Centered square size"><option value=1>Full center square</option><option value=0.85>Center 85%</option><option value=0.7>Center 70%</option><option value=0.55>Center 55%</option></select>
+<label id=flipLabel><input type=checkbox id=flipAtria> RV appears on the right</label>
+</details>
+</div>
+<small id=planeNote class=notice hidden></small>
 <div id=rvPane hidden>
 <div class=pairTitle><b>Right ventricle</b><small>FAC</small></div>
 <select id=view aria-label="Acquisition view"><option>Apical 4-chamber</option><option>RV-focused apical 4</option><option>Subcostal 4 · manual only</option></select>
@@ -63,6 +82,7 @@
 <div class=row id=phases><button id=ed>Set ED</button><button id=es>Set ES</button></div>
 <div id=atrial class=row hidden><button id=useTiming hidden>Go to LV ES</button><button class=primary id=area>Trace here</button></div>
 <small id=help></small>
+<button hidden id=fitWall>Fit border to image</button><small id=fitNote role=status></small>
 <div class=row id=editRow><button id=rvSuggest hidden>Suggest border</button><button id=undo>Undo</button><button id=reset>Clear phase</button></div>
 <details id=rulerBox><summary>Calibrate area in cm²</summary>
 <small id=scaleHelp></small>
@@ -72,16 +92,18 @@
 </div></div>
 </section><aside><div class=readout><span>On this device</span><span>Offline setup</span></div>
 <div id=setup><div><small role=status id=offline>Preparing offline copy...</small><progress id=saveBar aria-label="Offline installation" max=100></progress><div id=meter></div></div><button id=verify disabled>Verify LV</button></div>
-<div id=rvSetup><div><small id=rvLabel>RV contour model</small><small id=rvMeter role=status>Optional · 79 MB</small></div><button id=saveRV disabled>Save RV offline</button></div>
+<small id=atriaSetup>A4C atrial model included · 0.98 MB</small><div id=rvSetup><div><small id=rvLabel>RV contour model</small><small id=rvMeter role=status>Optional · 79 MB</small></div><button id=saveRV disabled>Save RV offline</button></div>
 <progress id=rvBar max=100 hidden aria-label="Saving RV model"></progress>
+<div id=plaxSetup><div><small>PLAX EF model</small><small id=plaxMeter role=status>Optional · 63 MB</small></div><button id=savePlax disabled>Save PLAX offline</button></div>
+<progress id=plaxBar max=100 hidden aria-label="Saving PLAX model"></progress>
 <small id=installHint hidden>On iPhone, tap Share, then Add to Home Screen. Open the icon online and save the models there before going offline.</small>
 <p class=notice>Deidentified clips only. Video stays on your device. Research use only. Do not use for diagnosis or treatment.</p>
 <details id=guide><summary>Measurement guide</summary>
 <p><b>LV EF</b><br>SimpsonEF uses the first 4 seconds. Review phase timing and both borders. The raw number can be wrong even on green.</p>
 <p><b>RV FAC</b><br>Prefer an RV-focused apical view. Inspect both outlines including the apex and free wall. Automated drafts use EchoNet-RV segmentation and sampled frames, not its regression model.</p>
-<p><b>LA and RA area</b><br>Pause at ventricular end-systole before the valve opens. Trace the inner border from one hinge to the other. Use the ruler for cm².</p>
-<p>Traces are temporary. Discard or reload clears the study.</p></details>
+<p><b>LA and RA area</b><br>Use Analyze LA + RA for two draft outlines, or This frame for the selected chamber. Review peak size and both borders. Pause at ventricular end-systole before the valve opens. Trace the inner border from one hinge to the other. Use the ruler for cm².</p>
+<p>PLAX uses a separate video model. SC4 and PSAX require phase selection and landmarks. No view is verified automatically. Traces are temporary. Discard or reload clears the study.</p></details>
 </aside></main>
 <footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span><a href="https://github.com/echonet/RV" rel=noreferrer>EchoNet-RV</a> · <a href="./LICENSE-RV.md">GPL v3</a> · Noncommercial research only</span>
-</footer>
+<span>PLAX by Gao et al. · A4C atria trained with CardiacUDC · <a href="https://github.com/kamia121/PocketEcho/tree/main/models">Model credits and limits</a></span></footer>
 <script src="./chambers.js"></script><script src="./app.js"></script></html>

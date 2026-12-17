@@ -73,9 +73,19 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 }
 @media(max-width:350px){#transport button{font-size:12px;padding:6px}#transport .row{gap:4px}#actions>*{font-size:13px}#chambers{gap:2px}}
 
-#rvSetup{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0}
-#rvSetup small{margin:2px 0}#rvLabel{font-weight:650;color:var(--ink)}#rvMeter{font-size:12px;color:var(--teal)}#saveRV{font-size:13px;padding:8px 10px}
+#rvSetup,#plaxSetup{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0}
+#rvSetup small,#plaxSetup small{margin:2px 0}#rvLabel,#plaxSetup small:first-child{font-weight:650;color:var(--ink)}#rvMeter,#plaxMeter,#atriaSetup{font-size:12px;color:var(--teal)}#saveRV,#savePlax{font-size:13px;padding:8px 10px}
 #rvSuggest{background:var(--pale);color:var(--teal)}
 #manual:has(#result:not(:empty)) #rvClear{min-height:40px;margin:0;background:transparent;border:0;color:#a53446}
 #efContent:has(#report[hidden]) #colors{display:none}
 #lab:has(#empty:not([hidden])) #actions{margin-bottom:0}
+#plane{margin:13px 0 0;font-weight:650;color:var(--teal);background-color:white}
+#chambers:has(#la[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#autoPane{margin:12px 0;padding:16px;background:white;border-radius:18px;border:1px solid var(--line)}
+#autoStatus,#fitNote{font-weight:550;color:#845010}
+#autoStatus:empty,#fitNote:empty,#plaxValue:empty{display:none}
+#fitWall{width:100%;background:var(--pale);color:var(--teal)}
+#autoPane details{margin-bottom:0}
+#autoPane button{padding:9px;font-size:14px}
+#flipLabel{display:block;margin:8px 0;font-size:14px}
+#planeNote{margin-top:12px}
