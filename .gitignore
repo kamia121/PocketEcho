@@ -8,3 +8,5 @@ node_modules/
 *.raw
 .env*
 .wrangler/
+validation/package.json
+validation/package-lock.json
