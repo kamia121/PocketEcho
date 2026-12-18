@@ -54,11 +54,14 @@ read_app_results <- function(path, arm) {
 #'
 #' @param reference Tibble from read_reference().
 #' @param results Tibble from read_app_results().
+#' @param valid_ef Length-2 range; app EF outside it is set to NA and counted as no EF.
 #' @return Tibble with difference (app minus reference) and absolute error.
-join_results <- function(reference, results) {
+join_results <- function(reference, results, valid_ef = c(0, 100)) {
   results |>
     dplyr::inner_join(reference, by = "clip") |>
     dplyr::mutate(
+      implausible_ef = is.finite(app_ef) & (app_ef < valid_ef[1] | app_ef > valid_ef[2]),
+      app_ef = dplyr::if_else(implausible_ef, NA_real_, app_ef),
       has_ef = is.finite(app_ef),
       diff = app_ef - ref_ef,
       abs_err = abs(diff),

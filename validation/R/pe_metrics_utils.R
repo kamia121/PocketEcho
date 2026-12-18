@@ -118,7 +118,10 @@ yield_table <- function(data) {
   data |>
     dplyr::summarise(
       clips = dplyr::n(), patients = dplyr::n_distinct(patient_id),
-      harness_error = sum(!is.na(harness_error)), no_ef = sum(is.na(harness_error) & !has_ef),
+      # Count no_ef before harness_error is overwritten by its own summary.
+      no_ef = sum(is.na(harness_error) & !has_ef),
+      harness_error = sum(!is.na(harness_error)),
+      implausible_ef = sum(implausible_ef),
       with_ef = sum(has_ef), green = sum(grade == "green"), amber = sum(grade == "amber"),
       red = sum(grade == "red"), screened_available = sum(is.finite(screened_ef))
     )

@@ -14,11 +14,11 @@ Node 22 or later, ffmpeg, Google Chrome, R 4.3 or later, and Playwright installe
 node build.mjs
 DATA=~/Downloads/physionet.org/files/mimic-iv-echo-ext-lvvol-a4c/1.0.0
 WORK=~/pe-validation-output
-node validation/dicom-video.mjs "$DATA/dicom" "$WORK/native-clips"
+node validation/dicom-video.mjs "$DATA/dicom" "$WORK/native-clips" --sums "$DATA/SHA256SUMS.txt"
 node validation/run-app.mjs --clips "$WORK/native-clips" --out "$WORK/native.jsonl" --channel chrome --jobs 3
 ```
 
-`dicom-video.mjs` reads the JPEG frames straight from each DICOM and writes an H.264 MP4 at the DICOM frame time (CRF 12, full frame, BT.601). Its `manifest.jsonl` also records the ultrasound region and cm per pixel from the DICOM header. `run-app.mjs` serves the built app unmodified on localhost, opens each clip in a fresh page, presses **Suggest crop** and **Analyze LV EF** with default settings (last 2 s), and records the same result object the Analyze button receives, plus the grade shown on the page. Both scripts resume where they stopped. A clip that fails stays in the output as a harness error so it counts in the denominator.
+`dicom-video.mjs` reads the JPEG frames straight from each DICOM and writes an H.264 MP4 at the DICOM frame time (CRF 12, full frame, BT.601). Its `manifest.jsonl` also records the ultrasound region and cm per pixel from the DICOM header. `run-app.mjs` serves the built app unmodified on localhost, opens each clip in a fresh page, presses **Suggest crop** and **Analyze LV EF** with default settings (last 2 s), and records the same result object the Analyze button receives, plus the grade shown on the page. Both scripts resume where they stopped. With `--sums`, the converter skips a DICOM until its checksum matches, so a file still downloading is converted on a later run. A clip that failed to convert is retried each run. A clip that fails stays in the output as a harness error so it counts in the denominator.
 
 `--crop full` analyses the whole frame and `--crop sector` uses the DICOM ultrasound region. Decide the primary crop mode before looking at results. The default, Suggest crop, is the closest to what a user would do.
 
@@ -36,7 +36,7 @@ The iPhone Camera app records at a higher quality than PocketEcho's own 4-second
 
 `PE_FILELIST="$DATA/FileList.csv" PE_OUTPUT="$WORK" Rscript validation/R/run_all.R` writes metrics to `$WORK/models`, figures to `$WORK/figures` and a Word file of tables to `$WORK/tables`.
 
-The primary analysis uses one randomly chosen clip per patient (fixed seed). It reports app minus reference bias, 95% limits of agreement, MAE, RMSE, Pearson r and Lin's CCC, each with a patient-cluster bootstrap CI. Sensitivity analyses use all clips, with the same bootstrap and with random-intercept limits of agreement, and the biplane EF as an alternative reference. Reduced EF is scored at 40% and 50% with sensitivity, specificity, predictive values and AUC. The yield table keeps clips without an EF in the denominator. The grade analysis tests whether a red grade picks out errors above 10 EF points. The camera arm reports camera against native on the same clips, and both against the reference.
+The primary analysis uses one randomly chosen clip per patient (fixed seed). It reports app minus reference bias, 95% limits of agreement, MAE, RMSE, Pearson r and Lin's CCC, each with a patient-cluster bootstrap CI. Sensitivity analyses use all clips, with the same bootstrap and with random-intercept limits of agreement, and the biplane EF as an alternative reference. Reduced EF is scored at 40% and 50% with sensitivity, specificity, predictive values and AUC. The yield table keeps clips without an EF in the denominator. An EF outside 0 to 100% counts as no EF. This rule was added after the 40-clip pilot returned one such value, and the methods should say so. The grade analysis tests whether a red grade picks out errors above 10 EF points. The camera arm reports camera against native on the same clips, and both against the reference.
 
 ## Limits
 

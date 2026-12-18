@@ -31,6 +31,8 @@ build_analysis_config <- function() {
     n_boot = 2000L,
     camera_n = 200L,
     ef_cutoffs = c(40, 50),
+    # EF outside this range counts as no EF (added after the pilot returned one).
+    valid_ef = c(0, 100),
     large_error = 10
   )
 }

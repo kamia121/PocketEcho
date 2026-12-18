@@ -1,10 +1,12 @@
 // Convert JPEG-baseline multi-frame echo DICOMs to video files at their native frame rate.
-// Usage: node validation/dicom-video.mjs <dicom dir or file> <out dir> [--codec h264|vp9]
+// Usage: node validation/dicom-video.mjs <dicom dir or file> <out dir> [--codec h264|vp9] [--sums SHA256SUMS.txt]
+// With --sums, a file is converted only once its SHA-256 matches, so a partial download is left for a later run.
 // Writes <out>/<name>.mp4 (or .webm) and appends one JSON line per clip to <out>/manifest.jsonl.
 // Only explicit VR little endian with encapsulated JPEG pixel data is supported.
 import {readFileSync,readdirSync,statSync,mkdirSync,appendFileSync,existsSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {basename,join} from 'node:path'
+import {createHash} from 'node:crypto'
 
 const LONG=new Set(['OB','OW','OF','OD','OL','SQ','UT','UN','UC','UR'])
 // Tags kept for the manifest. Values inside sequences are read for ultrasound regions only.
@@ -99,15 +101,19 @@ if(import.meta.url==='file://'+process.argv[1]){
  if(!src||!outDir){console.error('Usage: node validation/dicom-video.mjs <dicom dir or file> <out dir> [--codec h264|vp9]');process.exit(2)}
  mkdirSync(outDir,{recursive:true})
  const list=statSync(src).isDirectory()?readdirSync(src).filter(f=>/\.dcm$/i.test(f)).sort().map(f=>join(src,f)):[src]
+ const sumsFile=process.argv.includes('--sums')?process.argv[process.argv.indexOf('--sums')+1]:null
+ const sums=new Map(sumsFile?readFileSync(sumsFile,'utf8').split('\n').filter(Boolean).map(l=>l.trim().split(/\s+/)).map(([h,p])=>[basename(p),h]):[])
  const manifest=join(outDir,'manifest.jsonl'),done=new Set()
- if(existsSync(manifest))for(const line of readFileSync(manifest,'utf8').split('\n'))if(line)done.add(JSON.parse(line).clip)
- let n=0
+ // Only successful rows count as done. Failed clips are retried on the next run; the reader keeps the last row per clip.
+ if(existsSync(manifest))for(const line of readFileSync(manifest,'utf8').split('\n'))if(line){const r=JSON.parse(line);if(r.error)done.delete(r.clip);else done.add(r.clip)}
+ let n=0,waiting=0
  for(const file of list){
   const clip=basename(file).replace(/\.dcm$/i,'')
   if(done.has(clip))continue
+  if(sumsFile&&sums.get(basename(file))!==createHash('sha256').update(readFileSync(file)).digest('hex')){waiting++;continue}
   try{appendFileSync(manifest,JSON.stringify(convert(file,outDir,codec))+'\n')}
   catch(e){appendFileSync(manifest,JSON.stringify({clip,error:e.message})+'\n')}
   if(++n%25===0)console.log(n+' converted')
  }
- console.log('Done. '+n+' new clips in '+outDir)
+ console.log('Done. '+n+' new clips in '+outDir+(sumsFile?' · '+waiting+' not yet matching SHA256SUMS':''))
 }

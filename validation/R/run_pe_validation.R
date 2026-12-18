@@ -78,10 +78,10 @@ analyse_camera_vs_native <- function(native, camera, config) {
 if (identical(environment(), globalenv()) && !interactive()) {
   config <- initialize_output_dirs(build_analysis_config())
   reference <- read_reference(config$filelist)
-  native <- join_results(reference, read_app_results(config$native, "native"))
+  native <- join_results(reference, read_app_results(config$native, "native"), config$valid_ef)
   analyse_arm(native, "native", config)
   if (file.exists(config$camera)) {
-    camera <- join_results(reference, read_app_results(config$camera, "camera"))
+    camera <- join_results(reference, read_app_results(config$camera, "camera"), config$valid_ef)
     analyse_arm(camera, "camera", config)
     analyse_camera_vs_native(native, camera, config)
   }
