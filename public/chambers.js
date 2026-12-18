@@ -17,6 +17,8 @@ let chamber='lv',study={},scaleMarks=[],scaling=false,pxPerCm=0,drag=null,lvPair
 const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
 function clearStudy(){
+ if(depthDraft)$('depthCancel').onclick()
+ $('scannerDepth').value=''
  saxMarks=null;saxNote='';$('saxLevel').value='';$('saxBar').hidden=true
  acceptedRuler=null;autoScale=true;$('autoScale').checked=true;$('autoFrame').checked=true;$('longScan').checked=false
  plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
@@ -104,15 +106,16 @@ function handlePoint(e){
 }
 function inside(p){return p.x>=0&&p.x<=c.width&&p.y>=0&&p.y<=c.height}
 function magnify(p){
- const lens=$('loupe'),g=lens.getContext('2d')
- lens.hidden=false;lens.style.left=p.x<c.width/2?'auto':'8px';lens.style.right=p.x<c.width/2?'8px':'auto'
+ const lens=$('loupe'),g=lens.getContext('2d'),b=viewer.box
+ const left=b?b.left+p.x*b.scale<b.W/2:p.x<c.width/2
+ lens.hidden=false;lens.style.left=left?'auto':'8px';lens.style.right=left?'8px':'auto'
  const d=48/fit().scale
  g.fillStyle='#000';g.fillRect(0,0,192,192)
  g.drawImage(v,p.x-d/2,p.y-d/2,d,d,0,0,192,192)
  g.strokeStyle='#74ffe0';g.lineWidth=3;g.beginPath();g.moveTo(72,96);g.lineTo(120,96);g.moveTo(96,72);g.lineTo(96,120);g.stroke()
 }
-function startTouch(e){
- if(viewer.wide||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
+function startTouch(e,fromViewer=false){
+ if((viewer.wide&&!fromViewer)||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
  const p=handlePoint(e);if(!inside(p))return
  if(saxMarks)return markSax(p)
  if(picking)return addCorner(p.x,p.y)
@@ -149,7 +152,7 @@ function startTouch(e){
   // Retain the finger offset so a near hit never snaps the outline to the finger.
   drag={point,id:e.pointerId,dx:point.x-p.x,dy:point.y-p.y,pending:grab?t:null}
  }
- c.setPointerCapture?.(e.pointerId)
+ if(!fromViewer)c.setPointerCapture?.(e.pointerId)
  magnify(drag.point);render()
 }
 function paintTrace(){
@@ -231,6 +234,8 @@ function renderStudy(){
  if(radial)$('confirmDepth').textContent=acceptsDepth(radial)?'Remove '+radial.depth+' cm scale':'Confirm '+radial.depth+' cm depth'
  $('depthNote').hidden=!radial
  if(radial)$('depthNote').textContent=acceptsDepth(radial)?'Diagonal ruler · '+radial.step.toFixed(1)+' px/cm.':'Check the printed depth and yellow scale. Confirm only if the full depth is '+radial.depth+' cm and each interval is 1 cm.'
+ if(depthDraft&&(scaling||busy||volume||!v.paused||v.seeking||depthDraft.revision!==scaleRevision||Math.abs(depthDraft.time-v.currentTime)>.005))$('depthCancel').onclick()
+ $('depthFind').disabled=scaling||busy||v.seeking||!url||!!stream
  $('scaleStart').textContent=scaling?'Finish scale':pxPerCm?'Replace scale':'Set scale'
  $('scaleClear').hidden=!scaleMarks.length
  $('scaleHelp').textContent=scaling?(scaleMarks.length<2?'Tap two ruler marks on the video. Enter their separation in cm.':'')+(pxPerCm?'Scale: '+pxPerCm.toFixed(1)+' pixels/cm. Tap Finish scale.':scaleMarks.length===2?'Use marks further apart and a positive distance. Tap again to restart.':''):pxPerCm?pxPerCm.toFixed(1)+' pixels/cm for this clip.':'A manual scale applies to the whole clip. Set it only at fixed zoom.'
@@ -321,6 +326,7 @@ function readSector(){
  return {box:{x:x*ratio,y:y*ratio,side:side*ratio},ruler}
 }
 function initStudy(){
+ initDepth()
  initAtrialReview()
  $('confirmDepth').onclick=()=>{
   const t=traces[active],r=t?.ruler
@@ -355,7 +361,7 @@ function initStudy(){
   if(scaling){scaleMarks=[];acceptedRuler=null}
   render()
  }
- $('scaleClear').onclick=()=>{scaleMarks=[];scaling=false;render()}
+ $('scaleClear').onclick=()=>{if(depthDraft)$('depthCancel').onclick();scaleMarks=[];scaling=false;render()}
  $('spanCm').oninput=render
  $('view').onchange=render
  $('rvRun').onclick=()=>analyzeRV()
@@ -1204,4 +1210,170 @@ function jointPeak(masks){
   if(edge>.25&&score>best){best=score;index=i}
  }
  return index
+}
+
+// Fan depth calibration. All coordinates below refer to a single still image.
+// Two sloping edges must converge and end on the same visible far arc.
+function detectFan(px,w,h){
+ if(w<80||h<80||px.length!==w*h)return null
+ const unit=Math.max(2,Math.round(Math.min(w,h)/170)),step=Math.max(1,Math.round(unit/2))
+ const get=(x,y)=>x>=0&&y>=0&&x<w&&y<h?px[Math.floor(y)*w+Math.floor(x)]:NaN
+ const sides=sign=>{
+  const edges=[]
+  for(let y=unit;y<h-unit;y+=step){
+   for(let x=2*unit;x<w-2*unit;x+=step){
+    const outside=(get(x+sign*unit,y)+get(x+sign*2*unit,y))/2
+    const inside=(get(x-sign*unit,y)+get(x-sign*2*unit,y))/2
+    if(outside<90&&inside-outside>18)edges.push(x,y)
+   }
+  }
+  if(edges.length>1.1*w*h/(step*step))return []
+  const lines=[],bins=new Int32Array(Math.ceil((w+4*h)/unit)+5)
+  for(let k=20;k<=78;k++){
+   const m=sign*k/50
+   bins.fill(0)
+   let peak=0,index=0
+   for(let j=0;j<edges.length;j+=2){
+    const bin=Math.round((edges[j]-m*edges[j+1]+2*h)/unit)
+    if(++bins[bin]>peak){peak=bins[bin];index=bin}
+   }
+   if(peak*step>w*.09)lines.push({m,b:index*unit-2*h,peak})
+  }
+  return lines.sort((a,b)=>b.peak-a.peak).slice(0,10)
+ }
+ const left=sides(-1),right=sides(1)
+ let best=null
+ for(const l of left)for(const r of right){
+  const y=(l.b-r.b)/(r.m-l.m),x=l.m*y+l.b
+  if(y<unit||y>h*.68||x<w*.18||x>w*.82)continue
+  const start=Math.atan(l.m),end=Math.atan(r.m),mid=(start+end)/2
+  if(Math.abs(mid)>.18)continue
+  const rays=Array.from({length:31},(_,i)=>{
+   const a=start+(end-start)*(.05+i*.03)
+   return [Math.sin(a),Math.cos(a)]
+  })
+  const limit=Math.min(h-y,x/-Math.sin(start),(w-x)/Math.sin(end))-unit
+  for(let radius=Math.min(w,h)*.31;radius<limit;radius+=step){
+   let score=0,L=0,C=0,R=0
+   for(let j=0;j<rays.length;j++){
+    const [dx,dy]=rays[j]
+    const sample=d=>get(x+dx*(radius+d*unit),y+dy*(radius+d*unit))
+    const out=(sample(1)+sample(2))/2
+    const contrast=(sample(-1)+sample(-2))/2-out
+    if(!(out<90&&contrast>15))continue
+    score+=Math.min(contrast,60)
+    if(j<10)L++
+    else if(j>20)R++
+    else C++
+   }
+   if(L<5||R<5||C<5||L+C+R<21)continue
+   // Reject bars, rectangular menus and false edges within the image.
+   let sidesOK=true
+   for(const a of [start,end]){
+    const sign=Math.sign(a)
+    let supported=0
+    for(let j=2;j<=19;j++){
+     const u=x+Math.sin(a)*radius*j/20,v=y+Math.cos(a)*radius*j/20
+     const out=get(u+sign*3*unit,v)
+     if(out<90&&get(u-sign*3*unit,v)-out>14)supported++
+    }
+    if(supported<9){sidesOK=false;break}
+    score+=supported*25
+   }
+   if(sidesOK&&(!best||score>best.score)){
+    best={a:{x,y},b:{x:x+radius*Math.sin(mid),y:y+radius*Math.cos(mid)},start,end,score}
+   }
+  }
+ }
+ return best
+}
+
+let depthDraft=null
+function depthState(d,cm){
+ if(!d?.a||!d.b||!Number.isFinite(cm)||cm<=0||cm>100)return 0
+ const dx=d.b.x-d.a.x,dy=d.b.y-d.a.y
+ if(dy<Math.min(d.w,d.h)*.25||Math.abs(dx)>dy*.35)return 0
+ if(![d.a,d.b].every(p=>p.x>=0&&p.x<d.w&&p.y>=0&&p.y<d.h))return 0
+ return Math.hypot(dx,dy)/cm
+}
+function depthDraw(){
+ const d=depthDraft
+ if(!d)return
+ const canvas=$('depthCanvas'),g=canvas.getContext('2d')
+ g.drawImage(d.frame,0,0)
+ const cm=Number($('scannerDepth').value),step=depthState(d,cm)
+ $('depthApply').disabled=!step
+ $('depthStatus').textContent=!d.a?'Tap the zero-depth origin of the fan.':!d.b?'Tap the far arc on the center line.':
+  !step?'Check the depth and the two endpoint positions.':
+  (d.auto?'Detected fan. ':'Adjusted span. ')+'Check both endpoints and the scanner depth. '+cm+' cm covers '+Math.round(cm*step*d.scale)+' source pixels.'
+ const size=Math.max(3,d.w/105)
+ g.save();g.lineWidth=size*.5;g.strokeStyle='#55f4d5';g.shadowColor='#000';g.shadowBlur=size*.45
+ if(d.a&&d.b){
+  const a=d.a,b=d.b,r=Math.hypot(b.x-a.x,b.y-a.y)
+  if(d.auto){
+   g.beginPath();g.moveTo(a.x,a.y)
+   g.arc(a.x,a.y,r,Math.PI/2-d.end,Math.PI/2-d.start)
+   g.closePath();g.stroke()
+  }
+  g.strokeStyle='#ffdc69';g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y)
+  if(step)for(let i=1;i<cm;i++){
+   const x=a.x+(b.x-a.x)*i/cm,y=a.y+(b.y-a.y)*i/cm,n=i%5?size:size*2
+   g.moveTo(x-n,y);g.lineTo(x+n,y)
+  }
+  g.stroke()
+ }
+ for(const p of [d.a,d.b])if(p){
+  g.beginPath();g.arc(p.x,p.y,size*1.6,0,2*Math.PI);g.strokeStyle='#ffdc69';g.stroke()
+ }
+ g.restore()
+}
+function initDepth(){
+ const canvas=$('depthCanvas')
+ $('depthFind').onclick=()=>{
+  if(!url||busy||v.seeking||!v.videoWidth||!v.videoHeight||scaling||stream)return
+  v.pause();checkScaleGeometry()
+  const scale=Math.max(1,v.videoWidth/540,v.videoHeight/780)
+  const w=canvas.width=Math.round(v.videoWidth/scale),h=canvas.height=Math.round(v.videoHeight/scale)
+  const frame=document.createElement('canvas')
+  frame.width=w;frame.height=h
+  const g=frame.getContext('2d',{willReadFrequently:true})
+  g.drawImage(v,0,0,w,h)
+  const fit=detectFan(gray(g.getImageData(0,0,w,h).data),w,h)
+  depthDraft={w,h,scale:v.videoWidth/w,frame,time:v.currentTime,revision:scaleRevision,auto:!!fit,...fit}
+  $('depthPanel').hidden=false
+  depthDraw()
+ }
+ $('depthCancel').onclick=()=>{depthDraft=null;$('depthPanel').hidden=true;canvas.width=1}
+ $('depthReset').onclick=()=>{
+  if(!depthDraft)return
+  Object.assign(depthDraft,{a:null,b:null,auto:false,drag:null});depthDraw()
+ }
+ $('scannerDepth').oninput=depthDraw
+ function move(e,down){
+  const d=depthDraft
+  if(!d||!e.isPrimary||(!down&&d.id!==e.pointerId))return
+  const box=canvas.getBoundingClientRect()
+  const x=(e.clientX-box.left)*d.w/box.width,y=(e.clientY-box.top)*d.h/box.height
+  if(!(x>=0&&x<d.w&&y>=0&&y<d.h))return
+  if(down){
+   const distance=p=>Math.hypot(p.x-x,p.y-y)
+   d.drag=!d.a?'a':!d.b?'b':distance(d.a)<distance(d.b)?'a':'b'
+   d.id=e.pointerId;canvas.setPointerCapture?.(e.pointerId)
+  }
+  d[d.drag]={x,y};d.auto=false;depthDraw()
+ }
+ canvas.onpointerdown=e=>move(e,true)
+ canvas.onpointermove=e=>move(e,false)
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  if(depthDraft?.id===e.pointerId)depthDraft.id=null
+ }
+ canvas.oncontextmenu=e=>e.preventDefault()
+ $('depthApply').onclick=()=>{
+  checkScaleGeometry()
+  const d=depthDraft,cm=Number($('scannerDepth').value)
+  if(!d||!url||busy||!v.paused||v.seeking||scaling||d.revision!==scaleRevision||Math.abs(d.time-v.currentTime)>.005||!depthState(d,cm))return
+  scaleMarks=[d.a,d.b].map(p=>({x:p.x*v.videoWidth/d.w,y:p.y*v.videoHeight/d.h}))
+  $('spanCm').value=String(cm);acceptedRuler=null
+  $('depthCancel').onclick();render()
+ }
 }
