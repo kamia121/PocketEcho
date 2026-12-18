@@ -4,7 +4,7 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.14.0</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.14.1</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section id=lab>
 <div id=empty>
@@ -96,6 +96,7 @@
 <details id=manualLV><summary>Trace LV manually</summary></details>
 <div id=traceTools>
 <output id=result></output><small id=detail></small>
+<small id=depthNote hidden></small><button id=confirmDepth class=primary hidden></button>
 <div class=row id=phases><button id=ed>Set ED</button><button id=es>Set ES</button></div>
 <div id=atrial class=row hidden><button id=useTiming hidden>Go to LV ES</button><button class=primary id=area>Trace here</button><button id=atrialSource hidden>Model only</button></div>
 <small id=help></small>
@@ -106,7 +107,7 @@
 <div class=row><select id=saxLevel aria-label="Short-axis level"><option value="">Choose level</option><option value=basal>Basal · MV</option><option value=mid>Mid · papillary</option><option value=apical>Apical</option></select><button class=primary id=saxStart>Orient &amp; track</button></div>
 <progress hidden class=analysis max=100 id=saxBar aria-label="Tracking short-axis segments"></progress>
 <small id=saxHelp role=status></small></div>
-<details id=rulerBox><summary>Scale and calibration</summary><label><input type=checkbox id=autoScale checked>Auto scale · 0 to 15 cm</label><small>Check yellow ticks against the depth labels. If the marks differ, disable auto scale or set a manual scale.</small>
+<details id=rulerBox><summary>Scale and calibration</summary><label><input type=checkbox id=autoScale checked>Auto scale · vertical or diagonal</label><small>Check yellow ticks against the depth labels. The vertical scale assumes 0 to 15 cm. Confirm a diagonal depth before using cm². If the marks differ, disable auto scale or set a manual scale.</small>
 <small id=scaleHelp></small>
 <div id=scaleInput hidden><label>Distance (cm) <input id=spanCm type=number inputmode=decimal min="0.01" max="100" step="any" value="5"></label></div>
 <div class=row><button id=scaleStart>Set scale</button><button id=scaleClear>Remove scale</button></div>

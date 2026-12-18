@@ -1,4 +1,4 @@
-# PocketEcho 0.14.0
+# PocketEcho 0.14.1
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
@@ -43,7 +43,7 @@ On landscape A4C clips with automatic framing and no detected vertical ruler, th
 
 After recording, choose A4C and select LA or RA. Tap **Analyze LA + RA** once. Review the outlines on both tabs. The default analyzes the last 1.8 seconds for atria and last 2 seconds for LV or RV. **Long scan** uses the first 3 seconds for atria, first 4 seconds for LV and first 2 seconds for RV. Analysis windows are capped at the clip duration.
 
-Keep the full sector and the entire depth ladder in view. A yellow overlay is a proposed 0 to 15 cm scale. Verify it against the numbers and check that each interval is 1 cm. The detector uses tick geometry and nearby label shapes, without reading the digits or units. Incorrect spacing, tilt and non-square pixels bias areas. Unrecognized rulers leave results in pixels. Use **Scale and calibration** to disable automatic scaling or set a known distance manually. Manual calibration overrides all frames, so it requires fixed zoom.
+Keep the full sector and the entire depth ladder in view. For a vertical ladder, verify that the yellow overlay spans 0 to 15 cm. For diagonal dots along the sector, the app fits the dot spacing and checks the radius against the far arc. Tap the saved frame and confirm the proposed full depth only when it matches the printed depth and each interval represents 1 cm. The app uses the dot spacing for scale, even if the last visible dot falls short of the arc. It does not read the digits or units. Confirmation applies to matching frames in the current clip only. Incorrect spacing, tilt and non-square pixels bias areas. Unrecognized rulers leave results in pixels. Use **Scale and calibration** to disable automatic scaling or set a known distance manually. Manual calibration overrides all frames, so it requires fixed zoom.
 
 ## Choose the view
 

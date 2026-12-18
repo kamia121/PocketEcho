@@ -1,5 +1,5 @@
 // All traces and scale marks belong to a single source clip. Values are in native video coordinates.
-let autoScale=true,plane='a4c',studies={},plaxReady=false,rvSaving=false
+let acceptedRuler=null,autoScale=true,plane='a4c',studies={},plaxReady=false,rvSaving=false
 const emptyStudy=()=>({lv:{},rv:{},la:{},ra:{},notice:'',box:'1',guided:true})
 const volumeMode=()=>chamber==='lv'&&plane!=='psax'
 function changeView(){
@@ -17,7 +17,7 @@ const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
 function clearStudy(){
  saxMarks=null;saxNote='';$('saxLevel').value='';$('saxBar').hidden=true
- autoScale=true;$('autoScale').checked=true;$('autoFrame').checked=true;$('longScan').checked=false
+ acceptedRuler=null;autoScale=true;$('autoScale').checked=true;$('autoFrame').checked=true;$('longScan').checked=false
  plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
  $('flipAtria').checked=false;$('boxSize').value='1';$('autoProgress').hidden=true
  chamber='lv';traces=study.lv;lv=true;active='';lvPair=null
@@ -121,12 +121,18 @@ function paintTrace(){
  if((!points?.length&&(!t?.ruler||scaling))||!v.paused||v.seeking||(!scaling&&Math.abs(t.time-v.currentTime)>.005))return
  const factor=1/fit().scale
  if(!scaling&&autoScale&&!pxPerCm&&t.ruler){
-  const {a,b}=t.ruler
+  const {a,b,depth=15,radial}=t.ruler
   ctx.save();ctx.strokeStyle='#ffde80';ctx.lineWidth=1.2*factor;ctx.beginPath()
   ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)
-  for(let j=0;j<=15;j++){
-   const x=a.x+(b.x-a.x)*j/15,y=a.y+(b.y-a.y)*j/15
-   ctx.moveTo(x,y);ctx.lineTo(x+(a.x<c.width/2?1:-1)*factor*(j%5?4:9),y)
+  for(let j=0;j<=depth;j++){
+   const x=a.x+(b.x-a.x)*j/depth,y=a.y+(b.y-a.y)*j/depth
+   const d=factor*(j%5&&j!==depth?4:9)
+   if(radial){
+    const sign=b.x<a.x?-1:1
+    ctx.moveTo(x,y);ctx.lineTo(x+sign*d*.7,y-d*.7)
+   }else{
+    ctx.moveTo(x,y);ctx.lineTo(x+(a.x<c.width/2?1:-1)*d,y)
+   }
   }
   ctx.stroke();ctx.restore()
  }
@@ -178,6 +184,12 @@ function renderStudy(){
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
  $('rvStatus').textContent=rvNotice
  $('autoScale').disabled=scaling||!!pxPerCm
+ const radial=t?.ruler?.radial&&autoScale&&!pxPerCm&&!scaling?t.ruler:null
+ $('confirmDepth').hidden=!radial
+ $('confirmDepth').disabled=busy||v.seeking||!v.paused||!radial||Math.abs(t.time-v.currentTime)>.005
+ if(radial)$('confirmDepth').textContent=acceptsDepth(radial)?'Remove '+radial.depth+' cm scale':'Confirm '+radial.depth+' cm depth'
+ $('depthNote').hidden=!radial
+ if(radial)$('depthNote').textContent=acceptsDepth(radial)?'Diagonal ruler · '+radial.step.toFixed(1)+' px/cm.':'Check the printed depth and yellow scale. Confirm only if the full depth is '+radial.depth+' cm and each interval is 1 cm.'
  $('scaleStart').textContent=scaling?'Finish scale':pxPerCm?'Replace scale':'Set scale'
  $('scaleClear').hidden=!scaleMarks.length
  $('scaleHelp').textContent=scaling?(scaleMarks.length<2?'Tap two ruler marks on the video. Enter their separation in cm.':'')+(pxPerCm?'Scale: '+pxPerCm.toFixed(1)+' pixels/cm. Tap Finish scale.':scaleMarks.length===2?'Use marks further apart and a positive distance. Tap again to restart.':''):pxPerCm?pxPerCm.toFixed(1)+' pixels/cm for this clip.':'A manual scale applies to the whole clip. Set it only at fixed zoom.'
@@ -202,12 +214,24 @@ function renderStudy(){
  $('result').textContent=value?label+' '+value:''
  const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
  $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
-  atrial?value?(pxPerCm?'Manual scale.':autoScale&&ruler?'Draft scale '+ruler.step.toFixed(1)+' px/cm. Verify yellow ticks span 0 to 15 cm.':'No verified scale. Set cm² below.'):'The last point closes to the first across the valve plane.':
+  atrial?value?(pxPerCm?'Manual scale.':autoScale&&ruler?scaleNote(ruler):'No verified scale. Set cm² below.'):'The last point closes to the first across the valve plane.':
   ed&&es&&!value?'Check phase order and borders. ES must follow ED and be smaller.':
-  (rv||short)&& (ed||es)?((!pxPerCm&&autoScale&&(traces.ed?.ruler||traces.es?.ruler))?'Check 0 to 15 cm. ':'')+'ED '+(areaText(ed,areaScale(traces.ed))||'...')+' · ES '+(areaText(es,areaScale(traces.es))||'...'):
+  (rv||short)&& (ed||es)?((!pxPerCm&&autoScale&&(traces.ed?.ruler||traces.es?.ruler))?scaleNote(t?.ruler||traces.ed?.ruler||traces.es?.ruler)+' ':'')+'ED '+(areaText(ed,areaScale(traces.ed))||'...')+' · ES '+(areaText(es,areaScale(traces.es))||'...'):
   volume?'Single-plane Simpson method · 20 discs':'FAC uses the difference in areas divided by ED area.'
 }
-function areaScale(trace){return pxPerCm||(autoScale&&trace?.ruler?.step)||0}
+function acceptsDepth(ruler){
+ return acceptedRuler?.depth===ruler.depth&&Math.abs(acceptedRuler.step/ruler.step-1)<.04
+}
+function scaleNote(ruler){
+ if(!ruler.radial)return 'Draft scale '+ruler.step.toFixed(1)+' px/cm. Verify yellow ticks span 0 to 15 cm.'
+ return acceptsDepth(ruler)?'Confirmed depth '+ruler.depth+' cm.':'Diagonal ruler detected. Check the depth below.'
+}
+function areaScale(trace){
+ if(pxPerCm)return pxPerCm
+ const ruler=trace?.ruler
+ if(!autoScale||!ruler||ruler.radial&&!acceptsDepth(ruler))return 0
+ return ruler.step
+}
 function mapAtrialPoint(p,box,flip){
  return {x:box.x+(flip?112-p.x:p.x)*box.side/112,y:box.y+p.y*box.side/112}
 }
@@ -221,11 +245,24 @@ function readSector(){
  const pixels=gray(g.getImageData(0,0,w,h).data)
  const depth=depthLadder(pixels,w,h)
  const {x,y,side}=sectorSquare(pixels,w,h,depth)
- const point=p=>({x:p.x*ratio,y:p.y*ratio})
- return {box:{x:x*ratio,y:y*ratio,side:side*ratio},ruler:depth&&{a:point(depth.a),b:point(depth.b),step:depth.step*ratio}}
+ // Only a vertical ruler describes the crop's top and bottom.
+ const scale=depth||radialRuler(pixels,w,h)
+ const point=p=>({x:p.x*ratio,y:p.y*v.videoHeight/h})
+ const ruler=scale&&{a:point(scale.a),b:point(scale.b),step:scale.step*ratio}
+ if(scale?.radial){
+  ruler.depth=scale.depth;ruler.radial=true
+  ruler.step=Math.hypot(ruler.a.x-ruler.b.x,ruler.a.y-ruler.b.y)/scale.depth
+ }
+ return {box:{x:x*ratio,y:y*ratio,side:side*ratio},ruler}
 }
 function initStudy(){
  initAtrialReview()
+ $('confirmDepth').onclick=()=>{
+  const t=traces[active],r=t?.ruler
+  if(!r?.radial||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
+  acceptedRuler=acceptsDepth(r)?null:{depth:r.depth,step:r.step}
+  render()
+ }
  $('autoScale').onchange=()=>{autoScale=$('autoScale').checked;render()}
  $('autoFrame').onchange=()=>{study.guided=$('autoFrame').checked;render()}
  $('longScan').onchange=render
@@ -733,7 +770,7 @@ async function analyzePlane(single){
      for(let k=0;k<3;k++)data[off+k]=rgba[j*4+k]
     }else data[i*12544+j]=pixels[j]
    }
-   if(info.ruler)compare=false
+   if(info.ruler&&!info.ruler.radial)compare=false
    if(compare){
     g.drawImage(v,centered.x,0,centered.side,centered.side,0,0,112,112)
     data.set(gray(g.getImageData(0,0,112,112).data),(T+i)*12544)
@@ -883,6 +920,85 @@ function fitWall(){
 }
 
 // Recognize a 16-tick depth ladder with labels and longer marks at 0,5,10,15.
+// A radial scale can stop one interval before the far arc. Find a regular
+// line of bright dots and independently check the radius of the sector.
+// The depth label must be confirmed by the operator before converting areas.
+function radialRuler(px,w,h){
+ const dots=[],size=Math.min(w,h)
+ if(size<180||px.length!==w*h)return null
+ for(let y=4;y<h-4;y++)for(let x=4;x<w-4;x++){
+  const i=y*w+x,v=px[i]
+  if(v<108||px[i-1]>=v||px[i+1]>v||px[i-w]>=v||px[i+w]>v)continue
+  // Exclude extended borders and most speckle. Subpixel centers reduce
+  // sensitivity to how the video decoder resizes small markers.
+  let dark=0,sx=0,sy=0,total=0
+  for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++){
+   const value=px[i+j*w+k]
+   if(Math.abs(j)===3||Math.abs(k)===3){if(value<.38*v)dark++;continue}
+   const weight=Math.max(0,value-.35*v)
+   sx+=k*weight;sy+=j*weight;total+=weight
+  }
+  if(dark>=19)dots.push({x:x+.5+sx/total,y:y+.5+sy/total})
+  if(dots.length>420)return null
+ }
+ if(dots.length<10)return null
+ let best=null
+ for(const a of dots){
+  if(a.x<.25*w||a.x>.75*w||a.y>.35*h)continue
+  for(const b of dots){
+   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)
+   if(dy<.22*size||Math.abs(dx)<dy*.55||Math.abs(dx)>dy*1.65||len<.45*size)continue
+   const row=[]
+   for(const p of dots){
+    if(p.y<a.y||p.y>b.y)continue
+    const x=p.x-a.x,y=p.y-a.y
+    if(Math.abs(x*dy-y*dx)<len*Math.max(1.6,size*.005))row.push({p,d:(x*dx+y*dy)/len})
+   }
+   if(row.length<10)continue
+   for(let n=Math.max(9,row.length-2);n<=Math.min(27,row.length+1);n++){
+    const pitch=len/n
+    if(pitch<8||pitch>.095*size)continue
+    const fit=new Map()
+    for(const {p,d} of row){
+     const j=Math.round(d/pitch)
+     if(Math.abs(d/pitch-j)<.12)fit.set(j,p)
+    }
+    if(fit.size<n-1||fit.size<10||!fit.has(1))continue
+    // Fit both coordinates against the integer tick index. Ignore a
+    // displaced focus symbol rather than mistaking it for an extra dot.
+    let sum=0,sum2=0,x=0,y=0,ix=0,iy=0
+    for(const [j,p] of fit){
+     sum+=j;sum2+=j*j;x+=p.x;y+=p.y;ix+=j*p.x;iy+=j*p.y
+    }
+    const count=fit.size,den=count*sum2-sum*sum
+    const u=(count*ix-sum*x)/den,v=(count*iy-sum*y)/den
+    const start={x:(x-u*sum)/count,y:(y-v*sum)/count},step=Math.hypot(u,v)
+    const at=(angle,r)=>{
+     const x=Math.floor(start.x+r*Math.sin(angle)),y=Math.floor(start.y+r*Math.cos(angle))
+     return x>=0&&x<w&&y>=0&&y<h?px[y*w+x]:NaN
+    }
+    // Require a curved tissue-to-background transition over multiple rays.
+    for(const depth of [n,n+1]){
+     if(start.y+depth*step>=h-2)continue
+     let support=0,first=Infinity,last=-Infinity
+     for(let j=-14;j<=14;j++){
+      for(let delta=-.25;delta<=.31;delta+=.05){
+       const r=(depth+delta)*step,t=j*.04
+       if(at(t,r-2)>20&&at(t,r-3)>16&&at(t,r+1)<14&&at(t,r+3)<14&&at(t,r+5)<14){
+        support++;first=Math.min(first,j);last=j;break
+       }
+      }
+     }
+     if(support<8||last-first<9)continue
+     const score=count*3+support
+     if(!best||score>best.score)best={a:start,b:{x:start.x+depth*u,y:start.y+depth*v},step,depth,radial:true,score}
+    }
+   }
+  }
+ }
+ return best
+}
+
 // This is a layout assumption, not OCR. Never infer physical size from anatomy.
 function depthLadder(px,w,h){
  for(const threshold of [152,100,196]){

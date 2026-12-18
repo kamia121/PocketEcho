@@ -232,6 +232,20 @@ el.v.duration=1;el.bar.max=1
  await el.autoHere.onclick()
  assert.equal(el.area.textContent,'LA 0.60 s')
  assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.325)
+ sandbox.testRuler=radialExample(18)
+ vmCall('study.la.area.ruler=study.ra.area.ruler=testRuler;render()')
+ assert.equal(el.confirmDepth.hidden,true) // manual scale has priority
+ el.scaleClear.onclick()
+ assert.match(el.laValue.textContent,/px²/)
+ assert.equal(el.confirmDepth.textContent,'Confirm 18 cm depth')
+ el.confirmDepth.onclick()
+ assert.match(el.raValue.textContent,/cm²/)
+ assert.match(el.laValue.textContent,/cm²/)
+ assert.equal(vmCall('areaScale({ruler:{...testRuler,step:27}})'),0)
+ assert.equal(vmCall('areaScale({ruler:{...testRuler,depth:16}})'),0)
+ el.confirmDepth.onclick()
+ assert.match(el.laValue.textContent,/px²/)
+ el.confirmDepth.onclick()
  const supported={la:{...fake,edge:.6},ra:{...fake,edge:.7}}
  const good=Array(5).fill(supported),bad=Array(5).fill({la:null,ra:null})
  assert.ok(sandbox.preferCentered(bad,good,false,'ra'))
@@ -249,6 +263,7 @@ el.v.duration=1;el.bar.max=1
  assert.ok(long&&Math.abs(sandbox.measure(long,true)/(Math.PI*2500*100*2/3)-1)<.1)
  console.log('View isolation, bilateral PSAX, guided contours, SC4, PLAX and atria passed')
  el.clearAll.onclick()
+ assert.equal(vmCall('acceptedRuler'),null)
  assert.equal(vmCall('study.ra.scan'),undefined)
  assert.equal(el.atrialReview.hidden,true)
  assert.equal(vmCall('track'),null)
@@ -307,3 +322,27 @@ console.log('Shared phase favors two supported borders')
  assert.equal(scan.samples[4].points[0].x,62)
  console.log('Independent atrial peaks, flat series, outlying length and mirrored geometry passed')
 }
+
+// Generated sector geometry. The final printed dot can be one interval
+// short of the full depth. Do not interpret isolated diagonal graphics.
+function radialExample(depth,side=-1,arc=true,omit=[]){
+ const w=640,h=450,px=new Uint8Array(w*h),step=20,x0=320,y0=30
+ if(arc)for(let y=y0;y<h;y++)for(let x=x0-220;x<=x0+220;x++){
+  if(Math.abs(x-x0)<.55*(y-y0)&&Math.hypot(x-x0,y-y0)<=depth*step)px[y*w+x]=54
+ }
+ for(let j=0;j<depth;j++){
+  if(omit.includes(j))continue
+  const x=Math.round(x0+side*j*step/Math.SQRT2),y=Math.round(y0+j*step/Math.SQRT2)
+  for(let a=y-1;a<=y+1;a++)px.fill(222,a*w+x-1,a*w+x+2)
+ }
+ return sandbox.radialRuler(px,w,h)
+}
+for(const n of [12,15,18,20])for(const side of [1,-1]){
+ const r=radialExample(n,side)
+ assert.equal(r?.depth,n)
+ assert.ok(Math.abs(r.step-20)<.1)
+}
+assert.equal(radialExample(18,-1,false),null)
+assert.equal(radialExample(18,-1,true,[10])?.depth,18)
+assert.equal(radialExample(18,-1,true,[3,5,7,11,13,15]),null)
+console.log('Diagonal dot spacing, arc support, missing marks and depth checks passed')
