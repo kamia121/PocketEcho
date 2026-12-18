@@ -20,6 +20,16 @@ Only the saved samples use a native pixel crop. The search compares intensities 
 
 The RV phase pair is still selected from the mask curve. Both saved areas use the editable outlines. An invalid phase order or nondecreasing area withholds the FAC result. No changes to trained weights or LV inference are required. The historical development results below predate these changes and do not measure the accuracy of this method.
 
+### Compact RV
+
+Compact RV runs the existing SHA-256 checked v1 A4C weights alone in ONNX Runtime Web WASM. Each raw 112 x 112 grayscale input goes through the same RV crop, mirror and corner mask as EchoNet-RV. A pixel belongs to the RV only if its class 4 logit exceeds all four other logits. A flat-field check ignores masked corners. The original connected-component, position, motion, pair selection and saved draft checks still apply. The dedicated model remains selectable. The two models can produce different outlines on the same frames and can select different beats on a full scan. A same-frame comparison reuses the stored ED and ES times and input geometry and bypasses peak selection.
+
+This repurposes a chamber label learned on sparse A4C annotations. The dedicated RV crop can differ from the square used for atrial training. Neither the atrial development metrics nor any upstream FAC regression results establish the accuracy of this workflow. An off-center RV can be rejected by the position check, and an incorrectly mirrored view can yield plausible contours. Inspect the apex, annular plane, free wall, septum and phase selection. Keep the view and zoom fixed.
+
+### Training on Apple silicon
+
+The browser uses the bundled ONNX runtime. A change of training framework alone does not accelerate browser inference. For offline training, benchmark [MLX](https://github.com/ml-explore/mlx) against [PyTorch MPS](https://developer.apple.com/metal/pytorch/) on the same Mac. Compare matched shapes, FP32 losses and optimizer steps after warm-up and device synchronization. A possible next experiment is a higher-resolution decoder for selected frames, with depthwise separable convolution as a smaller candidate. Before replacing weights, verify exported logits, masks and ED/ES area change against the original framework, validate on independent labeled recordings, and measure latency and memory on a phone. This switch changes no checkpoints.
+
 ### Data and attribution
 
 - Xiaowei Xu et al., [cardiacUDC_dataset](https://www.kaggle.com/datasets/xiaoweixumedicalai/cardiacudc-dataset). Jiewen Yang et al., [GraphEcho](https://arxiv.org/abs/2309.11145), ICCV 2023.

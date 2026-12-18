@@ -76,6 +76,7 @@ function areaText(area,scale){
 }
 function valueFor(name){
  const record=study[name]
+ if(name==='rv'&&record.ed?.rvModel&&record.es?.rvModel&&record.ed.rvModel!==record.es.rvModel)return ''
  if(name==='la'||name==='ra')return areaText(measure(record.area?.points||[],false),areaScale(record.area))
  const disks=name==='lv'&&plane!=='psax'
  const [d,s]=['ed','es'].map(k=>measure(record[k]?.points||[],disks)/(!disks&&areaScale(record.ed)&&areaScale(record.es)?areaScale(record[k])**2:1))
@@ -271,7 +272,7 @@ function swapDraft(t){
 
 function recordEdit(t){
  if(plane==='psax'&&chamber==='lv')clearSax()
- t.undo??=[];t.undo.push({points:t.points.map(p=>({...p})),auto:t.auto,note:t.note,hinges:t.hinges,handles:t.handles?.slice(),alternate:t.alternate,raw:t.raw,refinement:t.refinement})
+ t.undo??=[];t.undo.push({points:t.points.map(p=>({...p})),auto:t.auto,note:t.note,hinges:t.hinges,handles:t.handles?.slice(),alternate:t.alternate,raw:t.raw,refinement:t.refinement,rvModel:t.rvModel})
  if(t.undo.length>40)t.undo.shift()
 }
 function handlePoint(e){
@@ -406,12 +407,25 @@ function renderStudy(){
  $('useTiming').hidden=!pair||lv||rv
  $('useTiming').disabled=!!traces.area
  $('useTiming').textContent='Go to LV ES'+(pair?.flag?' (flagged)':'')
- $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||!rvReady
- $('rvRun').hidden=!!traces.ed?.points.length||!!traces.es?.points.length
- $('rvRun').disabled=busy||rvSaving||sub||$('rvRun').hidden||!!terminateJob
- $('rvRun').textContent=rvReady?'Analyze RV FAC':'Download & analyze RV'
- $('rvSize').hidden=rvReady||$('rvRun').hidden
- $('rvSize').textContent='First use downloads 79 MB over the internet.'
+ const plan=rvPlan(study.rv)
+ const downloading=plan.model==='rv'&&!rvReady
+ $('rvModel').disabled=busy||rvSaving||!!terminateJob
+ $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||downloading||plan.different
+ $('rvSuggest').disabled=$('rvModel').disabled
+ $('rvRun').hidden=!plan.canRun
+ $('rvRun').disabled=$('rvModel').disabled||sub||!plan.canRun
+ $('rvRun').textContent=downloading?(plan.different?'Get & reanalyze':'Get & analyze'):plan.different?'Reanalyze':'Analyze RV FAC'
+ $('rvSame').hidden=!plan.compare
+ $('rvSame').disabled=$('rvModel').disabled||sub||!plan.compare
+ $('rvSame').textContent=downloading?'Same frames · download 79 MB':'Same frames'
+ const savedFAC=rv&&apical&&!sub&&plan.saved&&valueFor('rv')
+ $('rvDraft').hidden=!savedFAC||plan.canRun||plan.different
+ $('rvDraft').textContent=savedFAC?'Draft FAC '+savedFAC:''
+ $('rvSize').textContent=[
+  plan.different?'Kept '+rvName(plan.saved)+' '+(savedFAC||'border')+'. '+(plan.compare?'Reanalyze picks a new pair. Same frames keeps timing and crop. Both replace the draft.':'Clear both phases to change models.'):'',
+  downloading?(plan.canRun?'First use downloads 79 MB.':'Save EchoNet-RV offline for suggestions.'):''
+ ].filter(Boolean).join(' ')
+ $('rvSize').hidden=!$('rvSize').textContent
  $('rvClear').hidden=!traces.ed&&!traces.es
  $('rvClear').disabled=busy
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
@@ -450,7 +464,7 @@ function renderStudy(){
   atrial?'Pause at maximum '+chamber.toUpperCase()+' size before '+(chamber==='la'?'mitral':'tricuspid')+' opening. Exclude '+(chamber==='la'?'pulmonary veins and appendage.':'caval veins and appendage.'):
   'Set ED first, then scrub to ES in the same beat. Trace from one '+(lv?'mitral':'tricuspid')+' hinge around the apex to the other.'
  const ruler=traces.area?.ruler,value=valueFor(chamber),label=short?'PSAX '+chamber.toUpperCase()+' FAC':plane==='sc4'&&!rv?'SC4 LV EF · exploratory':atrial?chamber.toUpperCase()+' area':lv?'Manual LV EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
- $('result').textContent=value?label+' '+value:''
+ $('result').textContent=value?label+' '+value+(rv&&apical&&plan.saved?' · '+rvName(plan.saved):''):''
  const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
  $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
   atrial?value?(pxPerCm?'Manual scale.':autoScale&&ruler?scaleNote(ruler):'No verified scale. Set cm² below.'):'The last point closes to the first across the valve plane.':
@@ -516,6 +530,16 @@ function readSector(){
 }
 function initStudy(){
  initAtrialReview()
+ const rvKey='pocket-rv-model-'+location.pathname.replace(/index\.html$/,'')
+ try{
+  const saved=localStorage.getItem(rvKey)
+  if(saved==='compactRV'||saved==='rv')$('rvModel').value=saved
+ }catch{}
+ $('rvModel').onchange=()=>{
+  try{localStorage.setItem(rvKey,$('rvModel').value)}catch{}
+  rvNotice=''
+  render()
+ }
  $('confirmDepth').onclick=()=>{
   const t=traces[active],r=t?.ruler
   if(!r?.radial||!usableRuler(r)||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
@@ -558,6 +582,7 @@ function initStudy(){
   swapDraft(t);setPhase(active)
  }
  $('rvRun').onclick=()=>analyzeRV()
+ $('rvSame').onclick=()=>analyzeRV(null,true)
  $('rvSuggest').onclick=()=>analyzeRV(active)
  $('saveRV').onclick=()=>saveVideoModel('rv')
  $('savePlax').onclick=()=>saveVideoModel('plax')
@@ -580,7 +605,7 @@ function initStudy(){
  }
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null;$('loupe').hidden=true;render()}
  $('undo').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
- $('reset').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();if(isAtrium()){study.notice='';delete traces.scan}delete traces[active];active='';render()}
+ $('reset').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();if(isAtrium()){study.notice='';delete traces.scan}if(chamber==='rv')rvNotice='';delete traces[active];active='';render()}
 }
 
 const rvCacheName='rv-fac-v1:'+location.pathname.replace(/index\.html$/,'')
@@ -679,33 +704,52 @@ async function saveVideoModel(name){
  }catch(e){meter.textContent=e.message;$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
-async function analyzeRV(single){
+function rvName(model){return model==='compactRV'?'Compact':'EchoNet-RV'}
+function rvPlan(record){
+ const model=$('rvModel').value==='rv'?'rv':'compactRV'
+ const phases=[record.ed,record.es]
+ const saved=record.ed?.rvModel||record.es?.rvModel
+ const different=!!saved&&saved!==model
+ // Only an explicit new run may replace an untouched pair. A single
+ // suggestion, an edited phase or a model-only toggle stays protected.
+ const compare=different&&phases.every(t=>t?.rvModel===saved&&t.rvInput&&t.auto&&!t.raw&&!t.undo.length)
+ const canRun=phases.every(t=>!t?.points.length)||compare
+ return {model,saved,different,canRun,compare}
+}
+async function analyzeRV(single,same=false){
  if(rvSaving||busy||terminateJob||!url||plane!=='a4c'||chamber!=='rv'||view.selectedIndex===2)return
+ const {model:mode,different,canRun,compare,saved}=rvPlan(traces)
+ if((single?different:!canRun)||(same&&(!compare||single)))return
+ const compact=mode==='compactRV',name=rvName(mode)
+ const prior=same?rvName(saved)+' '+valueFor('rv'):''
+ const restore=compare&&traces[active]?active:''
  const id=runId,check=()=>{if(id!==runId)throw Error('Stopped')}
  const progress=(value,title)=>{
   check();$('rvProgress').hidden=false;$('rvProgress').value=Math.round(value)
   rvNotice=Math.floor(value)+'% · '+title;$('rvStatus').textContent=rvNotice
  }
  const {start,length}=scanRange('rv')
- const fps=12,T=single?1:sampleCount('rv',length,fps),flipped=$('mirror').checked
+ const fps=12,T=single?1:same?2:sampleCount('rv',length,fps)
+ const flipped=same?traces.ed.rvInput.flipped:$('mirror').checked
+ const timeAt=i=>single?traces[single].time:same?(i?traces.es:traces.ed).time:start+i/fps
  v.pause();active=single||'';scaling=false;lock(true)
  try{
-  if(!single&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
+  if(!single&&!same&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
   checkpoint('preparing RV');progress(0,'Preparing RV model')
-  const model=await rvBytes(check,f=>progress(28*f,'Checking RV files'))
+  const model=compact?await atrialBytes():await rvBytes(check,f=>progress(28*f,'Checking RV files'))
   check()
   const temp=document.createElement('canvas');temp.width=temp.height=112
   if(single&&(!traces[single]||traces[single].points.length))throw Error('Select an empty RV phase first.')
-  await moveTo(single?traces[single].time:start)
+  await moveTo(timeAt(0))
   check()
   const rulers=[]
   const autoBox=v.videoHeight>v.videoWidth*1.2&&$('rvBox').value==='auto'
-  const g=temp.getContext('2d',{willReadFrequently:true}),box=autoBox?readSector().box:rvCrop(),data=new Uint8Array(T*12544)
+  const g=temp.getContext('2d',{willReadFrequently:true}),box=same?traces.ed.rvInput.box:autoBox?readSector().box:rvCrop(),data=new Uint8Array(T*12544)
   if(flipped){g.translate(112,0);g.scale(-1,1)}
   let hot=0,motion=0
   checkpoint('reading RV frames')
   for(let i=0;i<T;i++){
-   if(!single)await moveTo(start+i/fps)
+   if(!single)await moveTo(timeAt(i))
    check()
    rulers.push(readSector().ruler)
    g.fillStyle='black';g.fillRect(0,0,112,112)
@@ -722,36 +766,44 @@ async function analyzeRV(single){
   }
   if(!single&&motion<T*40)throw Error('Too little motion. Check for a frozen loop.')
   checkpoint('tracing RV');progress(40,'Starting RV model')
-  const {masks}=await job(data,(_,f,k,n)=>progress(40+58*f,'Tracing RV '+k+' / '+n),model)
+  const {masks}=await job(data,(_,f,k,n)=>progress(40+58*f,'Tracing RV '+k+' / '+n),model,mode)
   check()
   const draft=(m,time,ruler)=>{
    const map=p=>mapAtrialPoint(p,box,flipped)
    const points=m?.points.map(map)
    if(!m||m.cut||m.split||m.x>=43||m.y>=85||!points.every(inside)||!measure(points,false))throw Error('No usable RV border. Tap to trace manually.')
-   return contourDraft({time,ruler,points,auto:true,undo:[]},{rim:m.rim?.map(map),unit:box.side/112})
+   return contourDraft({time,ruler,points,auto:true,rvModel:mode,undo:[]},{rim:m.rim?.map(map),unit:box.side/112})
   }
   if(single){
    const t=traces[single]
    if(!t||t.points.length||Math.abs(t.time-v.currentTime)>.005)throw Error('Return to the saved phase before suggesting a border.')
    const suggestion=draft(masks[0],t.time,rulers[0])
    recordEdit(t);Object.assign(t,suggestion,{undo:t.undo})
-   rvNotice='Draft '+single.toUpperCase()+' border. Inspect and adjust before use.'
+   rvNotice=name+' · Draft '+single.toUpperCase()+' border. Inspect and adjust before use.'
    return
   }
-  const pair=pickRV(masks,fps),next={}
+  const pair=same?{i:0,j:1}:pickRV(masks,fps),next={}
   // Process ES first so ED is visible when the pair is committed.
   for(const [key,index] of [['es',pair.j],['ed',pair.i]]){
-   const time=start+index/fps
+   const time=timeAt(index)
    await moveTo(time);check()
    next[key]=draft(masks[index],time,rulers[index])
+   next[key].rvInput={box,flipped}
   }
   const scaled=areaScale(next.ed)&&areaScale(next.es)
   const size=t=>measure(t.points,false)/(scaled?areaScale(t)**2:1)
   if(!(size(next.es)<size(next.ed)))throw Error('No usable RV contraction after review. Trace both phases manually.')
 
   study.rv=traces=next;active='ed'
-  rvNotice=(hot>=3?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'. Check ED and ES. Clear a phase to redraw it.'
- }catch(e){if(id===runId)rvNotice=e.message}
+  const info=same?'Same frames. Previous draft '+prior+'.':'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'.'
+  rvNotice=name+' · '+(hot>=(same?1:3)?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+info+' Check ED and ES. Clear a phase to redraw it.'
+ }catch(e){
+  if(id!==runId)return
+  rvNotice=name+' · '+e.message+(compact?' Try EchoNet-RV or trace manually.':'')
+  if(restore){
+   try{await moveTo(traces[restore].time);check();active=restore}catch{}
+  }
+ }
  finally{if(id===runId){checkpoint('');$('rvProgress').hidden=true;lock(false);render()}}
 }
 

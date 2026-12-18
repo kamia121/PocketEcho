@@ -475,6 +475,7 @@ self.onmessage=async({data:d})=>{
    self.postMessage({result:{ef:estimate}});return
   }
   if(d.type==='rv'){self.postMessage({result:await segmentRV(data,d.T)});return}
+  if(d.type==='compactRV'){self.postMessage({result:await segmentCompactRV(data,d.T)});return}
   let r
   try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
   catch(e){self.postMessage({seq,reason:e.message});return}
@@ -559,6 +560,43 @@ function rvBoundary(logits){
   })
  })
  return {points,rim,size,x:sx/size,y:sy/size,cut,split:size<total*.8}
+}
+// The bundled v1 four-chamber network takes raw gray levels and returns
+// five class planes. Class 4 wins strict comparisons, as in segmentAtria.
+function compactRVBoundary(scores){
+ const n=112*112,mask=new Uint8Array(n)
+ if(scores.length!==5*n)throw Error('Unexpected compact RV output.')
+ for(let i=0;i<n;i++){
+  const rv=scores[i+4*n]
+  mask[i]=rv>scores[i]&&rv>scores[i+n]&&rv>scores[i+2*n]&&rv>scores[i+3*n]
+ }
+ return rvBoundary(mask)
+}
+async function segmentCompactRV(data,T){
+ const masks=[]
+ for(let i=0;i<T;i++){
+  const x=new Float32Array(data.subarray(i*12544,(i+1)*12544))
+  // Ignore the masked corners when checking for a blank field.
+  let low=255,high=0
+  for(let y=20;y<92;y++)for(let j=0;j<112;j++){
+   if(j+y<=67||j-y>=67)continue
+   const v=x[112*y+j]
+   if(v<low)low=v
+   if(v>high)high=v
+  }
+  let m=null
+  if(high-low>12){
+   const input=new ort.Tensor('float32',x,[1,1,112,112])
+   let result
+   try{
+    result=await models.compactRV.run({gray:input})
+    m=compactRVBoundary(result.logits.data)
+   }finally{input.dispose?.();result?.logits.dispose?.()}
+  }
+  masks.push(m)
+  self.postMessage({type:'progress',stage:'rv',f:(i+1)/T,count:i+1,total:T})
+ }
+ return {masks}
 }
 async function segmentRV(data,T){
  const masks=[]

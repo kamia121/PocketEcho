@@ -163,5 +163,25 @@
     "after": [
       28
     ]
+  },
+  {
+    "issue": 32,
+    "owner": "Codex",
+    "title": "Offer compact A4C RV tracing with a dedicated model switch",
+    "files": [
+      "public/chambers.js",
+      "public/worker.js",
+      "public/index.html",
+      "public/style.css",
+      "tests/compact-rv.test.mjs",
+      "tests/rv.cjs",
+      "tests/range.test.mjs",
+      "tests/review.cjs",
+      "README.md",
+      "models/README.md"
+    ],
+    "after": [
+      30
+    ]
   }
 ]

@@ -5,7 +5,7 @@
 ## iPhone setup
 
 1. Let the app finish saving, then tap Share and Add to Home Screen.
-2. Open the new icon online once and select **Verify LV**. The atrial models are included. Expand **Offline models** and select **Save RV offline** (~79 MB) or **Save PLAX offline** (~63 MB) for those optional models. Reopen in airplane mode to confirm offline use.
+2. Open the new icon online once and select **Verify LV**. Compact RV and both atrial models are included. Expand **Offline models** and select **Save RV offline** (optional EchoNet-RV, ~79 MB) or **Save PLAX offline** (~63 MB) for those optional models. Reopen in airplane mode to confirm offline use.
 3. Record a centered view or open a short loop. Choose the matching view after recording. Live EF remains A4C only. Review the phase pairs and contours. Discard before applying a downloaded update.
 
 A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
@@ -103,13 +103,24 @@ On a saved sample the app searches the original frame near the estimated wall. W
 
 The atrial playback curve and moving overlay still use the automated scan. The paused saved outline includes the new refinement and any edits. Their areas can differ even on the same frame. LV analysis, manual views and calibration are unchanged.
 
+### Choosing an RV model
+
+On the RV tab, **Compact** is the initial choice. It uses the RV output of the included A4C network. Select **EchoNet-RV** next to the analysis button to return to the dedicated model. The first run of that model needs its 79 MB download unless already cached. The browser remembers the selection where local storage is available. No automatic model substitution occurs.
+
+Changing the selector leaves your current draft in place. With an untouched automatic pair, select the other model and choose one of the following.
+
+- **Same frames** keeps ED and ES times, crop and orientation. The previous FAC appears in the status after a successful comparison.
+- **Reanalyze** scans the current range again and can select a different beat.
+
+Either action replaces both borders only after a successful run. To return to the other model, switch back and repeat. If you edited a border, undo the edits first or clear both phases. For a single suggested border use the same model as the other phase. You can always trace manually. The model selector is independent of **Model only**, which switches the active phase between coarse and refined outlines.
+
 ### RV draft method and limits
 
-The [EchoNet-RV segmentation module](https://github.com/echonet/RV/tree/e3773acd16d404534f5aeeafe5e04c8e6cb7648f) by Tokodi et al. is used for frame masks only. PocketEcho independently selects phases and calculates area change from editable polygons. Published results for the separate EchoNet-RV video regression model do not apply. The app samples 12 frames/s, normalizes a square grayscale crop and uses the largest component from channel 0. The original draft uses an 18-point polygon. The editable draft uses a denser outline when geometry permits. Local maxima and subsequent minima of smoothed mask area suggest ED/ES pairs. The selected pair is closest to the median mask-based area change, with a preference for the middle of the clip in a tie. The final displayed result uses the editable polygons. Low frame rate, masking artifacts, foreshortening, rhythm variation or poor borders can produce large errors. Check timing and redraw if needed. There is no automatic view verification. A short clip can contain too few usable phases.
+Compact uses class 4 of the five-class A4C logits from the first atrial checkpoint. The optional [EchoNet-RV segmentation module](https://github.com/echonet/RV/tree/e3773acd16d404534f5aeeafe5e04c8e6cb7648f) by Tokodi et al. is used for frame masks only. PocketEcho independently selects phases and calculates area change from editable polygons. Published results for the separate EchoNet-RV video regression model do not apply. Both paths sample at 12 frames/s and use the same square crop and corner mask. EchoNet-RV uses channel 0. Both paths use the largest connected component. The original draft uses an 18-point polygon. The editable draft uses a denser outline when geometry permits. Local maxima and subsequent minima of smoothed mask area suggest ED/ES pairs. The selected pair is closest to the median mask-based area change, with a preference for the middle of the clip in a tie. The final displayed result uses the editable polygons. Low frame rate, masking artifacts, foreshortening, rhythm variation or poor borders can produce large errors. Check timing and redraw if needed. There is no automatic view verification. A short clip can contain too few usable phases.
 
 ## Privacy and distribution
 
-No recording upload endpoint, analytics, or saved case history. The phone requests static software from GitHub Pages and three pinned model files from the upstream GitHub project. Those hosts receive ordinary request metadata. Verification uses SHA-256. The app caches software and models locally and can retain the interrupted processing stage. Browser storage can be evicted. A public installation is not a controlled clinical environment.
+No recording upload endpoint, analytics, or saved case history. The phone requests static software from GitHub Pages and three pinned model files from the upstream GitHub project. Those hosts receive ordinary request metadata. Verification uses SHA-256. The app caches software and models locally and can retain the interrupted processing stage and the chosen RV model name. Browser storage can be evicted. A public installation is not a controlled clinical environment.
 
 [SimpsonEF](https://github.com/gowthamaanp/simpsonef) by Gowthamaan Palani and Ganapathy Krishnamurthi. The browser pipeline has been adapted for worker execution and quality review. See the [source license](public/LICENSE-SimpsonEF.txt), [model terms](public/MODEL_LICENSE.md), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and [EchoNet-Dynamic](https://echonet.github.io/dynamic/). No recordings or trained weights are committed. The Pages build generates optional RV model files from the [original checkpoint](https://github.com/echonet/RV/releases/tag/v1). See [conversion source](models/export.py), [build steps](.github/workflows/pages.yml), [upstream source](https://github.com/echonet/RV), and [GPL v3](public/LICENSE-RV.md). The modified export (December 2026) uses a single grayscale input, channel 0 output, and reduced precision weight storage. The RV files are served from Pages in eight checksum-verified pieces only on request. [ONNX Runtime Web 1.20.1](public/LICENSE-ORT.txt) runs locally.
 
