@@ -82,6 +82,16 @@
     ]
   },
   {
+    "issue": 36,
+    "owner": "Codex",
+    "title": "Check PSAX level and suggest editable LV phase outlines",
+    "files": [
+      "public/motion.js",
+      "tests/psax.test.mjs"
+    ],
+    "after": [6]
+  },
+  {
     "issue": 7,
     "owner": "Device tester",
     "title": "Verify the release candidate on an iPhone",
