@@ -45,6 +45,7 @@ function discard() {
   url = null
   ctx.clearRect(0, 0, side, side)
   video.hidden = clear.hidden = true
+  delete result.dataset.view
   result.value = 'Waiting for a clip'
 }
 
@@ -82,6 +83,7 @@ file.onchange = async () => {
     })
     video.currentTime = 0
     video.hidden = false
+    result.dataset.view = r.view
     result.value = r.view === 'unknown' ? 'Unknown · ' + r.reason :
       'Suggested ' + r.view + ' · ' + r.votes + ' of ' + frames + ' frames agree. Verify manually.'
   } catch (err) {

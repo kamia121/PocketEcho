@@ -1,6 +1,7 @@
-// Index order follows GROUPS in prepare.py. Keep unsupported classes distinct
-// through inference so they compete with the four possible suggestions.
-export const labels = ['A4C', 'PLAX', 'PSAX', 'SC4', 'A5C', 'PASA', 'PMPALA']
+// Index order follows NAMES in prepare.py. Keep unsupported classes distinct
+// through inference so they compete with the five possible suggestions.
+export const labels = ['A4C', 'PLAX', 'PSAX', 'SC4', 'A5C', 'PASA', 'PMPALA', 'A2C']
+const supported = new Set(['A4C', 'PLAX', 'PSAX', 'SC4', 'A2C'])
 export const frames = 6, side = 64
 const pixels = side * side
 const unknown = reason => ({view: 'unknown', reason})
@@ -36,7 +37,7 @@ export function suggest(rows) {
     row.forEach((p, i) => { sums[i] += p })
   }
   const winner = sums.indexOf(Math.max(...sums))
-  if (winner >= 4) return unknown('Outside the four supported views')
+  if (!supported.has(labels[winner])) return unknown('Outside the five supported views')
   if (votes[winner] < 5 || sums[winner] / frames < .85)
     return unknown('Weak or inconsistent evidence')
   return {view: labels[winner], votes: votes[winner]}

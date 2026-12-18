@@ -37,3 +37,13 @@ test('normalization, stable softmax and class order', async () => {
   })
   assert.deepEqual(r, {view:'PSAX', votes:6})
 })
+
+test('A2C is distinct from A4C and mixed apical evidence is rejected', async () => {
+  assert.deepEqual(suggest(rows(7)), {view: 'A2C', votes: 6})
+  assert.equal(suggest(rows(7).fill(score(0), 0, 3)).view, 'unknown')
+  const output = await recognize(motion, () => Float32Array.from(rows(7).flat(), Math.log))
+  assert.equal(output.view, 'A2C')
+  // A stale seven-class ONNX file must fail closed.
+  const old = await recognize(motion, () => new Float32Array(7 * frames))
+  assert.deepEqual(old, {view:'unknown', reason:'Unexpected model output'})
+})

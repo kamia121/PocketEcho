@@ -8,6 +8,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from prepare import NAMES
+
 
 def dataset(root, split):
     with np.load(root / (split + '.npz')) as data:
@@ -23,7 +25,7 @@ def classifier():
                            nn.BatchNorm2d(width), nn.ReLU()])
             channels = width
     return nn.Sequential(*layers, nn.AvgPool2d(2), nn.Flatten(), nn.Dropout(.25),
-                         nn.Linear(64 * 2 * 2, 7))
+                         nn.Linear(64 * 2 * 2, len(NAMES)))
 
 
 def augment(x):
@@ -43,17 +45,20 @@ def scores(model, x):
     model.eval()
     inputs = x.reshape(-1, 1, 64, 64)
     return torch.cat([model(batch.float() / 255).softmax(1)
-                      for batch in inputs.split(128)]).view(len(x), -1, 7)
+                      for batch in inputs.split(128)]).view(len(x), -1, len(NAMES))
 
 
 def train(root, out):
     torch.manual_seed(18)
     torch.set_num_threads(4)
     x, y = dataset(root, 'train')
-    vx, vy = dataset(root, 'validation')
+    cx, cy = dataset(root, 'camus-train')
+    # Draw two frames per CAMUS loop independently each epoch, one per EV9V loop.
+    x, y = torch.cat([x, cx, cx]), torch.cat([y, cy, cy])
+    validation = [dataset(root, name) for name in ('validation', 'camus-validation')]
     model = classifier().to(memory_format=torch.channels_last)
     optimizer = torch.optim.AdamW(model.parameters(), lr=.003)
-    epochs = 32
+    epochs = 40
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, epochs)
     best_loss = float('inf')
     for epoch in range(epochs):
@@ -65,14 +70,20 @@ def train(root, out):
             loss.backward()
             optimizer.step()
         schedule.step()
-        probs = scores(model, vx).mean(1)
-        val_loss = F.nll_loss(probs.log(), vy).item()
-        accuracy = (probs.argmax(1) == vy).float().mean().item()
-        print(f'{epoch+1} validation loss {val_loss:.4f} accuracy {accuracy:.3f}', flush=True)
+        losses, report = [], []
+        for vx, vy in validation:
+            probs = scores(model, vx).mean(1)
+            losses.append(F.nll_loss(probs.clamp_min(1e-9).log(), vy).item())
+            report.append(round((probs.argmax(1) == vy).float().mean().item(), 3))
+        # Equal weight per source. Held-out test clips never enter model selection.
+        val_loss = sum(losses) / len(losses)
+        print(f'{epoch+1} loss {val_loss:.4f} EV9V/CAMUS validation accuracy {report}', flush=True)
         if val_loss < best_loss:
             best_loss = val_loss
             best = copy.deepcopy(model)
+            best_epoch = epoch + 1
 
+    print("Selected epoch", best_epoch)
     torch.onnx.export(best, torch.zeros(6, 1, 64, 64), out, opset_version=17,
                       input_names=['frames'], output_names=['logits'], dynamo=False)
 

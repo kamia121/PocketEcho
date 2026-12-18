@@ -1,12 +1,15 @@
-"""Sample the pinned EV9V archive without unpacking filenames to disk."""
+"""Sample the pinned EV9V and CAMUS archives without unpacking filenames to disk."""
+import gzip
 import hashlib
 import io
 import sys
 import tarfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import av
+import nibabel as nib
 import numpy as np
 
 HASHES = {
@@ -19,6 +22,9 @@ HASHES = {
 GROUPS = [('A4C',), ('PLHLA',), ('PMVLSA', 'PPMLSA', 'PMASA'), ('SC4C',),
           ('A5C',), ('PASA',), ('PMPALA',)]
 N = 6
+# Keep the original EV9V indices, appending CAMUS 2CH at index 7.
+NAMES = ['A4C', 'PLAX', 'PSAX', 'SC4', 'A5C', 'PASA', 'PMPALA', 'A2C']
+CAMUS_HASH = '2c2364a91e6b4974aa981ae48200d3ac30f9ba15fbbc0095d17767f2a8dfd472'
 
 
 def sample(movie):
@@ -73,5 +79,60 @@ def prepare(root):
         print(split, len(rows))
 
 
+def camus_frames(payload):
+    # NIfTI storage order is width, height, time. The browser reads rows first.
+    image = nib.Nifti1Image.from_bytes(gzip.decompress(payload))
+    w, h, count = image.shape
+    if count < N:
+        raise ValueError('Too few CAMUS frames')
+    side = min(w, h)
+    x, y = (w - side) // 2, (h - side) // 2
+    ids = ((np.arange(N) + .5) * count / N).astype(int)
+    values = np.asarray(image.dataobj)[x:x+side, y:y+side, :]
+    frames = []
+    for i in ids:
+        gray = values[:, :, i].T.clip(0, 255).astype(np.uint8)
+        frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(gray), format='gray')
+        frames.append(frame.reformat(width=64, height=64, interpolation='AREA').to_ndarray())
+    return np.stack(frames)
+
+
+def camus_split(patient):
+    if not 1 <= patient <= 500:
+        raise ValueError('Unknown CAMUS patient')
+    return 'train' if patient <= 400 else 'validation' if patient <= 450 else 'test'
+
+
+def camus_archive(path):
+    with path.open('rb') as file:
+        if hashlib.file_digest(file, 'sha256').hexdigest() != CAMUS_HASH:
+            raise ValueError('Unexpected CAMUS archive')
+    return zipfile.ZipFile(path)
+
+
+def camus_images(archive, patient):
+    for code, name in [('2CH', 'A2C'), ('4CH', 'A4C')]:
+        key = f'patient{patient:04d}_{code}'
+        member = f'camus_niigz_20250706/img/{key}/{key}_half_sequence.nii.gz'
+        yield NAMES.index(name), archive.read(member)
+
+
+def prepare_camus(root):
+    splits = {'train': [], 'validation': [], 'test': []}
+    with camus_archive(root / 'camus.zip') as archive, ThreadPoolExecutor(3) as pool:
+        def read(patient):
+            return [(label, camus_frames(payload))
+                    for label, payload in camus_images(archive, patient)]
+
+        for patient, pair in enumerate(pool.map(read, range(1, 501)), start=1):
+            splits[camus_split(patient)].extend(pair)
+    for split, rows in splits.items():
+        np.savez(root / ('camus-' + split + '.npz'),
+                 x=np.stack([x for _, x in rows]), y=[y for y, _ in rows])
+        print('CAMUS', split, len(rows))
+
+
 if __name__ == '__main__':
-    prepare(Path(sys.argv[1]))
+    root = Path(sys.argv[1])
+    prepare(root)
+    prepare_camus(root)
