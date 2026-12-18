@@ -183,5 +183,22 @@
     "after": [
       28
     ]
+  },
+  {
+    "issue": 30,
+    "owner": "Codex",
+    "title": "Refine A4C atrial and RV drafts and simplify touch editing",
+    "files": [
+      "public/worker.js",
+      "public/chambers.js",
+      "public/index.html",
+      "tests/contours.test.mjs",
+      "README.md",
+      "models/README.md"
+    ],
+    "after": [
+      28,
+      37
+    ]
   }
 ]
