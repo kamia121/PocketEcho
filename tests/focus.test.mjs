@@ -77,16 +77,16 @@ test('pan overshoot is clamped before rotation, including an intermediate zero h
  near(box().zoom,3);check()
  assert.equal(run('viewer.pan'),null)
 })
-test('loss of live tracking restores full frame and a new valid border can refocus',()=>{
+test('live tracking never changes full frame or a chosen zoom',()=>{
  const {run,box,check}=setup(640,480,320,740)
- run('stream={};borderLive=true;liveRegion([[200,150],[370,320]]);render();zoomBy(1.3)')
- assert.ok(box().zoom>1)
- run('liveRegion([]);render()')
+ run('stream={};borderLive=true;liveRegion([[200,150],[370,320]]);render()')
  near(box().zoom,1)
- run('liveRegion([[205,150],[360,320]]);render()')
- assert.ok(box().zoom>1)
- run('liveRegion(null);render()')
- near(box().zoom,1);check()
+ run('liveRegion(null);render();zoomBy(1.3)')
+ const chosen=box()
+ for(const path of ['[[205,150],[360,320]]','null','[[10,80],[205,290]]','[]']){
+  run('liveRegion('+path+');render()')
+  near(box().zoom,1.3);near(box().left,chosen.left);near(box().top,chosen.top);check()
+ }
 })
 test('orientation change cancels a captured point edit before a stale move',()=>{
  const {ctx,rotate,capture,$,run,check}=setup(640,480,320,740)

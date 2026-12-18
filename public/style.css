@@ -198,7 +198,18 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
  #screen.cinema #viewInfo{position:absolute;bottom:48px;left:2px;max-width:100%;padding:0 5px;border-radius:6px;background:#041218c9}
  #screen.cinema:has(#viewSeek[hidden]) #viewInfo{bottom:0}
 }
+/* Keep native selection and the iOS long-press callout off the tracing surface only. */
+#screen,#screen *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#screen video,#screen canvas{-webkit-user-drag:none}
 #screen.cinema #viewport{touch-action:none}
+#screen.cinema #focusView{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));background:#12313d}
+#screen.cinema #viewFooter{right:calc(65px + env(safe-area-inset-right))}
+#screen.cinema #railMode[aria-pressed=true],#screen.cinema #railAdd[aria-pressed=true]{background:#76e7d0;color:#092634}
+#screen.cinema #hint{display:none}
+#screen.cinema #viewSeek input{min-width:0}
+@media(max-height:470px){
+ #screen.cinema #viewRail{bottom:calc(56px + env(safe-area-inset-bottom))}
+}
 
 /* Time selection is separate from the full-clip scrubber. */
 #clipRange{margin:4px 0 10px;padding:0 9px 7px;border:1px solid #cedfe0;border-radius:15px;background:white;font-variant-numeric:tabular-nums}
