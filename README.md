@@ -103,7 +103,11 @@ No recording upload endpoint, analytics, or saved case history. The phone reques
 
 ## Development
 
-Use Node 24. For a base build without the RV, PLAX and atrial models, run `node build.mjs && node tests/check.mjs && node tests/review.cjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back by reverting the offending commit on main.
+[Task map](ROADMAP.md) · [Agent instructions](AGENTS.md) · [Open issues](https://github.com/kamia121/PocketEcho/issues)
+
+Use a separate worktree for every task. PRs run the app and model tests before merge. Only main publishes to Pages.
+
+Use Node 24. For a base build without the RV, PLAX and atrial models, run `node build.mjs && node tests/check.mjs && node tests/review.cjs`, then serve dist over HTTPS or localhost. A push to main builds and deploys GitHub Pages. The service worker stages a hash-verified copy in a new cache. Reload with the update button when finished with the current clip. Roll back through a revert PR.
 
 For RV, use the Python 3.12 dependencies pinned in the Pages workflow, then run the following from the repository root.
 
