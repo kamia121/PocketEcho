@@ -60,8 +60,8 @@ plot_error_by_grade <- function(data) {
   ggplot2::ggplot(d, ggplot2::aes(grade, abs_err, color = grade)) +
     ggplot2::geom_boxplot(outlier.shape = NA) +
     ggplot2::geom_jitter(width = 0.15, alpha = 0.35, size = 1) +
-    ggplot2::scale_color_manual(values = pe_palette()[c("green", "amber", "red", "neutral")],
-                                breaks = c("green", "amber", "red", "none"), guide = "none") +
+    ggplot2::scale_color_manual(values = pe_palette()[c("green", "yellow", "red", "neutral")],
+                                breaks = c("green", "yellow", "red", "none"), guide = "none") +
     ggplot2::labs(title = "Absolute error by quality grade", x = "PocketEcho grade", y = "|App - reference| (EF points)") +
     pe_theme()
 }

@@ -122,7 +122,7 @@ yield_table <- function(data) {
       no_ef = sum(is.na(harness_error) & !has_ef),
       harness_error = sum(!is.na(harness_error)),
       implausible_ef = sum(implausible_ef),
-      with_ef = sum(has_ef), green = sum(grade == "green"), amber = sum(grade == "amber"),
+      with_ef = sum(has_ef), green = sum(grade == "green"), yellow = sum(grade == "yellow"),
       red = sum(grade == "red"), screened_available = sum(is.finite(screened_ef))
     )
 }
