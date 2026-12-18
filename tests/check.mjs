@@ -103,13 +103,34 @@ console.log('Contour displacement, raw median and review selection passed')
   assert.ok(Math.abs(rotated.dirs[i][0]+y)<1e-6&&Math.abs(rotated.dirs[i][1]-x)<1e-6)
  })
  assert.throws(()=>api.saxPlan(ed,es,'mid',[{x:120,y:55},{x:120,y:55}]))
+ // The last two chord levels and any points turning into the valve
+ // must be excluded from the visible path and the displacement samples.
+ const wall=[56,91]
+ for(let j=1;j<=40;j++)wall.push(j<=20?40:72,91-3*Math.min(j,41-j))
+ wall.push(56,31)
+ const orig=wall.slice()
+ assert.deepEqual([...api.apicalLimits(wall,20)],[18,18])
+ assert.deepEqual(wall,orig)
+ assert.equal(api.apicalLimits(Array(84).fill(56),20),null)
+ const folded=wall.slice()
+ folded[34]=49;folded[35]=43
+ const ends=api.apicalLimits(folded,20)
+ assert.deepEqual([...ends],[16,18])
+ const pieces=api.apicalPieces(Array.from({length:35},(_,i)=>i),ends)
+ assert.deepEqual([...pieces[4]],[0,1,2,3])
+ assert.deepEqual([...pieces[5]],[29,30,31,32,33,34])
+ assert.deepEqual(Array.from(api.apicalProfile(folded,ends).widths[4],a=>a[0]),[14,15,16])
+ const ridge=new Uint8Array(112*112)
+ ridge.fill(210,71*112+40,71*112+71)
+ assert.deepEqual([...api.apicalLimits(wall,20,ridge)],[15,15])
+ assert.deepEqual([...api.apicalLimits(wall,20,new Uint8Array(112*112))],[18,18])
  const profile=(d,dx=0,dy=0,depth=20)=>{
   const a=[55+dx,90+dy]
   for(let j=1;j<=40;j++){
    const k=Math.min(j,41-j)
    a.push(55+dx+(j<=20?-16+(k>=8&&k<=13?d:0):16),90+dy-3*k)
   }
-  return {profile:api.apicalProfile([...a,55+dx,30+dy],depth)}
+  return {profile:api.apicalProfile([...a,55+dx,30+dy],[depth,depth])}
  }
  const scan={frames:Array.from({length:10},(_,i)=>profile(i/3,i/2,-i/2)),T:10}
  const b={ed:0,es:9}
@@ -117,7 +138,7 @@ console.log('Contour displacement, raw median and review selection passed')
  assert.deepEqual(Array.from(data.ids),[14,16,9,12,3,6])
  assert.deepEqual(Array.from(data.series,s=>s.at(-1)),[0,0,5,0,0,0])
  assert.equal(api.apicalMotion(scan,{...b,flag:true}),null)
- scan.frames[9]=profile(-3,0,0,19)
+ scan.frames[9]=profile(-3,0,0,16)
  const weak=api.apicalMotion(scan,b)
  assert.deepEqual(Array.from(weak.series,s=>s.at(-1)),[0,0,-5,0,null,null])
  console.log('Named LV segments, signed motion, rotation, translation and weak borders passed')

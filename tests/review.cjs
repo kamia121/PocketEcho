@@ -38,14 +38,18 @@ el.v.duration=1;el.bar.max=1
  const vmCall=script=>vm.runInContext(script,sandbox)
  assert.match(el.wallStatus.textContent,/No usable/)
  sandbox.output.T=50
- sandbox.output.wall={valid:new Uint8Array(50).fill(20),points:new Float32Array(50*84).fill(56)}
+ sandbox.output.wall={valid:new Uint8Array(50).fill(20),points:new Float32Array(50*84)}
+ const initial=[56,91]
+ for(let k=1;k<=40;k++)initial.push(k<=20?40:72,91-Math.min(k,41-k)*3)
+ for(let j=0;j<50;j++)sandbox.output.wall.points.set([...initial,56,31],j*84)
+ sandbox.output.wall.points[5*84+34]=49
  sandbox.output.wall.valid[4]=0
  sandbox.output.wall.valid[5]=19
  await el.analyze.onclick()
  assert.equal(el.wallReview.hidden,false)
  assert.match(el.wallStatus.textContent,/LV border/)
- assert.equal(vmCall('track.frames[2].path.length'),41)
- assert.equal(vmCall('track.frames[5].path.length'),39)
+ assert.equal(vmCall('track.frames[2].path.length'),37)
+ assert.equal(vmCall('track.frames[5].path.length'),35)
  el.wallSpeed.onclick()
  assert.equal(el.v.playbackRate,.5)
  el.wallSpeed.onclick()
@@ -78,7 +82,23 @@ el.v.duration=1;el.bar.max=1
  }
  sandbox.output.wall.valid.fill(20)
  el.motionPanel.open=true
+ el.curve0.getContext=el.c.getContext
+ sandbox.output.beats.push({...pair(61,false),ed:23,es:40})
  await el.analyze.onclick()
+ assert.equal(el.compareMotion.hidden,false)
+ assert.equal(el.compareMotion.textContent,'Compare 2 beats')
+ el.compareMotion.onclick()
+ assert.equal(el.spread0.hidden,false)
+ assert.match(el.spread0.textContent,/2\/2/)
+ assert.equal(vmCall('track.peers.length'),1)
+ el.includePair.onclick()
+ assert.equal(el.compareMotion.hidden,true)
+ assert.equal(el.spread0.hidden,true)
+ el.includePair.onclick()
+ assert.equal(el.spread0.hidden,false)
+ el.compareMotion.onclick()
+ assert.equal(el.spread0.hidden,true)
+ sandbox.output.beats.pop()
  assert.equal(el.segName0.textContent,'14 Apical septal')
  assert.equal(el.segName5.textContent,'6 Basal anterolateral')
  el.rvSide.onclick()
@@ -89,6 +109,7 @@ el.v.duration=1;el.bar.max=1
  assert.equal(el.v.currentTime,.4)
  el.beats.value='0';await el.beats.onchange()
  assert.equal(el.motionGrid.hidden,true)
+ assert.equal(el.compareMotion.hidden,true)
  el.la.onclick()
  assert.equal(el.wallReview.hidden,true)
  assert.equal(vmCall('track.on'),false)

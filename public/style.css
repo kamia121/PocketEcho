@@ -131,6 +131,9 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 #motionGrid span{grid-column:1/-1;overflow-wrap:anywhere}
 #motionGrid span:before{content:'';background:var(--line-color);display:inline-block;width:7px;height:7px;margin:0 5px 1px 0;border-radius:50%}
 #motionGrid canvas{width:100%;height:20px;display:block}
+#motionGrid small{grid-column:1/-1;color:#d4e0e4;font-size:11px;line-height:1.25;margin:1px 0;font-variant-numeric:tabular-nums}
+#motionPanel #compareMotion{width:100%;font-size:13px;min-height:34px;padding:6px;margin-bottom:6px}
+#motionPanel #compareMotion[aria-pressed=true]{background:#d6f6ef;color:#055c53;border-color:#77baae}
 #motionGrid b{font-variant-numeric:tabular-nums;color:var(--line-color);font-size:13px}
 #motionGrid button.missing{background:#425461;--line-color:#e2ebeb!important}
 #saxSetup .row{flex-wrap:nowrap;margin-top:6px;gap:5px}

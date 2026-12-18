@@ -12,15 +12,73 @@ function motionMedian(values){
  const v=values.slice().sort((a,b)=>a-b)
  return (v[(v.length-1)>>1]+v[v.length>>1])/2
 }
-function apicalProfile(p,depth){
- // SimpsonEF coordinates use positive y toward the top of the image.
+// Motion only. Never use the terminal two chords as myocardium. The
+// original BeatTracer contours remain intact for the separate EF review.
+function apicalLimits(p,depth,image){
+ const dx=p[82]-p[0],dy=p[83]-p[1],length=Math.hypot(dx,dy)
+ if(!Number.isFinite(length)||length<10||dy>=0||depth<13)return null
+ const coord=(i,side)=>{
+  const j=2*(side?41-i:i),x=p[j]-p[0],y=p[j+1]-p[1]
+  return [(x*dx+y*dy)/(length*length),(x*dy-y*dx)/(length*length)]
+ }
+ const [left,right]=[0,1].map(s=>coord(14,s)[1])
+ if(!(left>0&&right<0))return null
+ // Search for a bright transverse ridge near the expected valve plane.
+ // A ridge can shorten the visible arc, never extend it. Open leaflets
+ // may have no coherent ridge, so geometric exclusions apply in all frames.
+ let best=0,plane=null
+ if(image?.length===12544){
+  const sample=(t,w)=>{
+   const x=Math.round(p[0]+dx*t+dy*w-1),y=Math.round(112-p[1]-dy*t+dx*w)
+   return x>=0&&x<112&&y>=0&&y<112?image[112*y+x]:NaN
+  }
+  const span=(left-right)*length
+  if(span>=8)for(let n=0;n<=14;n++)for(let r=-4;r<=4;r++){
+   const level=.78+n*.02,slope=r*.08
+   let support=0,score=0,first=0,second=0
+   for(let k=0;k<11;k++){
+    const w=left+(right-left)*(.12+.076*k),t=level+slope*w
+    const ridge=sample(t,w)
+    const contrast=ridge-.5*(sample(t-2.5/length,w)+sample(t+2.5/length,w))
+    if(!Number.isFinite(contrast))continue
+    if(contrast>16){support++;if(k<5)first++;if(k>5)second++}
+    score+=Math.max(-15,Math.min(65,contrast))
+   }
+   score=score/11-25*Math.abs(level-.97)-8*Math.abs(slope)
+   if(support>=7&&first>=2&&second>=2&&score>Math.max(12,best)){
+    best=score;plane={level,slope}
+   }
+  }
+ }
+ const ends=[]
+ for(let side=0;side<2;side++){
+  let limit=0,prev=0,radius=0
+  for(let i=1;i<=Math.min(depth,18);i++){
+   const [t,w]=coord(i,side),d=Math.abs(w)
+   if(!Number.isFinite(t+d)||w*(side?-1:1)<=0)return null
+   const bound=plane?Math.min(.90,plane.level+plane.slope*w-.045):.90
+   if(t>bound+1e-6)break
+   if(i>=13){
+    const inward=radius-d
+    // A point that turns along the annulus can still pass a step-length check.
+    if(t<prev-.012||d<.55*Math.abs(side?right:left)||
+       inward>Math.max(.024,.76*(t-prev))||t-prev>.105)break
+   }
+   limit=i;prev=t;radius=d
+  }
+  if(limit<12)return null
+  ends.push(limit)
+ }
+ return ends
+}
+function apicalProfile(p,ends){
  const x=p[82]-p[0],y=p[83]-p[1],length=Math.hypot(x,y)
- if(!(length>=10)||y>=0)return null
+ if(!(length>=10)||y>=0||!ends)return null
  const widths=[]
  for(let i=0;i<6;i++){
-  const band=i>>1,start=[1,8,14][band],end=[7,13,20][band]
+  const band=i>>1,start=[1,8,14][band],end=Math.min([7,13,18][band],ends[i%2])
   const row=[]
-  if(end<=depth)for(let k=start;k<=end;k++){
+  for(let k=start;k<=end;k++){
    const j=2*(i%2?41-k:k)
    const value=((p[j+1]-p[1])*x-(p[j]-p[0])*y)*(i%2?1:-1)/length
    if(value>0&&value<length*.85)row.push([k,value])
@@ -29,10 +87,11 @@ function apicalProfile(p,depth){
  }
  return {length,widths}
 }
-function apicalPieces(path){
- const n=(path.length-1)/2
+function apicalPieces(path,ends){
+ const n=ends[0]
  return a4Names.map((_,i)=>{
-  const band=i>>1,start=[0,7,13][band],end=[7,13,n][band]
+  const band=i>>1,start=[0,7,13][band],end=Math.min([7,13,18][band],ends[i%2])
+  if(end<=start)return null
   return path.slice(i%2?n+start:n-end,(i%2?n+end:n-start)+1)
  })
 }
@@ -42,7 +101,9 @@ function apicalMotion(scan,b){
  const base=scan.frames[ed]?.profile
  if(!base||!scan.frames[es]?.profile)return null
  const series=a4Names.map((_,i)=>{
-  const row=new Map(base.widths[i])
+  // Use the same four basal levels across frames, even if an extra
+  // level is available for the displayed contour.
+  const row=new Map(base.widths[i].filter(([k])=>k<=17))
   const curve=[]
   for(let j=ed;j<=es;j++){
    const current=scan.frames[j]?.profile,delta=[]
@@ -50,7 +111,7 @@ function apicalMotion(scan,b){
     for(const [k,value] of current.widths[i])if(row.has(k))delta.push(100*(row.get(k)-value)/base.length)
    }
    const m=motionMedian(delta)
-   const consistent=m!==null&&delta.filter(x=>Math.abs(x-m)<=8).length>=5
+   const consistent=m!==null&&delta.filter(x=>Math.abs(x-m)<=8).length>=(i>=4?4:5)
    curve.push(consistent?m:null)
   }
   return screenMotion(curve)
@@ -198,12 +259,34 @@ function saxSequence(plan,groups,T){
  result.motion.es=T-1
  return result
 }
-// The six buttons share the same time and amplitude scales for this pair.
+// Compare only distinct intervals with a measurable common segment.
+// A looped recording can still repeat the same underlying heartbeat.
+function motionPeers(scan){
+ const current=scan.motion
+ if(scan.sax||!current||!scan.included?.[scan.review])return []
+ const intervals=[current],peers=[]
+ for(const [i,pair] of scan.pairs.entries()){
+  if(!pair||!scan.included[i]||intervals.some(p=>pair.ed<=p.es&&pair.es>=p.ed))continue
+  if(!pair.series.some((s,k)=>Number.isFinite(s.at(-1))&&Number.isFinite(current.series[k].at(-1))))continue
+  intervals.push(pair);peers.push(pair)
+ }
+ return peers
+}
+function motionRange(pairs,i){
+ const values=pairs.map(p=>p.series[i].at(-1)).filter(Number.isFinite)
+ if(values.length<2)return values.length+' of '+pairs.length+' usable'
+ return Math.min(...values).toFixed(1)+' to '+Math.max(...values).toFixed(1)+'% · '+values.length+'/'+pairs.length
+}
+// Every curve uses the same amplitude scale and runs from its own ED to ES.
 function motionPanel(){
  const m=track?.motion
  $('motionPanel').hidden=!track?.on||!track.count
  if(!track)return
  const sax=track.sax,review=track.review
+ const peers=motionPeers(track),compare=$('compareMotion')
+ compare.hidden=!peers.length
+ compare.textContent=track.compare&&peers.length?'Show selected beat only':'Compare '+(peers.length+1)+' beats'
+ compare.setAttribute?.('aria-pressed',String(!!(track.compare&&peers.length)))
  $('cyclePair').hidden=!!sax
  $('cyclePair').disabled=!(track.total>1)
  $('cyclePair').textContent='Pair '+(review+1)+' / '+track.total
@@ -214,9 +297,12 @@ function motionPanel(){
  $('motionNote').textContent=!m?'Pair withheld. Check the phases or select another pair.':
   (track.glare?'Possible glare. ':track.red?'Check borders. ':'')+(sax?track.level+' SAX · ':'')+'ED to ES · % of '+m.unit
  if(!m)return
+ track.peers=track.compare?peers:[]
+ const shown=[m,...track.peers]
  const gaps=m.series.some(row=>row.at(-1)===null)
  $('motionKey').textContent='+ inward, − outward. Tap to isolate. '+(gaps?(sax?'Dashed ends use your traces only. ':'Dashed arcs lack a measurement. '):'')+'Research only.'
- m.limit=Math.max(5,...m.series.flat().filter(Number.isFinite).map(Math.abs))
+ if(track.peers.length)$('motionKey').textContent='Color = selected beat. Gray = other beats aligned from ED to ES. Range = ES min to max and usable count. Loops can repeat a beat. '+$('motionKey').textContent
+ m.limit=Math.max(5,...shown.flatMap(p=>p.series.flat()).filter(Number.isFinite).map(Math.abs))
  m.cursor=null
  for(let i=0;i<6;i++){
   const btn=$('segment'+i)
@@ -229,6 +315,9 @@ function motionPanel(){
   btn.setAttribute?.('aria-pressed',String(track.selected===i))
   const side=track.flip?(i^1):i
   $('segName'+i).textContent=m.ids[side]+' '+m.names[side]
+  const range=$('spread'+i)
+  range.hidden=!track.peers.length
+  range.textContent=range.hidden?'':motionRange(shown,i)
   $('reading'+i).textContent=missing?'No trace':(val>=.05?'+':'')+(Math.abs(val)<.05?0:val).toFixed(1)+'%'
  }
  motionCursor(-1)
@@ -240,20 +329,24 @@ function motionCursor(j){
  m.series.forEach((values,i)=>{
   const g=$('curve'+i).getContext?.('2d')
   if(!g)return
-  const x=k=>5+130*k/(values.length-1),y=v=>21-v*16/m.limit
+  const x=(k,row)=>5+130*k/(row.length-1),y=v=>21-v*16/m.limit
   g.clearRect(0,0,140,42)
   g.strokeStyle='#89adb8';g.lineWidth=1;g.beginPath();g.moveTo(0,21);g.lineTo(140,21);g.stroke()
-  g.strokeStyle=motionColors[i];g.lineWidth=3;g.beginPath()
-  let gap=true
-  values.forEach((v,k)=>{
-   if(v===null){gap=true;return}
-   if(gap)g.moveTo(x(k),y(v));else g.lineTo(x(k),y(v))
-   gap=false
-  })
-  g.stroke()
+  function plot(row,color,width){
+   g.strokeStyle=color;g.lineWidth=width;g.beginPath()
+   let gap=true
+   row.forEach((v,k)=>{
+    if(v===null){gap=true;return}
+    if(gap)g.moveTo(x(k,row),y(v));else g.lineTo(x(k,row),y(v))
+    gap=false
+   })
+   g.stroke()
+  }
+  for(const peer of track.peers||[])plot(peer.series[i],'#d4e0e4b8',2)
+  plot(values,motionColors[i],3)
   const k=j-m.ed
   if(Number.isFinite(values[k])){
-   g.fillStyle='white';g.beginPath();g.arc(x(k),y(values[k]),4,0,7);g.fill()
+   g.fillStyle='white';g.beginPath();g.arc(x(k,values),y(values[k]),4,0,7);g.fill()
   }
  })
 }
@@ -297,6 +390,10 @@ function initMotion(){
   track.selected=track.selected===i?null:i
   if(track.selected!==null&&track.motion.series[i].at(-1)===null||v.currentTime<motionTime(track.motion.ed)||v.currentTime>=motionTime(track.motion.es+1))seek(motionTime(track.motion.es))
   motionPanel();render()
+ }
+ $('compareMotion').onclick=()=>{
+  if(!track?.motion||busy||!motionPeers(track).length)return
+  track.compare=!track.compare;motionPanel();render()
  }
  $('cyclePair').onclick=()=>{
   if(!track||busy||track.sax)return

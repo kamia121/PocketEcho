@@ -365,7 +365,7 @@ document.getElementById('analyze').onclick=async()=>{
    r.grade='red';r.reason=(glare?'Possible glare. ':'')+(pipe.missed()?pipe.missed()+' frames could not be stabilized. ':'')+r.reason
   }
   checkpoint('drawing contours')
-  meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r,glare);lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
+  meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r,glare,buf);lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
   const included=new Set(r.beats.filter(b=>!b.flag))
   let edited=false
   function summary(){
@@ -385,7 +385,7 @@ document.getElementById('analyze').onclick=async()=>{
    v.pause();lock(true);$('beats').disabled=true
    try{
     const beat=r.beats[i]
-    track.review=i;track.motion=apicalMotion(track,beat);track.selected=null;wallControls()
+    track.review=i;track.motion=track.pairs[i];track.selected=null;wallControls()
     lvPair=beat.drawable&&Number.isFinite(beat.ef)?{...beat,start,median:r.ef,grade:r.grade}:null
     $('includePair').onclick=null
     $('pairNote').textContent=(start+beat.ed/50).toFixed(2)+' to '+(start+beat.es/50).toFixed(2)+' s · '+(beat.issues.join('. ')||'Check both outlines before including.')
@@ -400,6 +400,8 @@ document.getElementById('analyze').onclick=async()=>{
      if(busy||id!==runId)return
      if(included.has(beat))included.delete(beat);else included.add(beat)
      edited=true;summary()
+     track.included=r.beats.map(b=>included.has(b)&&!b.flag)
+     motionPanel();render()
     }
     $('report').hidden=false
    }catch(e){if(id===runId){
@@ -517,7 +519,7 @@ function markWall(){
  const blocked=active||scaling||drawing||picking||v.seeking
  const message=!track.count?'No usable LV border. Try a clearer loop.':
   !track.on?'LV border hidden':blocked?'':outside?'Outside analyzed interval':
-  !frame?'Border withheld':track.sax?('SAX · '+track.motion.series.filter(s=>Number.isFinite(s[Math.max(0,j)])).length+'/'+track.motion.names.length+' tracked'):frame.partial?'Partial LV border · base omitted':'LV border'
+  !frame?'Border withheld':track.sax?('SAX · '+track.motion.series.filter(s=>Number.isFinite(s[Math.max(0,j)])).length+'/'+track.motion.names.length+' tracked'):frame.partial?'Partial LV border · check base':'LV border · valve buffer'
  const phase=frame&&track.labels.get(j)
  const warning=track.glare?'Glare possible · ':track.red?'Check trace · ':''
  status.textContent=(frame&&track.on&&!blocked?warning:'')+message+(track.on&&!blocked&&!outside?' · '+(phase?phase+' · ':'')+(Math.max(0,j)+1)+' / '+track.T+' samples':'')
@@ -564,7 +566,7 @@ function follow(){
  }
  refresh=v.requestVideoFrameCallback?v.requestVideoFrameCallback(tick):requestAnimationFrame(tick)
 }
-function keepTrace(r,glare=false){
+function keepTrace(r,glare=false,images){
  const frames=[],labels=new Map(),start=analysis.start,T=r.T,wall=r.wall
  let count=0
  for(const b of r.beats)if(!b.flag){labels.set(b.ed,'ED');labels.set(b.es,'ES')}
@@ -572,15 +574,19 @@ function keepTrace(r,glare=false){
   const depth=wall.valid[j]
   if(!depth)continue
   const p=wall.points.subarray(j*84,j*84+84),path=[]
-  for(let i=depth;i>=-depth;i--){
+  const ends=apicalLimits(p,depth,images.subarray(j*12544,(j+1)*12544))
+  if(!ends)continue
+  for(let i=ends[0];i>=-ends[1];i--){
    const index=i<0?41+i:i
    path.push(analysis.plan.point(p,index,analysis.shifts[j]))
   }
   if(!path.every(([x,y])=>x>=0&&x<v.videoWidth&&y>=0&&y<v.videoHeight))continue
-  const center=analysis.plan.point(p,41,analysis.shifts[j]).map((v,i)=>(v+path[depth][i])/2)
-  frames[j]={path,center,pieces:apicalPieces(path),profile:apicalProfile(p,depth),partial:depth===19};count++
+  const center=analysis.plan.point(p,41,analysis.shifts[j]).map((v,i)=>(v+path[ends[0]][i])/2)
+  frames[j]={path,center,ends,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
  }
  track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:true,rate:1}
+ track.pairs=r.beats.map(b=>apicalMotion(track,b))
+ track.included=r.beats.map(b=>!b.flag)
  wallControls()
 }
 $('walls').onclick=()=>{
