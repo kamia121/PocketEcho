@@ -1,0 +1,83 @@
+[
+  {
+    "issue": 1,
+    "owner": "Codex",
+    "title": "Recover the basal anterolateral LV border safely",
+    "files": [
+      "public/motion.js",
+      "tests/basal.test.mjs"
+    ],
+    "after": []
+  },
+  {
+    "issue": 2,
+    "owner": "Claude",
+    "title": "Keep chamber focus stable on phone rotation",
+    "files": [
+      "public/viewer.js",
+      "tests/focus.test.mjs"
+    ],
+    "after": []
+  },
+  {
+    "issue": 3,
+    "owner": "Opus",
+    "title": "Reject unreliable scale estimates for LA and RA area",
+    "files": [
+      "public/chambers.js",
+      "tests/scale.test.mjs"
+    ],
+    "after": []
+  },
+  {
+    "issue": 4,
+    "owner": "Integraby",
+    "title": "Test and improve live LV tracking through glare and motion",
+    "files": [
+      "public/worker.js",
+      "tests/live.test.mjs"
+    ],
+    "after": []
+  },
+  {
+    "issue": 5,
+    "owner": "Any agent",
+    "title": "Recover interrupted offline updates",
+    "files": [
+      "src/sw.js",
+      "tests/offline.test.mjs"
+    ],
+    "after": []
+  },
+  {
+    "issue": 6,
+    "owner": "Integrator",
+    "title": "Integrate the reviewed changes and run cross-feature regressions",
+    "files": [
+      "public/app.js",
+      "public/index.html",
+      "public/style.css",
+      "tests/review.cjs",
+      "tests/check.mjs",
+      "README.md"
+    ],
+    "after": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  {
+    "issue": 7,
+    "owner": "Device tester",
+    "title": "Verify the release candidate on an iPhone",
+    "files": [
+      "docs/iphone-qa.md"
+    ],
+    "after": [
+      6
+    ]
+  }
+]
