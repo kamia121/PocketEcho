@@ -11,7 +11,7 @@ const read=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8')
 const app=read('app.js')
 const start=app.indexOf('const cameraHints=')
 const core=app.slice(start,app.indexOf('let previewGuide=',start))
-const api=vm.createContext({})
+const api=vm.createContext({performance})
 for(const name of ['gray','square','hotspots']){
  const at=app.indexOf('function '+name+'(')
  vm.runInContext(app.slice(at,app.indexOf('\n}',at)+2),api)
@@ -52,29 +52,46 @@ test('whole frame movement produces a separate cue',()=>{
  }
 })
 
-test('suppress transient glare, require recovery and invalidate stale samples',()=>{
- const update=api.cameraGuide()
- const tick=(i,glare=false)=>update(sample(i,{glare,size:32}),112,112,i*.35)
- assert.deepEqual([0,1,2,3].map(i=>tick(i)),['wait','wait','wait','steady'])
- assert.equal(tick(4,true),'steady')
- assert.equal(tick(5),'steady')
- assert.equal(tick(6,true),'steady')
- assert.equal(tick(7,true),'glare')
- assert.equal(tick(8),'glare')
- assert.equal(tick(9),'glare')
- assert.equal(tick(10),'steady')
- assert.equal(tick(10),'paused')
- assert.equal(tick(11),'wait')
- assert.equal(tick(16),'wait')
- assert.equal(update(sample(1),112,64,5.95),'wait')
- assert.equal(update(null,112,64,6.3),'paused')
- const flat=new Uint8Array(112*112*4).fill(35)
- update(flat,112,64,6.65)
- assert.equal(update(flat,112,64,7),'contrast')
- for(let i=0;i<4;i++)update(sample(1),112,112,7.35+.35*i)
- assert.equal(update(sample(1),112,112,8.75),'still')
+test('warnings remain readable for three seconds across stalls and alternating cues',()=>{
+ const cue=api.cameraCue()
+ assert.equal(cue('glare',0),'wait')
+ assert.equal(cue('glare',350),'glare')
+ for(const [i,k] of ['shake','shake','wait','paused','steady','steady','steady','steady'].entries())
+  assert.equal(cue(k,700+i*350),'glare')
+ assert.equal(cue('steady',3500),'steady')
+ assert.equal(cue('glare',3850),'steady')
+ assert.equal(cue('steady',4200),'steady')
+ assert.equal(cue('shake',4550),'steady')
+ assert.equal(cue('shake',4900),'shake')
+ for(let i=0;i<12;i++)assert.equal(cue(i%2?'center':'small',5250+350*i),'shake')
+ assert.equal(cue('small',10000),'wait')
 })
-
+test('a repeated frame, time gap or rotation cannot carry motion to the next observation',()=>{
+ const tick=api.cameraObserver()
+ const frame=sample(0,{size:32})
+ assert.equal(tick(frame,112,112,.35),'wait')
+ assert.equal(tick(frame,112,112,.35),'paused')
+ assert.equal(tick(frame,112,112,.7),'wait')
+ assert.equal(tick(frame,112,112,2),'wait')
+ assert.equal(tick(frame,112,64,2.35),'wait')
+ assert.equal(tick(null,112,64,2.7),'paused')
+ assert.equal(tick(new Uint8Array(112*112*4).fill(35),112,64,3),'contrast')
+ assert.equal(tick(frame,112,112,3.35),'wait')
+ assert.equal(tick(frame,112,112,3.7),'still')
+})
+test('find a clean middle or late segment independently of model output',()=>{
+ const find=(from,to,limit=4)=>api.steadyRange(Array.from({length:41},(_,i)=>({
+  t:i/4,key:i/4>from&&i/4<=to?'steady':i/4<=from?'glare':'shake'
+ })),10,limit)
+ assert.equal(find(3,7).start,3)
+ assert.equal(find(3,7).length,4)
+ assert.equal(find(6,10).start,6)
+ assert.equal(find(6,10,2).length,2)
+ assert.equal(find(6,10,3).length,3)
+ assert.equal(find(3,5.25).length,2)
+ assert.equal(find(0,0),null)
+ assert.equal(api.steadyRange([0,.35,.7,5,5.35,9,9.35].map(t=>({t,key:'steady'})),10,4),null)
+})
 test('phone camera hints share one row, leave all controls usable and stop outside preview',t=>{
  if(!process.env.CI&&!process.env.CHROME_BIN)return t.skip('Run in CI or set CHROME_BIN')
  const dir=mkdtempSync(join(tmpdir(),'pocket-echo-camera-'))
@@ -111,6 +128,7 @@ test('phone camera hints share one row, leave all controls usable and stop outsi
    cinema(false);render()
   }
   window.finish=()=>{
+   check($('play').textContent==='Record 10 s','record label')
    for(const state of ['record','wall','live']){
     if(state==='record')rec={state:'recording'}
     else {worker={};borderLive=state==='wall'}
@@ -121,6 +139,15 @@ test('phone camera hints share one row, leave all controls usable and stop outsi
    }
    release()
    check(!previewGuide&&!$('source').textContent&&!$('source').hasAttribute('role'),'discard')
+   const samples=Array.from({length:41},(_,i)=>({t:i/4,key:i>12&&i<=28?'steady':'shake'}))
+   Object.defineProperties(v,{duration:{value:10},readyState:{value:2}})
+   url='fixture';pendingCapture={samples,elapsed:10};adoptCapture();showRange(true)
+   check(scanRange().start===3&&scanRange().length===4&&$('interval').textContent.includes('Auto'),'auto')
+   check(scanRange('rv').length===2&&scanRange('atria').length===3&&scanRange('psax-manual').start===3,'separate ranges')
+   $('rangeReset').click()
+   check(scanRange().start===8&&!$('interval').textContent.includes('Auto'),'original preset')
+   release()
+   check(!rangeSamples&&!pendingCapture&&!clipRanges.size,'clear samples')
   }`
  writeFileSync(file,`<!doctype html><iframe></iframe><output></output><script>
  const frame=document.querySelector('iframe'),doc=frame.contentDocument

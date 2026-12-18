@@ -449,10 +449,10 @@ function hotspots(rgba){
 function zone(){
  return region||{x:0,y:0,w:v.videoWidth,h:v.videoHeight}
 }
-function frame(g,z){
+function frame(g,z,source=v){
  const {k,dx,dy}=square(z.w,z.h)
  g.fillStyle='black';g.fillRect(0,0,112,112)
- g.drawImage(v,z.x,z.y,z.w,z.h,dx,dy,z.w*k,z.h*k)
+ g.drawImage(source,z.x,z.y,z.w,z.h,dx,dy,z.w*k,z.h*k)
  return g.getImageData(0,0,112,112).data
 }
 let region=null,anchor=null,drawing=false,monitor=0,spots=[]
@@ -529,6 +529,107 @@ function clearRangeResults(kind){
   resetZoom()
  }
 }
+// Keep only time and cue codes. Apply once when the recorded file has a
+// finite duration, including browsers that initially report Infinity.
+let capture=null,pendingCapture=null,rangeSamples=null,searchJob=null
+const rangeNotices=new Map()
+function autoLimit(r){return r.manual?Math.min(4,r.max):r.max}
+function adoptCapture(){
+ if(!pendingCapture||!url||!v.videoWidth||v.readyState<2||!Number.isFinite(v.duration)||v.duration<=0)return
+ const {samples,elapsed}=pendingCapture
+ pendingCapture=null
+ if(busy||clipRanges.size||longScans.size)return
+ if(elapsed>0&&Math.abs(v.duration-elapsed)<=Math.max(.45,.06*elapsed)){
+  rangeSamples=samples.map(s=>({t:s.t*v.duration/elapsed,key:s.key}))
+ }
+ for(const kind of ['lv','rv','atria','plax','psax-manual','sc4-manual']){
+  const r=scanRange(kind)
+  const next=rangeSamples&&steadyRange(rangeSamples,r.duration,autoLimit(r))
+  if(next)clipRanges.set(kind,next)
+  else if(r.duration>2)rangeNotices.set(kind,'Check range')
+ }
+ rangePaint=''
+ if(clipRanges.has(rangeKind())&&v.paused)v.currentTime=scanRange().start
+}
+function stopSearch(){
+ if(!searchJob)return
+ const job=searchJob
+ searchJob=null;job.abort();rangePaint=''
+}
+function searchButton(){
+ const b=document.createElement('button')
+ b.textContent='Find steady range'
+ b.onclick=findSteadyRange
+ $('rangeHint').before?.(b)
+ return b
+}
+// Imported files keep their original defaults. Scan only on request, on
+// a temporary local decoder so the visible player never races through frames.
+async function findSteadyRange(){
+ if(searchJob){stopSearch();showRange(true);return}
+ if(!url||stream||busy||$('clipRange').inert)return
+ const r=scanRange(),source=url,kind=r.kind
+ const controller=searchJob=new AbortController()
+ controller.kind=kind
+ const signal=controller.signal
+ let video
+ try{
+  rangePaint='';rangeNotices.delete(kind);showRange(true)
+  if(!rangeSamples){
+   video=document.createElement('video')
+   video.muted=true;video.playsInline=true;video.preload='auto'
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=112
+   const g=canvas.getContext('2d',{willReadFrequently:true})
+   const samples=[],observe=cameraObserver()
+   function ready(event,action){
+    return new Promise((resolve,reject)=>{
+     const timer=setTimeout(failed,4000)
+     function failed(){finish(true)}
+     function loaded(){finish(false)}
+     function finish(error){
+      clearTimeout(timer);signal.removeEventListener('abort',failed)
+      video.removeEventListener('error',failed);video.removeEventListener(event,loaded)
+      if(error)reject(Error('Preview unavailable'))
+      else resolve()
+     }
+     signal.addEventListener('abort',failed)
+     video.addEventListener('error',failed);video.addEventListener(event,loaded)
+     try{action()}catch{failed()}
+    })
+   }
+   await ready('loadeddata',()=>{video.src=source})
+   const w=video.videoWidth,h=video.videoHeight
+   if(!w||!h)throw Error('No video')
+   // Bound the seek count on long imports. Never join unobserved gaps.
+   const blocks=r.duration<=60?1:12,span=blocks===1?r.duration:5
+   const n=Math.ceil(span/.32)
+   for(let b=0;b<blocks;b++)for(let i=0;i<=n;i++){
+    const from=blocks===1?0:b*(r.duration-span)/(blocks-1)
+    const t=Math.min(r.duration-.01,from+i*span/n)
+    if(signal.aborted)return
+    if(t>0)await ready('seeked',()=>{video.currentTime=t})
+    if(signal.aborted)return
+    const px=frame(g,{x:0,y:0,w,h},video)
+    samples.push({t,key:observe(px,w,h,t)})
+    findButton.textContent='Cancel · '+Math.round(100*(b*(n+1)+i+1)/(blocks*(n+1)))+'%'
+   }
+   rangeSamples=samples
+  }
+  if(signal.aborted||url!==source||busy||rangeKind()!==kind)return
+  const next=steadyRange(rangeSamples,r.duration,autoLimit(r))
+  if(next){
+   searchJob=null
+   applyRange({...next,loop:r.loop},'start',false)
+  }else rangeNotices.set(kind,'Check range')
+ }catch{
+  if(!signal.aborted)rangeNotices.set(kind,'Check range')
+ }finally{
+  if(video){video.removeAttribute('src');video.load()}
+  if(searchJob===controller)searchJob=null
+  if(url===source){rangePaint='';showRange(true)}
+ }
+}
+let findButton
 function showRange(clip){
  const panel=$('clipRange')
  panel.hidden=!clip||!Number.isFinite(v.duration)||v.duration<=0
@@ -536,17 +637,22 @@ function showRange(clip){
  if(panel.hidden){rangeDrag=null;rangePaint='';return}
  const r=scanRange()
  if(rangeDrag?.kind!==r.kind||panel.inert)rangeDrag=null
+ if(searchJob&&(panel.inert||searchJob.kind!==r.kind))stopSearch()
  const {start,end,length,min,max,duration}=r
+ const automatic=clipRanges.get(r.kind)?.auto,notice=rangeNotices.get(r.kind)
  const loop=!!r.loop
  $('longScan').checked=longScans.has(r.kind)
  if(v.loop!==!loop)v.loop=!loop
- const key=[r.kind,duration,start,length,loop,clipRanges.has(r.kind)].join('/')
+ const key=[r.kind,duration,start,length,loop,clipRanges.has(r.kind),automatic,notice,!!searchJob].join('/')
  if(key===rangePaint)return
  rangePaint=key
  const seconds=s=>s.toFixed(2)+' s'
  $('rangeTitle').textContent=r.manual?'Playback range':'Analysis range'
  $('rangeLength').textContent=seconds(length)
- $('interval').textContent=seconds(start)+' to '+seconds(end)+(loop?' · Loop':'')
+ const label=notice?'Check':automatic?'Auto':''
+ $('interval').textContent=(label?label+' · ':'')+seconds(start)+' to '+seconds(end)+(loop?' · Loop':'')
+ findButton.hidden=duration<2
+ findButton.textContent=searchJob?'Cancel search':'Find steady range'
  $('rangeReset').disabled=!clipRanges.has(r.kind)
  $('inTime').textContent=seconds(start);$('outTime').textContent=seconds(end)
  $('loopLabel').textContent=loop?'Loop on':'Loop range'
@@ -567,7 +673,9 @@ function showRange(clip){
  slider('rangeStart',start,Math.max(0,end-max),end-min,seconds(start))
  slider('rangeEnd',end,start+min,Math.min(duration,start+max),seconds(end))
  slider('rangeBand',start,0,duration-length,seconds(start)+' to '+seconds(end))
- $('rangeHint').textContent=duration<=min?'Full clip selected.':
+ $('rangeHint').textContent=notice?'No reliable interval found. Check the loop or trim manually.':
+  automatic?'Selected by camera quality. Check the loop. Drag to adjust or reset for the original preset.':
+  duration>60?'Search samples 12 sections. Drag to adjust.':duration<=min?'Full clip selected.':
   'Drag ends to trim or center to move.'+(r.manual?'':' Max '+Number(max.toFixed(2))+' s.')
 }
 function adjustRange(r,part,time,mark=false){
@@ -593,6 +701,7 @@ function sampleCount(kind,length,fps){
 function applyRange(next,part,preset){
  if(busy||$('clipRange').inert||!url||stream)return
  const old=scanRange(),kind=old.kind
+ stopSearch();rangeNotices.delete(kind)
  if(preset!==undefined){if(preset)longScans.add(kind);else longScans.delete(kind)}
  if(next)clipRanges.set(kind,next)
  else clipRanges.delete(kind)
@@ -607,6 +716,7 @@ function applyRange(next,part,preset){
  render()
 }
 function initRange(){
+ findButton=searchButton()
  const rail=$('rangeRail'),line=$('rangeTrack')
  const parts={rangeStart:'start',rangeEnd:'end',rangeBand:'move'}
  function point(e){
@@ -648,8 +758,9 @@ function initRange(){
  $('rangeReset').onclick=()=>applyRange(null,'start')
  $('rangeLoop').onclick=()=>{
   if(busy||!url||stream||$('clipRange').inert)return
+  stopSearch()
   const r=scanRange()
-  clipRanges.set(r.kind,{start:r.start,length:r.length,loop:!r.loop})
+  clipRanges.set(r.kind,{...clipRanges.get(r.kind),start:r.start,length:r.length,loop:!r.loop})
   if(chamber==='lv'&&track?.on){track.loop=false;wallControls()}
   render()
   if(!r.loop){
@@ -937,25 +1048,73 @@ function cameraCheck(prev,now,w,h,glare){
  return 'steady'
 }
 
-// One retained gray thumbnail per preview. Require consecutive samples for
-// warnings and a little more evidence for recovery. Never hold a stale cue.
-function cameraGuide(){
- let prior=null,last=-1,width=0,height=0,shown='wait',pending='',count=0,misses=0
+// The recording uses raw observations, never the smoothed display state.
+function cameraObserver(){
+ let prior=null,last=-1,width=0,height=0
  return (pixels,w,h,time)=>{
   const stalled=!pixels||!Number.isFinite(time)||time===last
-  if(stalled||time<last||time-last>1||w!==width||h!==height){
-   prior=null;pending='';count=misses=0;shown='wait'
-   if(stalled){last=time;return 'paused'}
-  }
+  if(stalled||time<last||time-last>1||w!==width||h!==height)prior=null
   last=time;width=w;height=h
-  const now=gray(pixels),next=cameraCheck(prior,now,w,h,hotspots(pixels).length>0)
+  if(stalled)return 'paused'
+  const now=gray(pixels),key=cameraCheck(prior,now,w,h,hotspots(pixels).length>0)
   prior=now
+  return key
+ }
+}
+// One readable instruction. A single dropped frame, a bouncing detector or
+// a change in video time cannot erase a warning. Mode changes reset immediately.
+function cameraCue(){
+ let shown='wait',since=-Infinity,matched=-Infinity,pending='',count=0
+ return (next,now)=>{
   count=next===pending?count+1:1;pending=next
-  if(count>=(next==='steady'?3:2))shown=next
-  misses=next===shown?0:misses+1
-  if(misses>=3)shown='wait'
+  if(next===shown){matched=now;return shown}
+  const required=next==='steady'||next==='paused'?3:2
+  if(next!=='wait'&&count>=required&&(shown==='steady'||now-since>=3000)){
+   shown=next;matched=since=now
+  }else if(now-matched>=5000){
+   shown='wait';since=-Infinity
+  }
   return shown
  }
+}
+function cameraGuide(){
+ const observe=cameraObserver(),display=cameraCue()
+ return (px,w,h,t,now=performance.now())=>display(observe(px,w,h,t),now)
+}
+
+const recordingSeconds=10
+// Intervals are in source seconds. Only reward observed moving content.
+// Missing samples, frozen loops, glare and shake earn no time. Prefer the
+// longer allowed window if its coverage is similar. Never inspect EF or FAC.
+function steadyRange(samples,duration,limit){
+ if(!(duration>=2&&Number.isFinite(duration))||samples.length<4)return null
+ const longest=Math.min(duration,limit)
+ let best=null
+ for(const length of new Set([longest,Math.min(2,longest)])){
+  let left=0
+  const span=duration-length
+  const starts=[0,...samples.map(s=>s.t).filter(t=>t>0&&t<span),span]
+  for(const start of starts){
+   while(left+1<samples.length&&samples[left+1].t<=start)left++
+   let covered=0,clean=0,bad=0
+   for(let j=left+1;j<samples.length;j++){
+    const a=samples[j-1].t,{t,key}=samples[j]
+    if(a>=start+length)break
+    const dt=Math.min(start+length,t)-Math.max(start,a)
+    if(dt<=0||t-a>.65)continue
+    covered+=dt
+    if(key==='steady')clean+=dt
+    else if(key==='center'||key==='small')clean+=dt*.5
+    else bad+=dt
+   }
+   if(covered<.82*length||clean<.72*length||bad>.12*length)continue
+   const score=(clean-bad)/length+.05*length/longest
+   const offset=Math.abs(start-span/2)
+   if(!best||score>best.score+1e-6||Math.abs(score-best.score)<=1e-6&&offset<best.offset)
+    best={start,length,score,offset}
+  }
+ }
+ return best&&{start:best.start,length:best.length,auto:true}
 }
 
 let previewGuide=null
@@ -985,20 +1144,27 @@ function watch(){
  clearInterval(monitor)
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
  const g=tmp.getContext('2d',{willReadFrequently:true})
+ let glareUntil=0
  function checkLight(){
   if(stream){
-   if(!previewGuide||document.hidden)return
+   if((!previewGuide&&!capture)||document.hidden)return
    const w=v.videoWidth,h=v.videoHeight
    let pixels=null
    if(w&&h&&!v.paused&&v.readyState>=2&&!v.seeking){
     try{pixels=frame(g,zone())}catch{} // A readback failure must never block recording.
    }
-   showCameraHint(previewGuide(pixels,w,h,v.currentTime))
+   if(capture&&rec?.state==='recording'){
+    const t=(performance.now()-recordStart)/1000
+    capture.samples.push({t,key:capture.observe(pixels,w,h,v.currentTime)})
+   }else if(previewGuide)showCameraHint(previewGuide(pixels,w,h,v.currentTime))
    return
   }
   if(document.hidden||v.readyState<2||v.seeking||$('screen').inert||drawing||!v.videoWidth)return
   spots=hotspots(frame(g,zone()))
-  $('light').textContent=!lv?'':spots.length?'Possible glare in amber. Move the light or crop outside the sector.':region?'Crop active. Confirm the entire LV stays visible.':''
+  // Keep the message readable without drawing stale boxes on a later frame.
+  if(spots.length)glareUntil=performance.now()+3000
+  const note=!lv?'':performance.now()<glareUntil?'Possible glare. Check reflections.':region?'Crop active. Confirm the entire LV stays visible.':''
+  if($('light').textContent!==note)$('light').textContent=note
   render()
  }
  checkLight();monitor=setInterval(checkLight,350)
@@ -1027,7 +1193,7 @@ function tools(){
  cameraMode(live&&!rec&&!worker)
  $('cam').textContent=live||pending?'Stop camera':'Camera'
  $('cam').classList.toggle('stop',live||pending)
- $('play').textContent=live?(recording?'Finish recording':'Record 4 s'):v.paused?'Play':'Pause'
+ $('play').textContent=live?(recording?'Finish recording':'Record '+recordingSeconds+' s'):v.paused?'Play':'Pause'
  $('play').disabled=busy||(!live&&!clip)||!!worker||!!rec&&!recording
  $('startBorder').hidden=!live||!!rec||!!worker&&!borderLive
  $('startBorder').classList.toggle('stop',borderLive)
@@ -1040,7 +1206,7 @@ function tools(){
  $('timeline').hidden=!clip
  $('bar').hidden=!clip
  showRange(clip)
- $('time').textContent=live?(recording?Math.min(4,(performance.now()-recordStart)/1000).toFixed(1)+' / 4 s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
+ $('time').textContent=live?(recording?Math.min(recordingSeconds,(performance.now()-recordStart)/1000).toFixed(1)+' / '+recordingSeconds+' s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
  $('empty').hidden=live||!!url
  $('screen').hidden=!live&&!url
  $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy||$('clipRange').inert;$('scanChoice').hidden=!clip||plane!=='a4c'||rangeKind().endsWith('-manual')
@@ -1064,7 +1230,7 @@ function stopLive(){meterFor('progress',null,'');
  for(const id of ['liveEF','quality','age','progress'])$(id).textContent=''
  $('still').width=1;$('still').hidden=true;tools();layoutViewer()
 }
-function liveFailure(message){stopLive();$('msg').textContent=message+' Try Record 4 s.'}
+function liveFailure(message){stopLive();$('msg').textContent=message+' Try recording.'}
 function liveStill(a,b,pair){
  const canvas=$('still');canvas.hidden=false;canvas.width=450;canvas.height=224
  const g=canvas.getContext('2d')
@@ -1302,17 +1468,23 @@ $('cam').onclick=async()=>{
  await v.play()
  }catch{if(id===epoch){release();$('msg').textContent='Camera unavailable. Check Safari permissions or open a clip.'}}
 }
+function finishCapture(){
+ clearInterval(recordTick)
+ if(capture)capture.elapsed=(performance.now()-recordStart)/1000
+ rec.stop();tools()
+}
 $('play').onclick=async()=>{
  if(stream){
   if(worker)return
-  if(rec){if(rec.state==='recording'){rec.stop();tools()}return}
+  if(rec){if(rec.state==='recording')finishCapture();return}
   try{
    const id=epoch,chunks=[],r=rec=new MediaRecorder(stream)
    r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
-   r.onstop=()=>{if(id===epoch){if(chunks.length)load(new Blob(chunks,{type:r.mimeType}));else{release();$('msg').textContent='No video recorded.'}}}
+   r.onstop=()=>{if(id===epoch){if(chunks.length)load(new Blob(chunks,{type:r.mimeType}),capture);else{release();$('msg').textContent='No video recorded.'}}}
    r.onerror=()=>{if(id===epoch){release();$('msg').textContent='Recording interrupted.'}}
-   r.start();recordStart=performance.now();tools()
-   recordTick=setInterval(()=>{if(rec===r){tools();if(performance.now()-recordStart>=4000&&r.state==='recording')r.stop()}},100)
+   r.start();recordStart=performance.now()
+   capture={samples:[],observe:cameraObserver()};tools()
+   recordTick=setInterval(()=>{if(rec===r){tools();if(performance.now()-recordStart>=recordingSeconds*1000&&r.state==='recording')finishCapture()}},100)
   }catch{release();$('msg').textContent='Recording unavailable. Open a local clip.'}
  }else if(v.paused&&url&&!busy){
   saxMarks=null;active='';scaling=false
@@ -1415,6 +1587,7 @@ function render(){
  paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
 }
 function release(){
+ stopSearch();capture=pendingCapture=rangeSamples=null;rangeNotices.clear()
  $('clipMenu').open=true;$('trim').open=false
  clipRanges.clear();longScans.clear();rangeDrag=null;rangePaint='';cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
@@ -1423,8 +1596,8 @@ function release(){
  if(url)URL.revokeObjectURL(url);url='';$('file').value='';$('source').textContent='';$('msg').textContent=''
  bar.disabled=false;reset()
 }
-function load(blob){
- release();$('clipMenu').open=false;v.src=url=URL.createObjectURL(blob)
+function load(blob,timing=null){
+ release();pendingCapture=timing;$('clipMenu').open=false;v.src=url=URL.createObjectURL(blob)
  $('source').textContent=''
  lv=true;$('lv').classList.toggle('on',true);$('rv').classList.toggle('on',false)
  view.selectedIndex=0;v.loop=true;render()
@@ -1435,9 +1608,10 @@ v.onerror=()=>{if(v.getAttribute('src'))$('msg').textContent='Cannot decode clip
 v.onloadeddata=async()=>{
  c.width=v.videoWidth;c.height=v.videoHeight;watch()
  if(!stream&&v.duration===Infinity)v.currentTime=1e7
+ adoptCapture()
  render()
 }
-v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0;showRange(!!url&&!!v.videoWidth)}}
+v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0;adoptCapture();showRange(!!url&&!!v.videoWidth)}}
 for(const event of ['play','pause','seeked','timeupdate','seeking'])v.addEventListener(event,render)
 function seek(x){if(!stream&&v.src){saxMarks=null;v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
 bar.oninput=()=>seek(+bar.value)
