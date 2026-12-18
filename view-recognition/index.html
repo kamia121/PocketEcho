@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PocketEcho · View recognition lab</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing:border-box }
+  body { margin:auto; max-width:42rem; padding:6vh 1.2rem; background:#071620; color:#e8f2f6; font:1rem/1.5 system-ui }
+  header { color:#69e4cf; font-weight:650; letter-spacing:.06em; font-size:.8rem }
+  h1 { margin:.35em 0; font-size:clamp(1.7rem,6vw,2.5rem); line-height:1.15 }
+  p { color:#bbcfd8; margin:.6em 0 1.2em }
+  video { background:#03090e; width:100%; max-height:42vh; display:block; margin:1rem 0; border-radius:.6rem }
+  [hidden] { display:none }
+  input { width:100% }
+  button, ::file-selector-button { font:inherit; padding:.6rem .9rem; border-radius:.5rem; background:#69e4cf; color:#071620; border:0; cursor:pointer; margin-right:.75rem }
+  button { background:#213a4a; color:white }
+  output { display:block; background:#112936; padding:1rem; border-radius:.6rem; margin:1rem 0; font-size:1.1rem }
+  small { color:#a4bfce }
+</style>
+<header>POCKETECHO &nbsp; / &nbsp; RESEARCH LAB · V2</header>
+<h1>Suggest an echo view</h1>
+<p>Select a deidentified teaching loop with one centered view. Analysis runs locally on six frames. No uploads or measurements.</p>
+<input type="file" id="file" accept="video/*" aria-label="Choose teaching loop">
+<video id="clip" muted playsinline controls hidden></video>
+<output id="result" aria-live="polite">Waiting for a clip</output>
+<button id="clear" hidden>Clear clip</button>
+<p>Supported suggestions &nbsp; A2C · A4C · PLAX · PSAX (LV) · SC4</p>
+<small>Research prototype only. Verify the view manually. A2C can be confused with A4C. Unfamiliar views may receive a label. No clinical use.</small>
+<script src="../public/ort.wasm.min.js"></script>
+<script type="module" src="./demo.mjs"></script>
+</html>
