@@ -182,6 +182,15 @@
 <progress hidden class=analysis max=100 id=saxBar aria-label="Tracking short-axis segments"></progress>
 <small id=saxHelp role=status></small></div>
 <details id=rulerBox><summary>Scale and calibration</summary><label><input type=checkbox id=autoScale checked>Auto scale · vertical or diagonal</label><small>Check yellow ticks against the depth labels. The vertical scale assumes 0 to 15 cm. Confirm a diagonal depth before using cm². If the marks differ, disable auto scale or set a manual scale.</small>
+<div id=depthTool>
+<label>Scanner depth (cm) <input type=number min=0.01 max=100 step=any inputmode=decimal id=scannerDepth placeholder="e.g. 19"></label>
+<button id=depthFind>Find sector</button>
+<div id=depthPanel hidden>
+<canvas id=depthCanvas aria-label="Review sector depth. Drag the origin or far arc endpoint."></canvas>
+<small role=status id=depthStatus></small>
+<small>Use a complete, straight-on sector at fixed zoom. Check that the yellow line runs from zero depth to the far arc. Compare the 1 cm marks with the scanner ruler. If the image is cropped or the marks disagree, use two ruler marks instead.</small>
+<div class=row><button id=depthApply disabled class=primary>Apply depth</button><button id=depthReset>Set endpoints</button><button id=depthCancel>Cancel</button></div>
+</div></div>
 <small id=scaleHelp></small>
 <div id=scaleInput hidden><label>Distance (cm) <input id=spanCm type=number inputmode=decimal min="0.01" max="100" step="any" value="5"></label></div>
 <div class=row><button id=scaleStart>Set scale</button><button id=scaleClear>Remove scale</button></div>

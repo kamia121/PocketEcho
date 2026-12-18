@@ -289,3 +289,10 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema):has(#hint:not([hidden])) #expandView span{display:none}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema) #hint{bottom:9px;left:5px}
 }
+
+#depthTool{padding:10px 0;margin:8px 0;border-block:1px solid var(--line)}
+#depthTool label{display:flex;justify-content:space-between;gap:6px;padding:0;border:0;align-items:center}
+#depthTool input{width:100px;min-width:0;font-size:16px}
+#depthFind{width:100%;margin-top:5px}
+#depthCanvas{display:block;max-height:62svh;max-width:100%;width:auto;height:auto;margin:8px auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#030b10}
+#depthStatus{color:var(--ink);font-weight:600}
