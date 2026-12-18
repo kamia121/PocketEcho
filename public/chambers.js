@@ -38,15 +38,24 @@ function choose(key){
  if(isAtrium()&&traces.area){active='area';v.currentTime=traces.area.time}
  render()
 }
+// The source image defines the calibration. CSS zoom and pan only change its display.
+let scaleGeometry='',scaleRevision=0
+function checkScaleGeometry(){
+ const key=JSON.stringify([v.videoWidth,v.videoHeight,region,quad,quad&&$('aspect').value,studies.a4c?.box,studies.a4c?.guided])
+ if(key===scaleGeometry)return
+ scaleGeometry=key;scaleRevision++
+ acceptedRuler=null;scaleMarks=[];pxPerCm=0
+ if(drag?.ruler)drag=null
+}
 function scaleValue(){
  const d=Number($('spanCm').value)
  if(scaleMarks.length!==2||!(d>0&&d<=100))return 0
  const [a,b]=scaleMarks,n=Math.hypot(a.x-b.x,a.y-b.y)
- return n>=12?n/d:0
+ return n>=12&&Number.isFinite(n/d)?n/d:0
 }
 function areaText(area,scale){
  if(!area)return ''
- return scale?(area/(scale*scale)).toFixed(1)+' cm²':Math.round(area).toLocaleString()+' px²'
+ return scale>0&&Number.isFinite(scale)?(area/(scale*scale)).toFixed(1)+' cm²':Math.round(area).toLocaleString()+' px²'
 }
 function valueFor(name){
  const record=study[name]
@@ -119,10 +128,11 @@ function startTouch(e){
  magnify(drag.point);render()
 }
 function paintTrace(){
+ checkScaleGeometry()
  const t=traces[active],points=scaling?scaleMarks:t?.points
  if((!points?.length&&(!t?.ruler||scaling))||!v.paused||v.seeking||(!scaling&&Math.abs(t.time-v.currentTime)>.005))return
  const factor=1/fit().scale
- if(!scaling&&autoScale&&!pxPerCm&&t.ruler){
+ if(!scaling&&autoScale&&!pxPerCm&&usableRuler(t.ruler)){
   const {a,b,depth=15,radial}=t.ruler
   ctx.save();ctx.strokeStyle='#ffde80';ctx.lineWidth=1.2*factor;ctx.beginPath()
   ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)
@@ -186,7 +196,7 @@ function renderStudy(){
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
  $('rvStatus').textContent=rvNotice
  $('autoScale').disabled=scaling||!!pxPerCm
- const radial=t?.ruler?.radial&&autoScale&&!pxPerCm&&!scaling?t.ruler:null
+ const radial=t?.ruler?.radial&&usableRuler(t.ruler)&&autoScale&&!pxPerCm&&!scaling?t.ruler:null
  $('confirmDepth').hidden=!radial
  $('confirmDepth').disabled=busy||v.seeking||!v.paused||!radial||Math.abs(t.time-v.currentTime)>.005
  if(radial)$('confirmDepth').textContent=acceptsDepth(radial)?'Remove '+radial.depth+' cm scale':'Confirm '+radial.depth+' cm depth'
@@ -221,17 +231,34 @@ function renderStudy(){
   (rv||short)&& (ed||es)?((!pxPerCm&&autoScale&&(traces.ed?.ruler||traces.es?.ruler))?scaleNote(t?.ruler||traces.ed?.ruler||traces.es?.ruler)+' ':'')+'ED '+(areaText(ed,areaScale(traces.ed))||'...')+' · ES '+(areaText(es,areaScale(traces.es))||'...'):
   volume?'Single-plane Simpson method · 20 discs':'FAC uses the difference in areas divided by ED area.'
 }
+function currentRuler(r){
+ if(!r?.a||!r.b||r.revision!==scaleRevision||!Number.isFinite(r.step)||r.step<=0)return false
+ const length=Math.hypot(r.b.x-r.a.x,r.b.y-r.a.y)
+ return Math.abs(length/(r.step*(r.radial?r.depth:15))-1)<.02
+}
+function compatibleScale(a,b){
+ return Math.max(a.step,b.step)<1.04*Math.min(a.step,b.step)&&
+  (!a.radial||!b.radial||a.depth===b.depth)
+}
+function usableRuler(r){
+ if(!currentRuler(r)||scaleMarks.length||scaling)return false
+ if(!isAtrium()&&r!==study.la?.area?.ruler&&r!==study.ra?.area?.ruler)return true
+ // LA and RA can be saved on different frames of the same clip.
+ return [study.la?.area?.ruler,study.ra?.area?.ruler].every(other=>!currentRuler(other)||compatibleScale(r,other))
+}
 function acceptsDepth(ruler){
- return acceptedRuler?.depth===ruler.depth&&Math.abs(acceptedRuler.step/ruler.step-1)<.04
+ return !!acceptedRuler&&acceptedRuler.depth===ruler.depth&&compatibleScale(acceptedRuler,ruler)
 }
 function scaleNote(ruler){
+ if(!usableRuler(ruler))return 'Scale uncertain. Check the ruler or set a manual scale.'
  if(!ruler.radial)return 'Draft scale '+ruler.step.toFixed(1)+' px/cm. Verify yellow ticks span 0 to 15 cm.'
  return acceptsDepth(ruler)?'Confirmed depth '+ruler.depth+' cm.':'Diagonal ruler detected. Check the depth below.'
 }
 function areaScale(trace){
+ if(scaling)return 0
  if(pxPerCm)return pxPerCm
  const ruler=trace?.ruler
- if(!autoScale||!ruler||ruler.radial&&!acceptsDepth(ruler))return 0
+ if(!autoScale||!usableRuler(ruler)||ruler.radial&&!acceptsDepth(ruler))return 0
  return ruler.step
 }
 function mapAtrialPoint(p,box,flip){
@@ -239,18 +266,21 @@ function mapAtrialPoint(p,box,flip){
 }
 let sectorCanvas
 function readSector(){
+ checkScaleGeometry()
  const w=Math.min(648,v.videoWidth),ratio=v.videoWidth/w,h=Math.round(v.videoHeight/ratio)
  sectorCanvas??=document.createElement('canvas')
  if(sectorCanvas.width!==w||sectorCanvas.height!==h){sectorCanvas.width=w;sectorCanvas.height=h}
  const g=sectorCanvas.getContext('2d',{willReadFrequently:true})
  g.drawImage(v,0,0,w,h)
  const pixels=gray(g.getImageData(0,0,w,h).data)
- const depth=depthLadder(pixels,w,h)
+ const evidence={}
+ const depth=depthLadder(pixels,w,h,evidence)
  const {x,y,side}=sectorSquare(pixels,w,h,depth)
  // Only a vertical ruler describes the crop's top and bottom.
- const scale=depth||radialRuler(pixels,w,h)
+ const diagonal=radialRuler(pixels,w,h)
+ const scale=evidence.conflict||depth&&diagonal&&!compatibleScale(depth,diagonal)?null:depth||diagonal
  const point=p=>({x:p.x*ratio,y:p.y*v.videoHeight/h})
- const ruler=scale&&{a:point(scale.a),b:point(scale.b),step:scale.step*ratio}
+ const ruler=scale&&{revision:scaleRevision,a:point(scale.a),b:point(scale.b),step:scale.step*ratio}
  if(scale?.radial){
   ruler.depth=scale.depth;ruler.radial=true
   ruler.step=Math.hypot(ruler.a.x-ruler.b.x,ruler.a.y-ruler.b.y)/scale.depth
@@ -261,11 +291,11 @@ function initStudy(){
  initAtrialReview()
  $('confirmDepth').onclick=()=>{
   const t=traces[active],r=t?.ruler
-  if(!r?.radial||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
+  if(!r?.radial||!usableRuler(r)||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
   acceptedRuler=acceptsDepth(r)?null:{depth:r.depth,step:r.step}
   render()
  }
- $('autoScale').onchange=()=>{autoScale=$('autoScale').checked;render()}
+ $('autoScale').onchange=()=>{autoScale=$('autoScale').checked;acceptedRuler=null;render()}
  $('autoFrame').onchange=()=>{study.guided=$('autoFrame').checked;render()}
  $('longScan').onchange=render
  $('plane').onchange=changeView
@@ -280,7 +310,7 @@ function initStudy(){
  $('useTiming').onclick=()=>{if(lvPair)seek((lvPair.start||0)+lvPair.es/50)}
  $('scaleStart').onclick=()=>{
   saxMarks=null;v.pause();active='';scaling=!scaling
-  if(scaling)scaleMarks=[]
+  if(scaling){scaleMarks=[];acceptedRuler=null}
   render()
  }
  $('scaleClear').onclick=()=>{scaleMarks=[];scaling=false;render()}
@@ -998,11 +1028,13 @@ function radialRuler(px,w,h){
    }
   }
  }
+ if(best)best.revision=scaleRevision
  return best
 }
 
 // This is a layout assumption, not OCR. Never infer physical size from anatomy.
-function depthLadder(px,w,h){
+function depthLadder(px,w,h,evidence={}){
+ let best
  for(const threshold of [152,100,196]){
   const bits=new Uint8Array(w*h),queue=new Int32Array(w*h),blobs=[]
   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
@@ -1022,7 +1054,6 @@ function depthLadder(px,w,h){
   }
   const marks=blobs.filter(b=>b.x<w*.21||b.x>w*.79)
   if(marks.length>520)continue
-  let best
   for(const a of marks){
    if(a.y>h*.48||a.w<2||a.h>a.w)continue
    for(const b of marks){
@@ -1041,12 +1072,13 @@ function depthLadder(px,w,h){
     }
     if(count<14||major<3||labels<3||error/count>.085)continue
     const score=count+major+labels-error
-    if(!best||score>best.score)best={a,b,step:Math.hypot(dx,d),score}
+    const candidate={a,b,step:Math.hypot(dx,d),score}
+    if(best&&!compatibleScale(best,candidate)){evidence.conflict=true;return null}
+    if(!best||score>best.score)best=candidate
    }
   }
-  if(best)return best
  }
- return null
+ return best||null
 }
 function sectorSquare(px,w,h,ruler){
  // Estimate the apex from texture in the upper part of the sector. The ruler,
