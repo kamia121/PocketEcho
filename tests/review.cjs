@@ -315,6 +315,13 @@ el.v.duration=1;el.bar.max=1
  await el.autoHere.onclick()
  assert.equal(el.area.textContent,'LA 0.60 s')
  assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.325)
+ // An existing single-frame outline should not block tracking or be replaced by it.
+ const originalLA=vmCall('study.la.area')
+ sandbox.segments=Array(5).fill(sandbox.segments[0])
+ await el.autoRun.onclick()
+ assert.equal(vmCall('study.la.area'),originalLA)
+ assert.equal(el.autoRun.textContent,'Play LA track',el.autoStatus.textContent)
+ assert.equal(vmCall('study.la.area.saved'),true)
  sandbox.testRuler=radialExample(18)
  vmCall('study.la.area.ruler=study.ra.area.ruler=testRuler;render()')
  assert.equal(el.confirmDepth.hidden,true) // manual scale has priority

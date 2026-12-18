@@ -262,19 +262,19 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #transport:has(#timeline:not([hidden])) #play{min-width:58px}
 #transport #time{min-width:44px;text-align:center}
 @media(max-width:760px){
- body:has(#quick:not([hidden])){padding:6px 9px calc(20px + env(safe-area-inset-bottom))}
- body:has(#quick:not([hidden])) header{margin-bottom:5px}
- body:has(#quick:not([hidden])) header strong{font-size:18px}
+ body:has(#quick:not([hidden])){padding:3px 9px calc(20px + env(safe-area-inset-bottom))}
+ body:has(#quick:not([hidden])) header{margin-bottom:3px}
+ body:has(#quick:not([hidden])) header strong{font-size:18px;line-height:24px}
  body:has(#quick:not([hidden])) header svg{width:24px;height:24px;margin-right:5px}
- #lab:has(#quick:not([hidden])) #screen:not(.cinema){margin:4px -5px;border-radius:12px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema){margin:4px -9px;border-radius:10px}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema) #viewport{height:clamp(195px,calc(100svh - 335px),56svh)}
  #chambers{margin:4px 0;padding:3px}
  #chambers button{padding:4px 1px}
  #transport #timeline button{font-size:12px;padding:5px 4px}
  #quick #editRow button{font-size:13px}
  #screen:not(.cinema) #viewRail button{min-height:44px}
- #lab:has(#quick:not([hidden])) #screen:not(.cinema) #viewRail{position:static;gap:5px;justify-content:flex-start;padding:2px 4px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #viewRail{position:static;gap:5px;justify-content:flex-start;padding:0 4px}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema) #expandView{min-width:44px}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema):has(#hint:not([hidden])) #expandView span{display:none}
- #lab:has(#quick:not([hidden])) #screen:not(.cinema) #hint{bottom:11px;left:5px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #hint{bottom:9px;left:5px}
 }

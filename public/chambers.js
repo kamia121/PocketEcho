@@ -49,7 +49,11 @@ function choose(key){
   if(traces[phase]){active=phase;v.currentTime=traces[phase].time}
  }
  render()
- if(!v.paused){checkLoop();follow()}
+ if(!v.paused){
+  const scan=atrialCine()
+  if(scan?.on)startAtrialReview(scan)
+  else{checkLoop();follow()}
+ }
 }
 // The source image defines the calibration. CSS zoom and pan only change its display.
 let scaleGeometry='',scaleRevision=0
@@ -335,11 +339,9 @@ function initStudy(){
  $('boxSize').onchange=()=>{study.box=$('boxSize').value;if(plane==='a4c')study.guided=$('autoFrame').checked=false;if(plane==='plax'){study.ef=null;study.notice=''}render()}
  $('autoRun').onclick=()=>{
   if(!atrialCine())return analyzePlane(false)
-  const scan=traces.scan
-  scan.on=true;active='';scaling=false
-  if(!scan.samples[atrialIndex(scan,v.currentTime)])v.currentTime=scan.samples.find(Boolean).time
+  startAtrialReview(traces.scan)
   if(v.paused)return $('play').onclick()
-  checkLoop();follow();render()
+  render()
  }
  $('autoHere').onclick=()=>analyzePlane(true)
  $('fitWall').onclick=fitWall
@@ -739,6 +741,16 @@ function paintHinges(points,factor){
   ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#152939';ctx.lineWidth=1.4*factor;ctx.stroke()
  }
 }
+function startAtrialReview(scan){
+ scan.on=true;active=''
+ // An unrelated chamber may have left the playhead outside this scan.
+ const i=atrialIndex(scan,v.currentTime)
+ if(i<0||i>=scan.samples.length||v.paused&&!scan.samples[i]){
+  const first=scan.samples.find(Boolean)
+  if(first)v.currentTime=first.time
+ }
+ checkLoop();follow()
+}
 function initAtrialReview(){
  $('atrialSource').onclick=()=>{
   const t=traces.area
@@ -752,11 +764,8 @@ function initAtrialReview(){
   const scan=atrialCine()
   if(!scan)return
   scan.on=!scan.on
-  if(scan.on){
-   active=''
-   if(!scan.samples[atrialIndex(scan,v.currentTime)])v.currentTime=scan.samples.find(Boolean).time
-   atrialLoop();follow()
-  }else{stopFollow();if(loopingRange())follow()}
+  if(scan.on)startAtrialReview(scan)
+  else{stopFollow();if(loopingRange())follow()}
   render()
  }
  $('atrialPeak').onclick=()=>{
@@ -905,7 +914,11 @@ async function analyzePlane(single){
   const target=next[chamber]||study[chamber].area
   await moveTo(target?.time??origin);check()
   for(const k of Object.keys(next))study[k].area=next[k]
-  for(const k of Object.keys(scans))study[k].scan=scans[k]
+  for(const k of Object.keys(scans)){
+   // A pre-existing single-frame trace remains independent of the new scan.
+   if(!next[k])study[k].area.saved=true
+   study[k].scan=scans[k]
+  }
   if(target)active='area'
   study.notice=glare+(single?(target?.hinges?'Hinges estimated. ':'Check valve line. '):'')+(useCenter?'Center crop selected. ':'')+(next.la&&next.ra&&next.la.time===next.ra.time?'Both drafts at '+next.la.time.toFixed(2)+' s. Verify valve closure.':notes.join(' '))
  }catch(e){if(id===runId)study.notice=e.message}
