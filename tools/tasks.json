@@ -147,5 +147,41 @@
     "after": [
       24
     ]
+  },
+  {
+    "issue": 30,
+    "owner": "Codex",
+    "title": "Refine A4C atrial and RV drafts and simplify touch editing",
+    "files": [
+      "public/worker.js",
+      "public/chambers.js",
+      "public/index.html",
+      "tests/contours.test.mjs",
+      "README.md",
+      "models/README.md"
+    ],
+    "after": [
+      28
+    ]
+  },
+  {
+    "issue": 32,
+    "owner": "Codex",
+    "title": "Offer compact A4C RV tracing with a dedicated model switch",
+    "files": [
+      "public/chambers.js",
+      "public/worker.js",
+      "public/index.html",
+      "public/style.css",
+      "tests/compact-rv.test.mjs",
+      "tests/rv.cjs",
+      "tests/range.test.mjs",
+      "tests/review.cjs",
+      "README.md",
+      "models/README.md"
+    ],
+    "after": [
+      30
+    ]
   }
 ]

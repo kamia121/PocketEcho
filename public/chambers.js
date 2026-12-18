@@ -76,6 +76,7 @@ function areaText(area,scale){
 }
 function valueFor(name){
  const record=study[name]
+ if(name==='rv'&&record.ed?.rvModel&&record.es?.rvModel&&record.ed.rvModel!==record.es.rvModel)return ''
  if(name==='la'||name==='ra')return areaText(measure(record.area?.points||[],false),areaScale(record.area))
  const disks=name==='lv'&&plane!=='psax'
  const [d,s]=['ed','es'].map(k=>measure(record[k]?.points||[],disks)/(!disks&&areaScale(record.ed)&&areaScale(record.es)?areaScale(record[k])**2:1))
@@ -93,9 +94,185 @@ function setPhase(key){
  else traces[key]={time:v.currentTime,points:[],undo:[],ruler:!volumeMode()?readSector().ruler:null}
  render()
 }
+// Refine only the saved A4C frame. The scan keeps its original masks and
+// tracking scores, so editing or changing the draft cannot move a peak.
+function denseBorder(anchors,rim,arcStart,hinges){
+ if(!rim?.length||hinges&&!Number.isInteger(arcStart))return null
+ const start=hinges?arcStart:0,wall=hinges?anchors.slice(1,-1):anchors
+ const groups=rim.length/5
+ if(!Number.isInteger(groups)||!hinges&&wall.length!==groups||wall.length>groups)return null
+ const path=hinges?[anchors[0]]:[]
+ const at=i=>rim[(5*start+i)%rim.length]
+ // Carry each anchor's tracking/edge displacement onto intervening mask
+ // samples. Never follow the mask across a fitted valve.
+ for(let j=0;j<wall.length-(hinges?1:0);j++){
+  const a=wall[j],b=wall[(j+1)%wall.length],u=at(j*5),v=at((j+1)*5)
+  for(let k=0;k<5;k++){
+   const p=at(j*5+k),t=k/5
+   path.push({x:p.x+(a.x-u.x)*(1-t)+(b.x-v.x)*t,y:p.y+(a.y-u.y)*(1-t)+(b.y-v.y)*t})
+  }
+ }
+ if(hinges)path.push(wall.at(-1),anchors.at(-1))
+ else path.push(path[0])
+ const lengths=[0]
+ for(let i=1;i<path.length;i++)lengths.push(lengths[i-1]+Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y))
+ // Leave enough space between vertices for the existing one-pixel
+ // geometry guard. Very small or folded contours retain the coarse draft.
+ const length=lengths.at(-1)
+ if(!Number.isFinite(length)||length<90)return null
+ const points=[]
+ let j=1
+ for(let i=0;i<72;i++){
+  const d=length*i/(hinges?71:72)
+  while(j<path.length-1&&lengths[j]<d)j++
+  const a=path[j-1],b=path[j],t=(d-lengths[j-1])/(lengths[j]-lengths[j-1]||1)
+  points.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t})
+ }
+ // Suppress grid stair steps without rounding the valve line.
+ const smooth=src=>src.map((p,i)=>{
+  if(hinges&&(i===0||i===71))return {...anchors[i===0?0:anchors.length-1]}
+  const a=src[(i+71)%72],b=src[(i+1)%72]
+  return {x:(a.x+2*p.x+b.x)/4,y:(a.y+2*p.y+b.y)/4}
+ })
+ return smooth(smooth(points))
+}
+
+// Read one native-resolution region only. Never retain pixels in study,
+// local storage or a new canvas after the synchronous edge search.
+function borderPixels(points,padding){
+ const lo=k=>Math.max(0,Math.floor(Math.min(...points.map(p=>p[k]))-padding))
+ const hi=k=>Math.ceil(Math.max(...points.map(p=>p[k]))+padding)
+ const x=lo('x'),y=lo('y'),w=Math.min(v.videoWidth,hi('x'))-x,h=Math.min(v.videoHeight,hi('y'))-y
+ if(w<=0||h<=0||w*h>1500000)return null
+ const canvas=document.createElement('canvas')
+ canvas.width=w;canvas.height=h
+ try{
+  const g=canvas.getContext('2d',{willReadFrequently:true})
+  if(!g)return null
+  g.drawImage(v,x,y,w,h,0,0,w,h)
+  const data=gray(g.getImageData(0,0,w,h).data)
+  return (u,z)=>{
+   // Canvas coordinates locate pixel centers at half offsets.
+   const a=Math.floor(u-x-.5),b=Math.floor(z-y-.5)
+   if(a<0||b<0||a+1>=w||b+1>=h)return NaN
+   const i=b*w+a,fx=u-x-.5-a,fy=z-y-.5-b
+   return (1-fy)*(data[i]*(1-fx)+data[i+1]*fx)+fy*(data[i+w]*(1-fx)+data[i+w+1]*fx)
+  }
+ }finally{canvas.width=canvas.height=0}
+}
+
+function nativeEdges(points,hinges,unit,pixel){
+ const n=points.length
+ const winding=Math.sign(points.reduce((s,p,i)=>{
+  const q=points[(i+1)%n]
+  return s+p.x*q.y-q.x*p.y
+ },0))
+ const at=i=>points[hinges?Math.min(n-1,Math.max(0,i)):(i+n)%n]
+ const step=Math.max(1,unit*.45),radius=Math.min(8,unit*1.2)
+ const offsets=points.map((p,i)=>{
+  if(hinges&&(i===0||i===n-1))return null
+  const a=at(i-2),b=at(i+2),len=Math.hypot(b.x-a.x,b.y-a.y)
+  if(len<2)return null
+  const nx=winding*(b.y-a.y)/len,ny=winding*(a.x-b.x)/len
+  const read=d=>{
+   const x=p.x+nx*d,y=p.y+ny*d
+   return (pixel(x-ny*step,y+nx*step)+2*pixel(x,y)+pixel(x+ny*step,y-nx*step))/4
+  }
+  let best=14,shift=null
+  for(let j=-6;j<=6;j++){
+   const d=j*radius/6,inner=read(d-step),outer=read(d+step)
+   // Prefer a consistent dark-to-bright transition close to the mask.
+   // A lone bright pixel or a bright intracavitary patch is insufficient.
+   const gradient=Math.min(outer-inner,read(d+1.6*step)-read(d-1.6*step))
+   const score=Math.min(85,gradient)-.22*inner-9*Math.abs(d)/radius
+   if(score>best){best=score;shift=d}
+  }
+  if(shift===null)return null
+  // The strongest slope can be inside the bright wall. Locate the
+  // cavity-side quarter of that transition, bounded by the search band.
+  const low=read(shift-step),threshold=low+.25*(read(shift+step)-low)
+  let edge=shift-step
+  while(edge<shift+step&&read(edge)<threshold)edge+=step/4
+  return {nx,ny,shift:Math.max(-radius,Math.min(radius,edge))}
+ })
+ let supported=0
+ const moves=points.map((p,i)=>{
+  const o=offsets[i]
+  if(!o)return 0
+  const near=[-2,-1,1,2].map(k=>hinges?offsets[i+k]:offsets[(i+k+n)%n]).filter(q=>q&&
+   q.nx*o.nx+q.ny*o.ny>.7&&Math.abs(o.shift-q.shift)<=step*1.6)
+  if(near.length<2)return 0
+  supported++
+  return .75*(2*o.shift+near.reduce((s,q)=>s+q.shift,0))/(near.length+2)
+ })
+ const moved=points.map((p,i)=>{
+  const o=offsets[i]
+  if(!o||!moves[i])return p
+  const delta=(moves[(i+n-1)%n]+2*moves[i]+moves[(i+1)%n])/4
+  return {x:p.x+delta*o.nx,y:p.y+delta*o.ny}
+ })
+ return {moved,supported}
+}
+
+function contourDraft(t,s){
+ const base=measure(t.points,false)
+ if(!base||!s.rim)return t
+ const dense=denseBorder(t.points,s.rim,s.arcStart,t.hinges)
+ const valid=(p,ref,limit)=>p&&p.every(inside)&&Math.abs(measure(p,false)/ref-1)<=limit
+ if(!valid(dense,base,.09))return {...t,refinement:'coarse'}
+ let points=dense,refinement='dense'
+ // Only use the exact paused sample that generated the suggestion.
+ if(v.paused&&!v.seeking&&Math.abs(v.currentTime-t.time)<.001){
+  try{
+   const unit=Math.min(9,Math.max(1,s.unit))
+   const pixel=borderPixels(dense,Math.ceil(3*unit+3))
+   if(pixel){
+    const {moved,supported}=nativeEdges(dense,t.hinges,unit,pixel)
+    if(supported>=12&&valid(moved,measure(dense,false),.08)&&valid(moved,base,.12)){
+     points=moved;refinement='native'
+    }
+   }
+  }catch(e){
+   // Decoding and canvas allocation can fail on a phone.
+   if(e.name!=='InvalidStateError'&&e.name!=='SecurityError'&&e.name!=='IndexSizeError'&&e.name!=='RangeError')throw e
+  }
+ }
+ const handles=Array.from({length:10},(_,i)=>Math.round(i*(t.hinges?(points.length-1)/9:points.length/10)))
+ const alternate=t.alternate||{points:t.points,hinges:t.hinges}
+ return {...t,points,handles,alternate,refinement}
+}
+
+// Control indices stay attached to the measured vertices across edits.
+// Each move starts from the original gesture, with zero displacement at
+// adjacent controls. An open wall terminates at each annular endpoint.
+function bendBorder(base,handles,index,target,hinges){
+ const n=base.length,k=handles.indexOf(index),p=base[index]
+ if(k<0)return null
+ const points=base.map(q=>({...q}))
+ for(const direction of [-1,1]){
+  const adjacent=k+direction
+  if(hinges&&(adjacent<0||adjacent===handles.length))continue
+  const end=handles[(adjacent+handles.length)%handles.length]
+  const count=((end-index)*direction+n)%n
+  for(let j=0;j<count;j++){
+   const i=(index+direction*j+n)%n,w=(1+Math.cos(Math.PI*j/count))/2
+   points[i]={x:base[i].x+w*(target.x-p.x),y:base[i].y+w*(target.y-p.y)}
+  }
+ }
+ return points.every(inside)&&measure(points,false)?points:null
+}
+function editIndices(t){
+ return t.handles||t.points.map((_,i)=>i)
+}
+function swapDraft(t){
+ const current={points:t.points,hinges:t.hinges,handles:t.handles}
+ Object.assign(t,{handles:undefined},t.alternate)
+ t.alternate=current;t.raw=!t.raw
+}
+
 function recordEdit(t){
  if(plane==='psax'&&chamber==='lv')clearSax()
- t.undo??=[];t.undo.push({points:t.points.map(p=>({...p})),auto:t.auto,note:t.note,hinges:t.hinges})
+ t.undo??=[];t.undo.push({points:t.points.map(p=>({...p})),auto:t.auto,note:t.note,hinges:t.hinges,handles:t.handles?.slice(),alternate:t.alternate,raw:t.raw,refinement:t.refinement,rvModel:t.rvModel})
  if(t.undo.length>40)t.undo.shift()
 }
 function handlePoint(e){
@@ -124,13 +301,25 @@ function startTouch(e){
   const t=traces[active]
   if(!t||Math.abs(t.time-v.currentTime)>.005)return
   const scale=fit().scale
-  const nearest=t.points.map((q,i)=>({i,d:Math.hypot(p.x-q.x,p.y-q.y)*scale})).sort((a,b)=>a.d-b.d)[0]
+  const nearest=editIndices(t).map(i=>({i,d:Math.hypot(p.x-t.points[i].x,p.y-t.points[i].y)*scale})).sort((a,b)=>a.d-b.d)[0]
   const radius=e.pointerType==='touch'?22:t.auto?12:8
   const grab=!addNext&&nearest&&nearest.d<=radius
   addNext=false
   let index
   if(grab)index=nearest.i
-  else{
+  else if(t.handles){
+   // Promote a nearby measured vertex. Never insert into the valve line.
+   let best=Infinity
+   t.points.forEach((q,i)=>{
+    const d=Math.hypot(q.x-p.x,q.y-p.y)
+    if(!t.handles.includes(i)&&d<best){best=d;index=i}
+   })
+   if(index===undefined)return
+   const handles=[...t.handles,index].sort((a,b)=>a-b)
+   const changed=bendBorder(t.points,handles,index,p,t.hinges)
+   if(!changed)return
+   recordEdit(t);t.points=changed;t.handles=handles
+  }else{
    recordEdit(t)
    if(t.auto){
     let best=Infinity
@@ -148,6 +337,7 @@ function startTouch(e){
   const point=t.points[index]
   // Retain the finger offset so a near hit never snaps the outline to the finger.
   drag={point,id:e.pointerId,dx:point.x-p.x,dy:point.y-p.y,pending:grab?t:null}
+  if(t.handles)Object.assign(drag,{trace:t,index,base:t.points})
  }
  c.setPointerCapture?.(e.pointerId)
  magnify(drag.point);render()
@@ -179,7 +369,7 @@ function paintTrace(){
  points.forEach(p=>ctx.lineTo(p.x,p.y))
  if(!scaling&&points.length>=3){ctx.closePath();ctx.fillStyle=chamber==='ra'?'rgba(255,188,112,.1)':'rgba(80,230,215,.1)';ctx.fill()}
  ctx.stroke()
- for(const p of points){
+ for(const p of !scaling&&t.handles?t.handles.map(i=>points[i]):points){
   ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(p.x,p.y,(drag?.point===p?6:4)*factor,0,Math.PI*2);ctx.fill()
  }
  if(!scaling&&t.hinges)paintHinges(points,factor)
@@ -204,6 +394,9 @@ function renderStudy(){
  $('subNote').hidden=!sub
  $('rulerBox').hidden=volume
  $('atrial').hidden=!atrial
+ $('rvSource').hidden=!rv||!apical||sub||!t?.alternate||scaling
+ $('rvSource').disabled=busy||v.seeking||!!t?.undo?.some(u=>u.points.length)
+ $('rvSource').textContent=t?.raw?'Use refined':'Model only'
  $('atrialSource').hidden=!atrial||!t?.alternate||scaling
  $('atrialSource').disabled=busy||v.seeking||!!t?.undo?.length
  $('atrialSource').textContent=t?.raw?'Use refined':'Model only'
@@ -214,12 +407,25 @@ function renderStudy(){
  $('useTiming').hidden=!pair||lv||rv
  $('useTiming').disabled=!!traces.area
  $('useTiming').textContent='Go to LV ES'+(pair?.flag?' (flagged)':'')
- $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||!rvReady
- $('rvRun').hidden=!!traces.ed?.points.length||!!traces.es?.points.length
- $('rvRun').disabled=busy||rvSaving||sub||$('rvRun').hidden||!!terminateJob
- $('rvRun').textContent=rvReady?'Analyze RV FAC':'Download & analyze RV'
- $('rvSize').hidden=rvReady||$('rvRun').hidden
- $('rvSize').textContent='First use downloads 79 MB over the internet.'
+ const plan=rvPlan(study.rv)
+ const downloading=plan.model==='rv'&&!rvReady
+ $('rvModel').disabled=busy||rvSaving||!!terminateJob
+ $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||downloading||plan.different
+ $('rvSuggest').disabled=$('rvModel').disabled
+ $('rvRun').hidden=!plan.canRun
+ $('rvRun').disabled=$('rvModel').disabled||sub||!plan.canRun
+ $('rvRun').textContent=downloading?(plan.different?'Get & reanalyze':'Get & analyze'):plan.different?'Reanalyze':'Analyze RV FAC'
+ $('rvSame').hidden=!plan.compare
+ $('rvSame').disabled=$('rvModel').disabled||sub||!plan.compare
+ $('rvSame').textContent=downloading?'Same frames · download 79 MB':'Same frames'
+ const savedFAC=rv&&apical&&!sub&&plan.saved&&valueFor('rv')
+ $('rvDraft').hidden=!savedFAC||plan.canRun||plan.different
+ $('rvDraft').textContent=savedFAC?'Draft FAC '+savedFAC:''
+ $('rvSize').textContent=[
+  plan.different?'Kept '+rvName(plan.saved)+' '+(savedFAC||'border')+'. '+(plan.compare?'Reanalyze picks a new pair. Same frames keeps timing and crop. Both replace the draft.':'Clear both phases to change models.'):'',
+  downloading?(plan.canRun?'First use downloads 79 MB.':'Save EchoNet-RV offline for suggestions.'):''
+ ].filter(Boolean).join(' ')
+ $('rvSize').hidden=!$('rvSize').textContent
  $('rvClear').hidden=!traces.ed&&!traces.es
  $('rvClear').disabled=busy
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
@@ -249,14 +455,16 @@ function renderStudy(){
  $('addPoint').textContent=addNext?'Cancel add':'Add point'
  $('undo').disabled=!t?.undo?.length
  $('hint').hidden=!scaling&&!active
- $('hint').textContent=scaling?'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+t.points.length+' points':''
+ $('hint').textContent=scaling?'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+(t.handles?t.handles.length+' handles':t.points.length+' points'):''
  $('help').textContent=scaling?'Use a straight-on image at fixed zoom. Calibration assumes equal horizontal and vertical scale.':
   !apical?guidedHelp(t):
+  t?.handles?(t.refinement==='native'?'Source edges used where visible. ':'No source adjustment. Check weak edges. ')+'Drag a handle to reshape the wall. Add a point for local control.':
+  t?.refinement==='coarse'?'Dense outline unavailable. Review the original draft.':
   t?(t.auto?'Review the suggested outline. Drag a point to adjust or tap a missing edge.':'Tap at least 6 points from hinge to hinge around the inner border. Drag to adjust.'):
   atrial?'Pause at maximum '+chamber.toUpperCase()+' size before '+(chamber==='la'?'mitral':'tricuspid')+' opening. Exclude '+(chamber==='la'?'pulmonary veins and appendage.':'caval veins and appendage.'):
   'Set ED first, then scrub to ES in the same beat. Trace from one '+(lv?'mitral':'tricuspid')+' hinge around the apex to the other.'
  const ruler=traces.area?.ruler,value=valueFor(chamber),label=short?'PSAX '+chamber.toUpperCase()+' FAC':plane==='sc4'&&!rv?'SC4 LV EF · exploratory':atrial?chamber.toUpperCase()+' area':lv?'Manual LV EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
- $('result').textContent=value?label+' '+value:''
+ $('result').textContent=value?label+' '+value+(rv&&apical&&plan.saved?' · '+rvName(plan.saved):''):''
  const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
  $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
   atrial?value?(pxPerCm?'Manual scale.':autoScale&&ruler?scaleNote(ruler):'No verified scale. Set cm² below.'):'The last point closes to the first across the valve plane.':
@@ -322,6 +530,16 @@ function readSector(){
 }
 function initStudy(){
  initAtrialReview()
+ const rvKey='pocket-rv-model-'+location.pathname.replace(/index\.html$/,'')
+ try{
+  const saved=localStorage.getItem(rvKey)
+  if(saved==='compactRV'||saved==='rv')$('rvModel').value=saved
+ }catch{}
+ $('rvModel').onchange=()=>{
+  try{localStorage.setItem(rvKey,$('rvModel').value)}catch{}
+  rvNotice=''
+  render()
+ }
  $('confirmDepth').onclick=()=>{
   const t=traces[active],r=t?.ruler
   if(!r?.radial||!usableRuler(r)||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
@@ -358,7 +576,13 @@ function initStudy(){
  $('scaleClear').onclick=()=>{scaleMarks=[];scaling=false;render()}
  $('spanCm').oninput=render
  $('view').onchange=render
+ $('rvSource').onclick=()=>{
+  const t=traces[active]
+  if(chamber!=='rv'||plane!=='a4c'||!t?.alternate||t.undo.some(u=>u.points.length)||busy||v.seeking||scaling)return
+  swapDraft(t);setPhase(active)
+ }
  $('rvRun').onclick=()=>analyzeRV()
+ $('rvSame').onclick=()=>analyzeRV(null,true)
  $('rvSuggest').onclick=()=>analyzeRV(active)
  $('saveRV').onclick=()=>saveVideoModel('rv')
  $('savePlax').onclick=()=>saveVideoModel('plax')
@@ -369,15 +593,19 @@ function initStudy(){
   const p=handlePoint(e)
   p.x+=drag.dx||0;p.y+=drag.dy||0
   if(!inside(p))return
-  if(drag.pending){
-   if(Math.hypot(p.x-drag.point.x,p.y-drag.point.y)*fit().scale<2)return
-   recordEdit(drag.pending);drag.pending=null
-  }
-  Object.assign(drag.point,p);magnify(p);render()
+  const {trace,index,base}=drag
+  if(drag.pending&&Math.hypot(p.x-drag.point.x,p.y-drag.point.y)*fit().scale<2)return
+  const changed=trace&&bendBorder(base,trace.handles,index,p,trace.hinges)
+  if(trace&&!changed)return
+  if(drag.pending){recordEdit(drag.pending);drag.pending=null}
+  if(trace){
+   trace.points=changed;drag.point=changed[index]
+  }else Object.assign(drag.point,p)
+  magnify(p);render()
  }
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null;$('loupe').hidden=true;render()}
  $('undo').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
- $('reset').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();if(isAtrium()){study.notice='';delete traces.scan}delete traces[active];active='';render()}
+ $('reset').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();if(isAtrium()){study.notice='';delete traces.scan}if(chamber==='rv')rvNotice='';delete traces[active];active='';render()}
 }
 
 const rvCacheName='rv-fac-v1:'+location.pathname.replace(/index\.html$/,'')
@@ -476,32 +704,52 @@ async function saveVideoModel(name){
  }catch(e){meter.textContent=e.message;$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
-async function analyzeRV(single){
+function rvName(model){return model==='compactRV'?'Compact':'EchoNet-RV'}
+function rvPlan(record){
+ const model=$('rvModel').value==='rv'?'rv':'compactRV'
+ const phases=[record.ed,record.es]
+ const saved=record.ed?.rvModel||record.es?.rvModel
+ const different=!!saved&&saved!==model
+ // Only an explicit new run may replace an untouched pair. A single
+ // suggestion, an edited phase or a model-only toggle stays protected.
+ const compare=different&&phases.every(t=>t?.rvModel===saved&&t.rvInput&&t.auto&&!t.raw&&!t.undo.length)
+ const canRun=phases.every(t=>!t?.points.length)||compare
+ return {model,saved,different,canRun,compare}
+}
+async function analyzeRV(single,same=false){
  if(rvSaving||busy||terminateJob||!url||plane!=='a4c'||chamber!=='rv'||view.selectedIndex===2)return
+ const {model:mode,different,canRun,compare,saved}=rvPlan(traces)
+ if((single?different:!canRun)||(same&&(!compare||single)))return
+ const compact=mode==='compactRV',name=rvName(mode)
+ const prior=same?rvName(saved)+' '+valueFor('rv'):''
+ const restore=compare&&traces[active]?active:''
  const id=runId,check=()=>{if(id!==runId)throw Error('Stopped')}
  const progress=(value,title)=>{
   check();$('rvProgress').hidden=false;$('rvProgress').value=Math.round(value)
   rvNotice=Math.floor(value)+'% · '+title;$('rvStatus').textContent=rvNotice
  }
  const {start,length}=scanRange('rv')
- const fps=12,T=single?1:sampleCount('rv',length,fps),flipped=$('mirror').checked
+ const fps=12,T=single?1:same?2:sampleCount('rv',length,fps)
+ const flipped=same?traces.ed.rvInput.flipped:$('mirror').checked
+ const timeAt=i=>single?traces[single].time:same?(i?traces.es:traces.ed).time:start+i/fps
  v.pause();active=single||'';scaling=false;lock(true)
  try{
-  if(!single&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
+  if(!single&&!same&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
   checkpoint('preparing RV');progress(0,'Preparing RV model')
-  const model=await rvBytes(check,f=>progress(28*f,'Checking RV files'))
+  const model=compact?await atrialBytes():await rvBytes(check,f=>progress(28*f,'Checking RV files'))
   check()
   const temp=document.createElement('canvas');temp.width=temp.height=112
-  if(!single)await moveTo(start)
+  if(single&&(!traces[single]||traces[single].points.length))throw Error('Select an empty RV phase first.')
+  await moveTo(timeAt(0))
   check()
   const rulers=[]
   const autoBox=v.videoHeight>v.videoWidth*1.2&&$('rvBox').value==='auto'
-  const g=temp.getContext('2d',{willReadFrequently:true}),box=autoBox?readSector().box:rvCrop(),data=new Uint8Array(T*12544)
+  const g=temp.getContext('2d',{willReadFrequently:true}),box=same?traces.ed.rvInput.box:autoBox?readSector().box:rvCrop(),data=new Uint8Array(T*12544)
   if(flipped){g.translate(112,0);g.scale(-1,1)}
   let hot=0,motion=0
   checkpoint('reading RV frames')
   for(let i=0;i<T;i++){
-   if(!single)await moveTo(start+i/fps)
+   if(!single)await moveTo(timeAt(i))
    check()
    rulers.push(readSector().ruler)
    g.fillStyle='black';g.fillRect(0,0,112,112)
@@ -518,28 +766,44 @@ async function analyzeRV(single){
   }
   if(!single&&motion<T*40)throw Error('Too little motion. Check for a frozen loop.')
   checkpoint('tracing RV');progress(40,'Starting RV model')
-  const {masks}=await job(data,(_,f,k,n)=>progress(40+58*f,'Tracing RV '+k+' / '+n),model)
+  const {masks}=await job(data,(_,f,k,n)=>progress(40+58*f,'Tracing RV '+k+' / '+n),model,mode)
   check()
-  const mapMask=m=>m.points.map(({x,y})=>({x:box.x+(flipped?112-x:x)*box.side/112,y:box.y+y*box.side/112}))
+  const draft=(m,time,ruler)=>{
+   const map=p=>mapAtrialPoint(p,box,flipped)
+   const points=m?.points.map(map)
+   if(!m||m.cut||m.split||m.x>=43||m.y>=85||!points.every(inside)||!measure(points,false))throw Error('No usable RV border. Tap to trace manually.')
+   return contourDraft({time,ruler,points,auto:true,rvModel:mode,undo:[]},{rim:m.rim?.map(map),unit:box.side/112})
+  }
   if(single){
-   const m=masks[0]
-   if(!m||m.cut||m.split||m.x>=43||m.y>=85||!mapMask(m).every(inside)||!measure(mapMask(m),false))throw Error('No usable RV border. Tap to trace manually.')
    const t=traces[single]
-   recordEdit(t);t.points=mapMask(m);t.auto=true
-   rvNotice='Draft '+single.toUpperCase()+' border. Inspect and adjust before use.'
+   if(!t||t.points.length||Math.abs(t.time-v.currentTime)>.005)throw Error('Return to the saved phase before suggesting a border.')
+   const suggestion=draft(masks[0],t.time,rulers[0])
+   recordEdit(t);Object.assign(t,suggestion,{undo:t.undo})
+   rvNotice=name+' · Draft '+single.toUpperCase()+' border. Inspect and adjust before use.'
    return
   }
-  const pair=pickRV(masks,fps)
-  const next={}
-  for(const [key,index] of [['ed',pair.i],['es',pair.j]]){
-   const points=mapMask(masks[index])
-   if(!points.every(inside)||!measure(points,false))throw Error('Unusable RV boundary. Trace the two phases manually.')
-   next[key]={time:start+index/fps,ruler:rulers[index],points,auto:true,undo:[]}
+  const pair=same?{i:0,j:1}:pickRV(masks,fps),next={}
+  // Process ES first so ED is visible when the pair is committed.
+  for(const [key,index] of [['es',pair.j],['ed',pair.i]]){
+   const time=timeAt(index)
+   await moveTo(time);check()
+   next[key]=draft(masks[index],time,rulers[index])
+   next[key].rvInput={box,flipped}
   }
-  await moveTo(next.ed.time);check()
+  const scaled=areaScale(next.ed)&&areaScale(next.es)
+  const size=t=>measure(t.points,false)/(scaled?areaScale(t)**2:1)
+  if(!(size(next.es)<size(next.ed)))throw Error('No usable RV contraction after review. Trace both phases manually.')
+
   study.rv=traces=next;active='ed'
-  rvNotice=(hot>=3?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'. Check ED and ES. Clear a phase to redraw it.'
- }catch(e){if(id===runId)rvNotice=e.message}
+  const info=same?'Same frames. Previous draft '+prior+'.':'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'.'
+  rvNotice=name+' · '+(hot>=(same?1:3)?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+info+' Check ED and ES. Clear a phase to redraw it.'
+ }catch(e){
+  if(id!==runId)return
+  rvNotice=name+' · '+e.message+(compact?' Try EchoNet-RV or trace manually.':'')
+  if(restore){
+   try{await moveTo(traces[restore].time);check();active=restore}catch{}
+  }
+ }
  finally{if(id===runId){checkpoint('');$('rvProgress').hidden=true;lock(false);render()}}
 }
 
@@ -640,7 +904,8 @@ function atrialScan(masks,frames,k,flip,fps){
   if(!size||!points.every(inside))return null
   const raw=(hinges||matches)&&a.original?map(a.original):null
   const original=raw&&raw.every(inside)&&measure(raw,false)?raw:null
-  return {time,ruler,points,original,size,hinges,matches,edge:a.edge,repeat:a.repeat,...center}
+  return {time,ruler,points,original,size,hinges,matches,edge:a.edge,repeat:a.repeat,
+   rim:a.rim&&map(a.rim),arcStart:a.arcStart,unit:crop.side/112,...center}
  })
  // An open leaflet can make the mask extend through the annulus. Screen
  // abrupt elongation relative to this clip, independently for each atrium.
@@ -656,31 +921,26 @@ function atrialScan(masks,frames,k,flip,fps){
  const peaks=atrialPeaks(samples,fps)
  return {samples,peaks,start:frames[0].time,step:1/fps,on:true}
 }
-// A large single-chamber contour may extend through an open valve.
-// Prefer a nearby paired sample when both valves have image support.
-// Leave the independent peaks available for review even if they differ.
+// Rank each atrium independently. A supported hinge fit near its own
+// peak is preferred to a larger area that may include an open leaflet.
+// Neither the area curve nor the ridge detects true valve opening.
+function atrialPhase(scan,viable,k){
+ const supported=scan.peaks.find(i=>{
+  const s=scan.samples[i]
+  return s.hinges&&s.edge>=.25&&s.matches>=4
+ })
+ return supported??scan.peaks[0]??peakArea(viable,k)
+}
+// A shared time is descriptive only. Never overwrite either selection.
 function pairedAtrialFrame(la,ra){
- if(!la||!ra)return -1
- let index=-1,best=0
- for(let i=1;i<la.samples.length-1;i++){
-  if(![...la.peaks,...ra.peaks].some(j=>Math.abs(i-j)<=2))continue
-  let score=1
-  for(const scan of [la,ra]){
-   const [a,b,c]=scan.samples.slice(i-1,i+2)
-   if(!a||!b?.hinges||!c||b.repeat||b.matches<4||b.edge<.25||
-    [a,c].some(m=>Math.abs(Math.log(m.size/b.size))>.4||Math.hypot(m.x-b.x,m.y-b.y)>.35*Math.sqrt(b.size))){
-    score=0;break
-   }
-   score*=(a.size+2*b.size+c.size)/4*(1+.18*b.edge)
-  }
-  if(score>best){best=score;index=i}
- }
- return index
+ const i=la?.peaks[0]
+ if(i===undefined||i!==ra?.peaks[0])return -1
+ return [la,ra].every(scan=>scan.samples[i]?.hinges&&scan.samples[i].matches>=4)?i:-1
 }
 function atrialDraft(s){
  const copy=points=>points.map(p=>({...p}))
  const alternate=s.original?{points:copy(s.original),hinges:false}:null
- return {time:s.time,ruler:s.ruler,points:copy(s.points),auto:true,undo:[],hinges:s.hinges,alternate,raw:false}
+ return contourDraft({time:s.time,ruler:s.ruler,points:copy(s.points),auto:true,undo:[],hinges:s.hinges,alternate,raw:false},s)
 }
 function atrialCine(){
  return isAtrium()&&plane==='a4c'&&!busy&&!scaling&&traces.scan
@@ -755,8 +1015,7 @@ function initAtrialReview(){
  $('atrialSource').onclick=()=>{
   const t=traces.area
   if(!isAtrium()||!t?.alternate||t.undo.length||busy||v.seeking||scaling)return
-  const current={points:t.points,hinges:t.hinges}
-  Object.assign(t,t.alternate);t.alternate=current;t.raw=!t.raw
+  swapDraft(t)
   study.notice=chamber.toUpperCase()+(t.raw?' original model.':t.hinges?' estimated hinges.':' refined border.')+' Check the valve line.'
   setPhase('area')
  }
@@ -781,11 +1040,17 @@ function initAtrialReview(){
   const f=Math.max(0,Math.min(1,((e.clientX-r.left)/r.width*620-9)/602))
   scan.on=true;seek(scan.start+Math.round(f*(scan.samples.length-1))*scan.step)
  }
- $('atrialUse').onclick=()=>{
+ $('atrialUse').onclick=async()=>{
   const scan=atrialCine()
   if(!scan)return
   const s=scan.samples[atrialIndex(scan,v.currentTime)]
   if(!s||!scan.on||!v.paused||v.seeking||traces.area?.undo?.length)return
+  // The scrubber can be between samples. Seek before reading pixels,
+  // then check the scan and any edits again before committing the draft.
+  if(s.rim&&Math.abs(v.currentTime-s.time)>.00001){
+   try{await moveTo(s.time)}catch(e){if(scan===atrialCine()){study.notice=e.message;render()}return}
+   if(scan!==atrialCine()||!scan.on||!v.paused||v.seeking||Math.abs(v.currentTime-s.time)>.001||traces.area?.undo?.length)return
+  }
   traces.area=atrialDraft(s);traces.area.saved=true;study.notice=chamber.toUpperCase()+' draft updated. Review both valve lines.'
   setPhase('area')
  }
@@ -895,22 +1160,21 @@ async function analyzePlane(single){
    result.masks=alternate
    frames.forEach(frame=>{frame.crop=centered})
   }
-  const next={},scans={},notes=[],joint=single?-1:jointPeak(result.masks)
+  const next={},scans={},notes=[]
   for(const k of single?[chamber]:['la','ra']){
    const label=k.toUpperCase()
    const keep=!!study[k].area?.points.length
    if(keep&&(single||study[k].scan)){notes.push(label+' preserved.');continue}
    const scan=atrialScan(result.masks,frames,k,flip,fps)
    const viable=result.masks.map((m,i)=>scan.samples[i]?m:{})
-   const i=scan.peaks[0]??(scan.samples[joint]?joint:peakArea(viable,k))
+   const i=atrialPhase(scan,viable,k)
    if(!scan.samples[i]){notes.push(label+' unavailable. Try This frame or trace manually.');continue}
    if(!single)scans[k]=scan
    if(keep){notes.push(label+' outline kept. Track available.');continue}
+   await moveTo(scan.samples[i].time);check()
    next[k]=atrialDraft(scan.samples[i])
    notes.push(label+' draft at '+next[k].time.toFixed(2)+' s.')
   }
-  const shared=pairedAtrialFrame(scans.la,scans.ra)
-  if(shared>=0&&next.la&&next.ra)for(const k of ['la','ra'])next[k]=atrialDraft(scans[k].samples[shared])
   const target=next[chamber]||study[chamber].area
   await moveTo(target?.time??origin);check()
   for(const k of Object.keys(next))study[k].area=next[k]
@@ -920,7 +1184,8 @@ async function analyzePlane(single){
    study[k].scan=scans[k]
   }
   if(target)active='area'
-  study.notice=glare+(single?(target?.hinges?'Hinges estimated. ':'Check valve line. '):'')+(useCenter?'Center crop selected. ':'')+(next.la&&next.ra&&next.la.time===next.ra.time?'Both drafts at '+next.la.time.toFixed(2)+' s. Verify valve closure.':notes.join(' '))
+  const shared=next.la&&next.ra&&next.la.time===next.ra.time&&pairedAtrialFrame(scans.la,scans.ra)>=0
+  study.notice=glare+(single?(target?.hinges?'Hinges estimated. ':'Check valve line. '):'')+(useCenter?'Center crop selected. ':'')+(shared?'Both drafts at '+next.la.time.toFixed(2)+' s. Check each valve.':notes.join(' '))
  }catch(e){if(id===runId)study.notice=e.message}
  finally{if(id===runId){checkpoint('');$('autoProgress').hidden=true;lock(false);render()}}
 }

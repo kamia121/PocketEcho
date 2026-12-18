@@ -475,6 +475,7 @@ self.onmessage=async({data:d})=>{
    self.postMessage({result:{ef:estimate}});return
   }
   if(d.type==='rv'){self.postMessage({result:await segmentRV(data,d.T)});return}
+  if(d.type==='compactRV'){self.postMessage({result:await segmentCompactRV(data,d.T)});return}
   let r
   try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
   catch(e){self.postMessage({seq,reason:e.message});return}
@@ -544,11 +545,58 @@ function rvBoundary(logits){
  }
  if(boundary.length<18)return null
  const m=boundary.length
- const points=Array.from({length:18},(_,i)=>{
-  const j=Math.floor(m*i/18),a=boundary[(j+m-1)%m],b=boundary[j],c=boundary[(j+1)%m]
+ // Keep the original 18 anchors for tracking and model review. Each group
+ // also carries four intervening samples of the actual component perimeter.
+ const smooth=boundary.map((b,j)=>{
+  const a=boundary[(j+m-1)%m],c=boundary[(j+1)%m]
   return {x:(a.x+2*b.x+c.x)/4,y:(a.y+2*b.y+c.y)/4}
  })
- return {points,size,x:sx/size,y:sy/size,cut,split:size<total*.8}
+ const points=Array.from({length:18},(_,i)=>smooth[Math.floor(m*i/18)])
+ const rim=points.flatMap((_,i)=>{
+  const start=Math.floor(m*i/18),end=Math.floor(m*(i+1)/18)
+  return Array.from({length:5},(_,k)=>{
+   const t=start+(end-start)*k/5,j=Math.floor(t),f=t-j,a=smooth[j],b=smooth[(j+1)%m]
+   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}
+  })
+ })
+ return {points,rim,size,x:sx/size,y:sy/size,cut,split:size<total*.8}
+}
+// The bundled v1 four-chamber network takes raw gray levels and returns
+// five class planes. Class 4 wins strict comparisons, as in segmentAtria.
+function compactRVBoundary(scores){
+ const n=112*112,mask=new Uint8Array(n)
+ if(scores.length!==5*n)throw Error('Unexpected compact RV output.')
+ for(let i=0;i<n;i++){
+  const rv=scores[i+4*n]
+  mask[i]=rv>scores[i]&&rv>scores[i+n]&&rv>scores[i+2*n]&&rv>scores[i+3*n]
+ }
+ return rvBoundary(mask)
+}
+async function segmentCompactRV(data,T){
+ const masks=[]
+ for(let i=0;i<T;i++){
+  const x=new Float32Array(data.subarray(i*12544,(i+1)*12544))
+  // Ignore the masked corners when checking for a blank field.
+  let low=255,high=0
+  for(let y=20;y<92;y++)for(let j=0;j<112;j++){
+   if(j+y<=67||j-y>=67)continue
+   const v=x[112*y+j]
+   if(v<low)low=v
+   if(v>high)high=v
+  }
+  let m=null
+  if(high-low>12){
+   const input=new ort.Tensor('float32',x,[1,1,112,112])
+   let result
+   try{
+    result=await models.compactRV.run({gray:input})
+    m=compactRVBoundary(result.logits.data)
+   }finally{input.dispose?.();result?.logits.dispose?.()}
+  }
+  masks.push(m)
+  self.postMessage({type:'progress',stage:'rv',f:(i+1)/T,count:i+1,total:T})
+ }
+ return {masks}
 }
 async function segmentRV(data,T){
  const masks=[]
@@ -574,7 +622,7 @@ function atrialArea(points){
  }
  return Math.abs(twice)/2
 }
-function valveHinges(a,v,image,towardSeptum){
+function valveHinges(a,v,image,towardSeptum,fit={}){
  if(!a||!v||v.cut||a.cut||a.split||a.edge<.18)return null
  const range=(p,k)=>[Math.min(...p.map(q=>q[k])),Math.max(...p.map(q=>q[k]))]
  const [top,bottom]=range(a.points,'y'),[apex,base]=range(v.points,'y')
@@ -625,7 +673,9 @@ function valveHinges(a,v,image,towardSeptum){
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
  if(distance(arc[0],start)>.37*w||distance(arc.at(-1),end)>.37*w)return null
  const points=[start,...arc,end],ratio=atrialArea(points)/atrialArea(p)
- return ratio>.83&&ratio<1.11?atrialEdge(points,image):null
+ if(!(ratio>.83&&ratio<1.11))return null
+ fit.arcStart=(first+m)%m
+ return atrialEdge(points,image)
 }
 
 // Pull coarse mask points toward a nearby dark-to-bright boundary. Limit
@@ -745,8 +795,8 @@ async function segmentAtria(data,T,seriesLength=T){
   if(ra)ra.edge=valveContrast(ra,x)
   const draft=(a,b)=>{
    if(!oriented||!usable(a,b))return null
-   const points=valveHinges(a,b,x,a===ra?1:-1)
-   return {...a,points:points||a.points,hinges:!!points,original:a.points}
+   const fit={},points=valveHinges(a,b,x,a===ra?1:-1,fit)
+   return {...a,...fit,points:points||a.points,hinges:!!points,original:a.points}
   }
   masks.push({la:draft(la,lv),ra:draft(ra,support)})
   input.dispose?.();logits.dispose?.()
