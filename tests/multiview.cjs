@@ -47,7 +47,7 @@ async function send(input){context.input=input;await vm.runInContext('onmessage(
  const blank=await send({type:'atria',T:1,data:Buffer.alloc(12544)})
  assert.ok(blank.result,blank.message)
  assert.ok(!blank.result.masks[0].la&&!blank.result.masks[0].ra)
- const cine=exec('ffmpeg',['-loglevel','error','-i','pipe:0','-vf','fps=12,crop=min(iw\\,ih):min(iw\\,ih),scale=112:112,format=gray','-f','rawvideo','pipe:1'],{input:read(clip,'6e6ace9c256460962d53ec440fb9e7ab07047550a1a3390cc4ec4f1f742ec19a','c1.ogv'),maxBuffer:8e6})
+ const cine=exec('ffmpeg',['-loglevel','error','-i','pipe:0','-vf','fps=24,crop=min(iw\\,ih):min(iw\\,ih),scale=112:112,format=gray','-f','rawvideo','pipe:1'],{input:read(clip,'6e6ace9c256460962d53ec440fb9e7ab07047550a1a3390cc4ec4f1f742ec19a','c1.ogv'),maxBuffer:8e6})
  const masks=(await send({type:'atria',T:cine.length/12544,data:cine})).result.masks
  const ui=vm.createContext({location:{pathname:'/'}})
  vm.runInContext(fs.readFileSync('dist/app.js','utf8').split('function square')[0]+fs.readFileSync('dist/chambers.js','utf8'),ui)
@@ -59,15 +59,21 @@ async function send(input){context.input=input;await vm.runInContext('onmessage(
  if(process.env.HELDOUT){
   const raw=fs.readFileSync(process.env.HELDOUT),T=raw.length/25088,data=Buffer.alloc(T*12544)
   for(let i=0;i<T;i++)raw.copy(data,i*12544,i*25088,i*25088+12544)
-  const test=(await send({type:'atria',T,data})).result.masks
+  // These are independent labeled stills, never track between them.
+  const test=(await send({type:'atria',T,data,seriesLength:1})).result.masks
+  assert.ok(test.every(m=>!m.la?.matches&&!m.ra?.matches))
   for(const [k,label] of [['la',2],['ra',3]]){
-   const errors=[]
+   const errors=[],baseline=[]
    test.forEach((m,i)=>{
-    const area=m[k]&&ui.measure(m[k].points,false)
+    const initial=m[k]&&ui.measure(m[k].original,false)
+    const area=m[k]&&ui.measure(m[k].points,false)||initial
     if(!area)return
     const truth=raw.subarray(i*25088+12544,(i+1)*25088).filter(x=>x===label).length
+    if(initial)baseline.push(Math.abs(initial/truth-1)*100)
     errors.push(Math.abs(area/truth-1)*100)
    })
+   baseline.sort((a,b)=>a-b)
+   console.log(k,'baseline median and p90',baseline[Math.floor(baseline.length*.5)],baseline[Math.floor(baseline.length*.9)],'hinges',test.filter(m=>m[k]?.hinges).length)
    errors.sort((a,b)=>a-b)
    console.log(k,errors.length,'of',T,'absolute percent area error, median and p90',errors[Math.floor(errors.length*.5)],errors[Math.floor(errors.length*.9)])
   }

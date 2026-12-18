@@ -407,7 +407,7 @@ self.onmessage=async({data:d})=>{
    self.postMessage({type:'ready'});return
   }
   const {data,end,seq}=d
-  if(d.type==='atria'){self.postMessage({result:await segmentAtria(data,d.T)});return}
+  if(d.type==='atria'){self.postMessage({result:await segmentAtria(data,d.T,d.seriesLength)});return}
   if(d.type==='plax'){
    const rgb=new ort.Tensor('uint8',new Uint8Array(data),[1,64,112,112,3])
    const {ef}=await models.plax.run({rgb})
@@ -504,7 +504,155 @@ async function segmentRV(data,T){
  return {masks}
 }
 
-async function segmentAtria(data,T){
+// The segmentation masks are in a normalized 112 x 112 A4C view (RV left).
+// Look for a continuous bright ridge near the shared AV boundary. These are
+// image-based hinge estimates, not trained landmarks or proof of valve closure.
+function atrialArea(points){
+ let twice=0
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length]
+  twice+=a.x*b.y-b.x*a.y
+ }
+ return Math.abs(twice)/2
+}
+function valveHinges(a,v,image,towardSeptum){
+ if(!a||!v||v.cut||a.cut||a.split||a.edge<.18)return null
+ const range=(p,k)=>[Math.min(...p.map(q=>q[k])),Math.max(...p.map(q=>q[k]))]
+ const [top,bottom]=range(a.points,'y'),[apex,base]=range(v.points,'y')
+ const [x0,x1]=range(a.points,'x'),w=x1-x0
+ if(w<10||bottom-top<10||Math.abs(top-base)>.32*w||top<7||base>102)return null
+ const [al,ar]=range(a.points.filter(p=>p.y<=top+(bottom-top)*.3),'x')
+ const [vl,vr]=range(v.points.filter(p=>p.y>=base-(base-apex)*.25),'x')
+ const l=Math.max(al,vl),r=Math.min(ar,vr)
+ if(r-l<Math.max(5,.32*w))return null
+ const span=Math.min(w*.57,r-l),cy=(top+base)/2
+ // The overlap itself centers a broad valve. Only allow a septal
+ // offset when ventricular support is narrow relative to the atrium.
+ const cx=(l+r)/2+towardSeptum*Math.min(.06*w,Math.max(0,.66*w-(r-l))*.55)
+ const n=Math.max(7,Math.round(span))
+ let best=null
+ for(let tilt=-5;tilt<=5;tilt++){
+  const slope=tilt*.1
+  for(let y=cy-2.5;y<=cy+2.5;y+=.5){
+   let score=0,hits=0,left=0,right=0
+   for(let j=0;j<n;j++){
+    const u=span*((j+.5)/n-.5),x=Math.floor(cx+u),row=Math.floor(y+u*slope)
+    if(row<5||row>106||x<1||x>110)continue
+    const at=d=>image[(row+d)*112+x]
+    const ridge=(2*at(0)+Math.max(at(-1),at(1)))/3
+    const contrast=ridge-.3*at(-4)-.35*(at(2)+at(4))
+    if(contrast>=10){hits++;if(j<n/2)left++;else right++}
+    score+=Math.min(90,Math.max(-12,contrast))
+   }
+   score=score/n-1.8*Math.abs(y-cy)-5*Math.abs(slope)
+   if(hits>=n*.55&&left>=n*.18&&right>=n*.18&&score>9&&(!best||score>best.score))best={score,y,slope}
+  }
+ }
+ if(!best)return null
+ // A second, open leaflet can make the ridge swing away from both masks.
+ if(Math.abs(best.y-cy)>1.7&&towardSeptum*best.slope<-.12)return null
+ if(towardSeptum*best.slope<-.25)return null
+ const line=x=>best.y+.45+best.slope*(x-cx)
+ const hinge=x=>({x,y:line(x)})
+ const start=hinge(cx+span/2),end=hinge(cx-span/2)
+ // Keep the continuous arc through the atrial roof in clockwise screen order.
+ const keep=p=>p.y>line(p.x)+.8&&(Math.abs(p.x-cx)>span*.45||p.y>best.y+.26*(bottom-top))
+ const p=a.points,m=p.length,roof=p.findIndex(q=>q.y===bottom)
+ let first=roof,last=roof
+ while(roof-first<m&&keep(p[(first+m-1)%m]))first--
+ while(last-roof<m&&keep(p[(last+1)%m]))last++
+ if(last-first>=m-1||last-first<6)return null
+ const arc=Array.from({length:last-first+1},(_,j)=>p[(first+j+m)%m])
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+ if(distance(arc[0],start)>.37*w||distance(arc.at(-1),end)>.37*w)return null
+ const points=[start,...arc,end],ratio=atrialArea(points)/atrialArea(p)
+ return ratio>.83&&ratio<1.11?atrialEdge(points,image):null
+}
+
+// Pull coarse mask points toward a nearby dark-to-bright boundary. Limit
+// movement to one model pixel and leave indistinct edges alone.
+function atrialEdge(points,image){
+ const pixel=(x,y)=>{
+  const u=Math.floor(x),v=Math.floor(y),i=v*112+u
+  const row=j=>image[j]*(1-x+u)+image[j+1]*(x-u)
+  return row(i)*(1-y+v)+row(i+112)*(y-v)
+ }
+ return points.map((p,i)=>{
+  if(!i||i===points.length-1||Math.min(p.x,p.y,112-p.x,112-p.y)<4)return p
+  const a=points[i-1],b=points[i+1],d=Math.hypot(b.x-a.x,b.y-a.y)
+  if(d<1)return p
+  const nx=(b.y-a.y)/d,ny=(a.x-b.x)/d
+  const sample=t=>pixel(p.x-.5+t*nx,p.y-.5+t*ny)
+  let best=14,shift=0
+  for(let t=-1.5;t<=1.5;t+=.5){
+   const inside=sample(t-.7),outside=sample(t+.7)
+   const score=outside-inside-.25*inside-7*Math.abs(t)
+   if(score>best){best=score;shift=t}
+  }
+  // Use the cavity side of a resolved step, avoiding the bright wall center.
+  const offset=best>14?Math.max(-1,shift*.65-.32):0
+  return {x:p.x+nx*offset,y:p.y+ny*offset}
+ })
+}
+
+// Project each fresh contour into each adjacent image with a reversible
+// patch match. Only nearby boundaries can vote. Never carry a prior edit or
+// a predicted outline through a gap, across crops, or into a new clip.
+function followAtria(masks,data,length){
+ const frame=i=>data.subarray(i*12544,(i+1)*12544)
+ const distinct=masks.map((_,i)=>{
+  if(i%length===0)return false
+  const a=frame(i),b=frame(i-1)
+  let change=0
+  for(let j=0;j<a.length;j++)if(Math.abs(a[j]-b[j])>5&&++change>=30)return true
+  return false
+ })
+ return masks.map((m,i)=>{
+  const result={}
+  for(const k of ['la','ra']){
+   const a=m[k]
+   if(!a){result[k]=null;continue}
+   const neighbors=[i-1,i+1].filter(j=>{
+    const b=masks[j]?.[k]
+    return b&&distinct[Math.max(i,j)]&&Math.hypot(a.x-b.x,a.y-b.y)<6&&Math.abs(Math.log(b.size/a.size))<.42
+   })
+   let matches=0
+   const points=a.points.map((p,h)=>{
+    const hinge=a.hinges&&(h===0||h===a.points.length-1)
+    let x=0,y=0,count=0
+    for(const j of neighbors){
+     const b=masks[j][k]
+     if(hinge&&!b.hinges)continue
+     const shift=wallFlow(frame(i),frame(j),Math.round(p.x-.5),Math.round(p.y-.5))
+     if(!shift)continue
+     const u=p.x+shift[0],v=p.y+shift[1]
+     let best=2.6,dx,dy
+     const vote=(qx,qy)=>{
+      const d=Math.hypot(qx-u,qy-v)
+      if(d<best){best=d;dx=qx-u;dy=qy-v}
+     }
+     if(hinge){
+      const q=h===0?b.points[0]:b.points.at(-1)
+      vote(q.x,q.y)
+     }else{
+      for(let t=0;t<b.points.length-(b.hinges?1:0);t++){
+       const q=b.points[t],r=b.points[(t+1)%b.points.length],sx=r.x-q.x,sy=r.y-q.y
+       const f=Math.max(0,Math.min(1,((u-q.x)*sx+(v-q.y)*sy)/(sx*sx+sy*sy||1)))
+       vote(q.x+f*sx,q.y+f*sy)
+      }
+     }
+     if(dx!==undefined){x+=dx;y+=dy;count++}
+    }
+    if(!count)return p
+    matches++
+    return {x:p.x+x/(2+count),y:p.y+y/(2+count)}
+   })
+   result[k]={...a,points,matches,repeat:i%length!==0&&!distinct[i]}
+  }
+  return result
+ })
+}
+async function segmentAtria(data,T,seriesLength=T){
  const masks=[]
  for(let i=0;i<T;i++){
   const x=new Float32Array(data.subarray(i*12544,(i+1)*12544))
@@ -536,11 +684,17 @@ async function segmentAtria(data,T){
   const oriented=la&&ra&&la.x>ra.x+5&&lv&&support&&lv.x>support.x
   if(la)la.edge=valveContrast(la,x)
   if(ra)ra.edge=valveContrast(ra,x)
-  masks.push({la:oriented&&usable(la,lv)?la:null,ra:oriented&&usable(ra,support)?ra:null})
+  const draft=(a,b)=>{
+   if(!oriented||!usable(a,b))return null
+   const points=valveHinges(a,b,x,a===ra?1:-1)
+   return {...a,points:points||a.points,hinges:!!points,original:a.points}
+  }
+  masks.push({la:draft(la,lv),ra:draft(ra,support)})
   input.dispose?.();logits.dispose?.()
-  self.postMessage({type:'progress',stage:'atria',f:(i+1)/T,count:i+1,total:T})
+  self.postMessage({type:'progress',stage:'atria',f:.92*(i+1)/T,count:i+1,total:T})
  }
- return {masks}
+ self.postMessage({type:'progress',stage:'tracking',f:.94,count:T,total:T})
+ return {masks:followAtria(masks,data,seriesLength)}
 }
 
 // Look for a bright boundary between the valve-facing atrial edge and

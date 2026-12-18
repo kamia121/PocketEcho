@@ -4,7 +4,7 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.13.1</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.14.0</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section id=lab>
 <div id=empty>
@@ -35,6 +35,10 @@
 <div id=transport><div class=row id=controls><button id=play hidden>Play</button><button hidden id=startLive>Live A4C EF</button><small id=time></small></div>
 <div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
 <input id=bar aria-label="Cine position" type=range min=0 max=1 step=.001 value=0></div>
+<div id=atrialReview hidden>
+<canvas id=atrialCurve width=620 height=70 aria-label="Model area over time. Tap to seek. Dots mark candidate peaks."></canvas>
+<div><button id=atrialToggle>Hide track</button><button id=atrialPeak>Best peak</button><button id=atrialUse>Use frame</button></div>
+<small id=atrialInfo></small></div>
 <div id=wallReview hidden>
 <div id=wallButtons><button id=walls>Hide border</button><button id=wallLoop aria-pressed=true>Loop scan</button><button id=wallSpeed>1x speed</button></div>
 <small id=wallStatus></small>
@@ -93,7 +97,7 @@
 <div id=traceTools>
 <output id=result></output><small id=detail></small>
 <div class=row id=phases><button id=ed>Set ED</button><button id=es>Set ES</button></div>
-<div id=atrial class=row hidden><button id=useTiming hidden>Go to LV ES</button><button class=primary id=area>Trace here</button></div>
+<div id=atrial class=row hidden><button id=useTiming hidden>Go to LV ES</button><button class=primary id=area>Trace here</button><button id=atrialSource hidden>Model only</button></div>
 <small id=help></small>
 <button hidden id=fitWall>Fit border to image</button><small id=fitNote role=status></small>
 <div class=row id=editRow><button id=rvSuggest hidden>Suggest border</button><button id=undo>Undo</button><button id=reset>Clear phase</button></div>
@@ -121,7 +125,7 @@
 <p><b>LV segment motion</b><br>Tap a name to isolate that region. Each curve follows the selected ED to ES interval. Values show the net inward change at ES relative to ED long-axis length (A4C) or equivalent diameter (SAX). Negative means outward. Missing data leave gaps. These estimates cannot measure myocardial thickening, strain or diagnose RWMA.</p>
 <p><b>Orientation</b><br>For A4C verify the RV side. For SAX keep the same level, trace both phases, select the level and tap Orient &amp; track. Mark the anterior RV insertion, or the middle of the anterior wall at the apex. Then tap the septal wall center. Check all labels. A rotating or oblique view can mix segments.</p>
 <p><b>RV FAC</b><br>Prefer an RV-focused apical view. Inspect both outlines including the apex and free wall. Automated drafts use EchoNet-RV segmentation and sampled frames, not its regression model.</p>
-<p><b>LA and RA area</b><br>Use Analyze LA + RA for two draft outlines, or This frame for the selected chamber. Review peak size and both borders. Pause at ventricular end-systole before the valve opens. Trace the inner border from one hinge to the other. Use the ruler for cm².</p>
+<p><b>LA and RA area</b><br>Use Analyze LA + RA for two draft outlines, or This frame for the selected chamber. Play loops the scan. White dots show estimated hinges. Tap the area curve or peak button to preview a frame. Dots on the curve mark candidate peaks. Gaps mean no usable outline. Use frame replaces the selected chamber's unedited draft. Review both borders. Pause at ventricular end-systole before the valve opens. Trace the inner border from one hinge to the other. Use the ruler for cm².</p>
 <p>PLAX uses a separate video model. SC4 and PSAX require phase selection and landmarks. No view is verified automatically. Traces are temporary. Discard or reload clears the study.</p></details>
 </aside></main>
 <footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span><a href="https://github.com/echonet/RV" rel=noreferrer>EchoNet-RV</a> · <a href="./LICENSE-RV.md">GPL v3</a> · Noncommercial research only</span>

@@ -174,7 +174,7 @@ async function sendAssets(w,rv,special){
  else if(rv)parts[special+'.onnx']=rv
  w.postMessage({type:'boot',pack:parts,special},Object.values(parts).map(a=>a.buffer))
 }
-function job(data,progress,rv=null,special=rv?'rv':null){
+function job(data,progress,rv=null,special=rv?'rv':null,seriesLength){
  if(terminateJob||worker)throw Error('Wait for the current analysis or stop Live EF.')
  return new Promise((resolve,reject)=>{
   const loc='./worker.js'
@@ -193,7 +193,7 @@ function job(data,progress,rv=null,special=rv?'rv':null){
     arm()
     if(d.type==='ready'){
      if(!data)return done(null,true)
-     task.postMessage({type:special||'recorded',data,T:data.length/12544})
+     task.postMessage({type:special||'recorded',data,T:data.length/12544,seriesLength})
     }else if(d.type==='progress')progress(d.stage,d.f,d.count,d.total)
     else if(d.result)done(null,d.result)
     else done(d.reason||d.message||'No model result returned.')
@@ -540,6 +540,7 @@ function markWall(){
  ctx.restore()
 }
 function checkLoop(){
+ if(isAtrium())return atrialLoop()
  if(!track?.on||!track.loop||busy||v.paused||v.seeking)return
  const m=$('motionPanel').open&&track.motion
  const start=m?motionTime(m.ed):track.start,end=m?motionTime(m.es+1):track.end
@@ -548,16 +549,17 @@ function checkLoop(){
  }
 }
 function follow(){
- if(refresh!==null||!track?.on||v.paused||v.ended||busy)return
+ if(refresh!==null||!(atrialCine()?.on||track?.on)||v.paused||v.ended||busy)return
  checkLoop()
  const tick=(_,frame)=>{
   refresh=null
-  if(!track?.on||v.paused||busy)return
+  if(!(atrialCine()?.on||track?.on)||v.paused||busy)return
   mediaTime=frame?.mediaTime??null
   checkLoop()
   ctx.clearRect(0,0,c.width,c.height)
   if(lv){preview();cornersPreview()}
-  markWall()
+  if(isAtrium())drawAtrialReview(mediaTime??v.currentTime)
+  else markWall()
   follow()
  }
  refresh=v.requestVideoFrameCallback?v.requestVideoFrameCallback(tick):requestAnimationFrame(tick)
@@ -905,7 +907,7 @@ function render(){
  ctx.clearRect(0,0,c.width,c.height)
  if(lv){preview();cornersPreview();markWall()}else if(plane==='a4c'&&chamber==='rv')rvPreview();else framePreview()
  if(track?.sax&&chamber==='lv')markWall()
- paintTrace();renderStudy();saxControls();tools()
+ paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools()
 }
 function release(){pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null

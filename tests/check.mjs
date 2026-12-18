@@ -122,3 +122,39 @@ console.log('Contour displacement, raw median and review selection passed')
  assert.deepEqual(Array.from(weak.series,s=>s.at(-1)),[0,0,-5,0,null,null])
  console.log('Named LV segments, signed motion, rotation, translation and weak borders passed')
 }
+
+// A bright AV interface with a known slope in model coordinates.
+{
+ const oval=(x,y,rx,ry)=>({x,y,edge:.9,points:Array.from({length:24},(_,i)=>{
+  const t=i*Math.PI/12
+  return {x:x+rx*Math.cos(t),y:y+ry*Math.sin(t)}
+ })})
+ const a=oval(52,72,14,13),v=oval(52,40,12,19)
+ const frame=new Uint8Array(12544)
+ assert.equal(ctx.valveHinges(a,v,frame,-1),null)
+ for(let x=43;x<=61;x++)frame[112*Math.floor(59-(x-52)*.2)+x]=175
+ const fit=ctx.valveHinges(a,v,frame,-1)
+ assert.ok(fit&&fit.length>8)
+ assert.ok(fit[0].x>fit.at(-1).x&&fit[0].y<fit.at(-1).y)
+ assert.ok(Math.abs((fit[0].y+fit.at(-1).y)/2-59)<1.5)
+ assert.equal(ctx.valveHinges({...a,cut:true},v,frame,-1),null)
+ assert.equal(ctx.valveHinges(a,{...v,points:oval(85,40,8,19).points},frame,-1),null)
+ // A real match may adjust points, but never across two framing candidates.
+ const data=new Uint8Array(12544*4)
+ for(let i=0;i<data.length;i++){
+  const x=i%112-(Math.floor(i/12544)%2),y=Math.floor(i/112)%112
+  data[i]=Math.floor((Math.sin(13*x+y*73.11)*1e5)%127)+128
+ }
+ const mask=dx=>({la:{...oval(52+dx,72,14,13),size:550}})
+ const masks=[mask(0),mask(2),mask(0),mask(2)]
+ const tracks=ctx.followAtria(masks,data,2)
+ assert.ok(tracks[0].la.matches>=10)
+ assert.ok(tracks[0].la.points[0].x>masks[0].la.points[0].x)
+ assert.equal(masks[0].la.points[0].x,66)
+ assert.ok(ctx.followAtria(masks,data,1).every(m=>m.la.matches===0&&!m.la.repeat))
+ assert.ok(ctx.followAtria(masks,new Uint8Array(data.length),4).every(m=>!m.la.matches))
+ const gap=ctx.followAtria([masks[0],{},masks[2]],data,3)
+ assert.equal(gap[1].la,null)
+ assert.equal(gap[0].la.matches+gap[2].la.matches,0)
+ console.log('AV ridge geometry, weak borders, reversible matches and crop isolation passed')
+}

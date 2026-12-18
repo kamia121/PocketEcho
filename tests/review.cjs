@@ -187,17 +187,51 @@ el.v.duration=1;el.bar.max=1
  el.la.onclick()
  assert.equal(el.result.textContent,'LA area 25.0 cm²')
  el.reset.onclick();el.ra.onclick();el.reset.onclick()
- sandbox.segments=[100,120,130,120,100].map((size,i)=>({la:{...fake,size},ra:{...fake,size:140-Math.abs(i-3)*10}}))
+ sandbox.segments=[100,120,130,120,100].map((size,i)=>({la:{...fake,size,hinges:true,original:fake.points.map(p=>({...p,x:p.x+1}))},ra:{...fake,size:140-Math.abs(i-3)*10}}))
  vm.runInContext('atrialBytes=async()=>new Uint8Array(1);job=async()=>({masks:segments})',sandbox)
  await el.autoRun.onclick()
  assert.match(el.raValue.textContent,/cm²/,el.autoStatus.textContent)
- assert.equal(el.area.textContent,'RA 1.45 s')
- el.la.onclick();assert.equal(el.area.textContent,'LA 1.37 s')
- el.reset.onclick();el.bar.value=.6;el.bar.oninput()
+ assert.equal(el.area.textContent,'RA 1.32 s')
+ el.la.onclick();assert.equal(el.area.textContent,'LA 1.28 s')
+ assert.equal(el.atrialReview.hidden,false)
+ const firstX=vmCall('traces.area.points[0].x')
+ el.atrialSource.onclick()
+ assert.equal(vmCall('traces.area.raw'),true)
+ assert.notEqual(vmCall('traces.area.points[0].x'),firstX)
+ el.atrialSource.onclick()
+ assert.equal(vmCall('traces.area.points[0].x'),firstX)
+ assert.equal(vmCall('traces.area.hinges'),true)
+ el.atrialToggle.onclick()
+ assert.match(el.atrialInfo.textContent,/Track hidden/)
+ el.atrialToggle.onclick()
+ el.atrialCurve.getContext=el.c.getContext
+ el.atrialCurve.width=620;el.atrialCurve.height=70
+ vm.runInContext('traces.scan.peaks=[2,3]',sandbox)
+ el.bar.max=3
+ el.atrialPeak.onclick()
+ assert.equal(el.v.currentTime,1.325)
+ assert.equal(el.area.textContent,'LA 1.28 s')
+ el.v.paused=false;el.v.currentTime=0
+ sandbox.checkLoop()
+ assert.equal(el.v.currentTime,1.2)
+ el.v.paused=true
+ el.bar.max=3;el.bar.value=1.24;el.bar.oninput()
+ assert.equal(el.atrialUse.disabled,false)
+ el.atrialUse.onclick()
+ assert.equal(el.area.textContent,'LA 1.24 s')
+ vm.runInContext('recordEdit(traces.area);traces.area.points[0].x+=2',sandbox)
+ assert.notEqual(vmCall('traces.area.points[0].x'),vmCall('traces.scan.samples[1].points[0].x'))
+ el.bar.value=1.29;el.bar.oninput()
+ assert.equal(el.atrialUse.disabled,true)
+ el.atrialUse.onclick()
+ assert.equal(el.area.textContent,'LA 1.24 s')
+ el.area.onclick();el.undo.onclick()
+ el.reset.onclick();assert.equal(el.atrialReview.hidden,true)
+ el.bar.value=.6;el.bar.oninput()
  sandbox.segments=sandbox.segments.slice(0,1)
  await el.autoHere.onclick()
  assert.equal(el.area.textContent,'LA 0.60 s')
- assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.45)
+ assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.325)
  const supported={la:{...fake,edge:.6},ra:{...fake,edge:.7}}
  const good=Array(5).fill(supported),bad=Array(5).fill({la:null,ra:null})
  assert.ok(sandbox.preferCentered(bad,good,false,'ra'))
@@ -215,6 +249,8 @@ el.v.duration=1;el.bar.max=1
  assert.ok(long&&Math.abs(sandbox.measure(long,true)/(Math.PI*2500*100*2/3)-1)<.1)
  console.log('View isolation, bilateral PSAX, guided contours, SC4, PLAX and atria passed')
  el.clearAll.onclick()
+ assert.equal(vmCall('study.ra.scan'),undefined)
+ assert.equal(el.atrialReview.hidden,true)
  assert.equal(vmCall('track'),null)
  assert.equal(el.laValue.textContent,'Area')
  assert.equal(el.raValue.textContent,'Area')
@@ -247,3 +283,27 @@ const peaks=[.75,.95,1,.8].map((size,i)=>({la:contour(400*size,i===2?.05:.95),ra
 assert.equal(sandbox.jointPeak(peaks),1)
 assert.equal(sandbox.jointPeak(peaks.map(m=>({...m,ra:null}))),-1)
 console.log('Shared phase favors two supported borders')
+
+{
+ const samples=Array.from({length:28},(_,i)=>{
+  const size=800+200*Math.cos((i-4)*Math.PI/6)
+  return {...contour(size,.8),hinges:true}
+ })
+ assert.deepEqual([...sandbox.atrialPeaks(samples,24)].sort((a,b)=>a-b),[4,16])
+ const both={samples:samples.map(s=>({...s,matches:8})),peaks:[4]}
+ assert.equal(sandbox.pairedAtrialFrame(both,both),4)
+ assert.equal(sandbox.pairedAtrialFrame(both,{...both,samples:both.samples.map(m=>({...m,hinges:false}))}),-1)
+ samples[4]=null;samples[16].repeat=true
+ const gaps=sandbox.atrialPeaks(samples,24)
+ assert.ok(gaps.every(i=>i!==16&&Math.abs(i-4)>1))
+ assert.deepEqual([...sandbox.atrialPeaks(Array(16).fill(contour(900,.8)),24)],[])
+ const src=Array.from({length:12},(_,i)=>({la:{...contour(900,.9),points:[
+  [50,50],[60,60],[60,70],[50,i===5?100:80],[40,70],[40,60]
+ ].map(([x,y])=>({x,y}))}}))
+ const frames=src.map((_,i)=>({time:i/24,crop:{x:0,y:0,side:112}}))
+ vm.runInContext('c.width=624;c.height=480',sandbox)
+ const scan=sandbox.atrialScan(src,frames,'la',true,24)
+ assert.equal(scan.samples[5],null)
+ assert.equal(scan.samples[4].points[0].x,62)
+ console.log('Independent atrial peaks, flat series, outlying length and mirrored geometry passed')
+}
