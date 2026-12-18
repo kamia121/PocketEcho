@@ -95,14 +95,6 @@ function layoutViewer(){
  let box=viewer.box
  if(resizedViewport(vp))cancelViewportDrag()
  if(!(W>0&&H>0)){viewer.box=null;return}
- // On a short phone, bring the cue into view once on open or rotation.
- // Keep Stop camera reachable. A change of instructions never scrolls.
- if(stream&&!rec&&!worker&&!viewer.wide&&(!box||box.W!==W||box.H!==H)){
-  const extra=$('source').getBoundingClientRect().bottom-window.innerHeight+4
-  const room=$('cam').getBoundingClientRect().top-4
-  if(extra>0&&room>0)window.scrollBy(0,Math.min(extra,room))
-  else if(room<0&&extra<0)window.scrollBy(0,Math.max(extra,room))
- }
  if(!drag||!box||box.W!==W||box.H!==H){
   box=imageLayout(W,H,v.videoWidth,v.videoHeight,auto,restricted?null:viewer.custom,viewer.wide)
   viewer.box=box
@@ -133,8 +125,7 @@ function syncRail(){
  $('railPlay').textContent=v.paused?'Play':'Pause'
  $('railBar').max=bar.max
  $('railBar').value=v.currentTime||0
- const cue=camera&&!worker&&!rec?$('source').textContent:''
- const status=camera?(borderLive?$('borderStatus').textContent:cue||'Camera'):
+ const status=camera?(borderLive?$('borderStatus').textContent:'Camera'):
   chamber.toUpperCase()+'   '+v.currentTime.toFixed(2)+' s'+(!viewer.overlay?'   Overlay hidden':wall&&track.on?'   '+$('wallStatus').textContent.split(' · ').slice(0,2).join(' · '):'')
  $('viewInfo').textContent=status+'   /   '+(viewer.box?.zoom||1).toFixed(1)+'x'
 }

@@ -152,7 +152,6 @@
     "title": "Guide camera framing and steadiness during preview",
     "files": [
       "public/app.js",
-      "public/viewer.js",
       "tests/acquisition.test.mjs"
     ],
     "after": [

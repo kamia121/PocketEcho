@@ -1118,12 +1118,27 @@ function steadyRange(samples,duration,limit){
 }
 
 let previewGuide=null
+function positionCameraHint(resized=false){
+ if(!previewGuide||!stream||rec||worker)return
+ if(viewer.wide){
+  const text=$('source').textContent+'   /   '+(viewer.box?.zoom||1).toFixed(1)+'x'
+  if($('viewInfo').textContent!==text)$('viewInfo').textContent=text
+ }
+ // On a short phone, bring the cue into view once on open or rotation.
+ // Keep Stop camera reachable. A change of instructions never scrolls.
+ if(resized&&viewer.box&&!viewer.wide){
+  const extra=$('source').getBoundingClientRect().bottom-window.innerHeight+4
+  const room=$('cam').getBoundingClientRect().top-4
+  if(extra>0&&room>0)window.scrollBy(0,Math.min(extra,room))
+  else if(room<0&&extra<0)window.scrollBy(0,Math.max(extra,room))
+ }
+}
 function showCameraHint(key){
  const line=$('source'),hint=cameraHints[key]
- if(line.textContent===hint)return
+ if(line.textContent===hint)return positionCameraHint()
  line.classList.toggle('yellow',key!=='wait'&&key!=='steady')
  line.textContent=hint
- syncRail()
+ positionCameraHint()
 }
 function cameraMode(preview){
  if(preview===!!previewGuide)return
@@ -1581,11 +1596,13 @@ function fit(){
  return {scale,x:(W-c.width*scale)/2,y:(H-c.height*scale)/2}
 }
 function render(){
+ const resizeCue=stream&&(!viewer.box||resizedViewport($('viewport')))
  layoutViewer()
  ctx.clearRect(0,0,c.width,c.height)
  if(lv){preview();cornersPreview();markWall()}else if(plane==='a4c'&&chamber==='rv')rvPreview();else framePreview()
  if(track?.sax&&chamber==='lv')markWall()
  paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
+ if(previewGuide)positionCameraHint(resizeCue)
 }
 function release(){
  stopSearch();capture=pendingCapture=rangeSamples=null;rangeNotices.clear()
