@@ -108,3 +108,11 @@ test('review is tied to source and range, requires both frames and a level, and 
  assert.equal(state.traces.es.time,1.4)
  assert.equal(run('saxDraft'),null)
 })
+test('a two-sample dip or repeated stills cannot establish phase timing',()=>{
+ const frames=cine({frames:18})
+ const pick=order=>order.map((idx,i)=>({...frames[idx],time:i/16}))
+ const dip=pick([1,2,3,4,5,9,12,15,16,17,4,5,5,5])
+ const replay=pick([1,1,1,5,5,5,5,9,9,9,12,12,12,5,5,5])
+ assert.equal(api.saxSuggest(dip),null)
+ assert.equal(api.saxSuggest(replay),null)
+})

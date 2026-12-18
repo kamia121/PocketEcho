@@ -800,11 +800,16 @@ function saxSuggest(frames){
   if(!area[s]||!area[s-1]||!area[s+1]||area[s]>=area[s-1]||area[s]>area[s+1])continue
   let d=s-1
   while(d>1&&area[d-1]&&area[d-1]>=area[d]*.985&&fits[s].time-fits[d-1].time<=1.5)d--
-  if(!area[d-1]||area[d-1]>=area[d]||!area[s+2]||fits[s].time-fits[d].time<.12)continue
+  if(!area[d-1]||area[d-1]>=area[d]||!area[s+2]||s-d<3)continue
   const part=fits.slice(d-1,s+3)
   if(part.some((q,i)=>!q||i&&(q.time<=part[i-1].time||q.time-part[i-1].time>.11||
     Math.abs(Math.log(q.area/part[i-1].area))>.51||
     Math.hypot(q.x-part[i-1].x,q.y-part[i-1].y)>.34*seed.r)))continue
+  // A short flicker or a pair of repeated stills can yield convincing
+  // extrema. Require four distinct outlines and a sustained decline.
+  const contraction=fits.slice(d,s+1)
+  if(new Set(contraction.map(q=>Math.round(q.area))).size<4||
+     contraction.slice(1).filter((q,i)=>q.area<.99*contraction[i].area).length<3)continue
   const ed=fits[d],es=fits[s]
   if(area[s]>.91*area[d]||es.area>.94*ed.area||es.area<ed.area*.16||
      area[s+2]<area[s]*1.04||
