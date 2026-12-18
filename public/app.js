@@ -852,14 +852,153 @@ function preview(){
  for(const box of spots)ctx.strokeRect(z.x+(box.x0-dx)/k,z.y+(box.y0-dy)/k,(box.x1-box.x0+1)/k,(box.y1-box.y0+1)/k)
  ctx.restore()
 }
+// Camera guidance uses the preview thumbnail only. These checks describe the
+// capture, never the view, tissue visibility, or suitability for measurement.
+const cameraHints={
+ wait:'Checking framing', glare:'Possible glare · Adjust lighting',
+ contrast:'Low contrast · Check exposure', still:'Check that the loop is playing',
+ shake:'Hold the phone steady', edge:'Step back to fit the sector',
+ center:'Center the sector', small:'Move closer to the screen',
+ steady:'Steady · Check the full sector', paused:'Check camera feed'
+}
+
+// Test a common translation across multiple parts of the screen. Local
+// changes inside a beating heart alone are poor evidence of camera motion.
+function cameraShift(prev,now,x0,y0,x1,y1){
+ const points=[[],[],[],[]]
+ for(let y=y0+5;y<y1-5;y+=2)for(let x=x0+5;x<x1-5;x+=2){
+  const i=y*112+x
+  if(Math.max(Math.abs(prev[i-1]-prev[i+1]),Math.abs(prev[i-112]-prev[i+112]))>=24)
+   points[+(x>=56)+2*(y>=56)].push(i)
+ }
+ // Keep a noisy or detailed frame from making the search expensive.
+ const regions=points.filter(p=>p.length>=5).map(p=>{
+  if(p.length<=48)return p
+  return Array.from({length:48},(_,i)=>p[Math.floor(i*p.length/48)])
+ })
+ if(regions.length<2)return false
+ const cost=(p,dx,dy)=>{
+  let sum=0
+  for(const i of p){
+   const j=i+112*dy+dx,x=i%112+dx
+   const outside=x<x0||x>=x1||j<y0*112||j>=y1*112
+   sum+=outside?60:Math.min(60,Math.abs(prev[i]-now[j]))
+  }
+  return sum/p.length
+ }
+ const base=regions.map(p=>cost(p,0,0))
+ if(base.filter(n=>n>14).length<2)return false
+ const total=base.reduce((a,b)=>a+b,0)
+ for(let y=-12;y<=12;y++)for(let x=-12;x<=12;x++){
+  if(x*x+y*y<4)continue
+  let votes=0,sum=0
+  for(let j=0;j<regions.length&&sum<total*.7;j++){
+   const score=cost(regions[j],x,y)
+   if(base[j]>14&&score<base[j]*.60)votes++
+   sum+=score
+  }
+  if(votes>=2&&sum<total*.7)return true
+ }
+ return false
+}
+
+// Project changing pixels onto each axis, excluding the square padding.
+// Static machine labels and depth ticks should not enlarge the moving region.
+function cameraCheck(prev,now,w,h,glare){
+ if(glare)return 'glare'
+ const {dx,dy}=square(w,h),x0=Math.ceil(dx),y0=Math.ceil(dy),x1=112-x0,y1=112-y0
+ const W=x1-x0,H=y1-y0,N=W*H
+ if(Math.min(W,H)<12)return 'paused'
+ const cols=new Uint16Array(112),rows=new Uint16Array(112)
+ let changed=0,sum=0,squares=0,lo=255,hi=0
+ for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+  const i=y*112+x,value=now[i]
+  sum+=value;squares+=value*value
+  lo=Math.min(lo,value);hi=Math.max(hi,value)
+  if(prev&&Math.abs(value-prev[i])>=16){
+   cols[x]++;rows[y]++;changed++
+  }
+ }
+ // Small bright sectors on black have low whole-frame variance.
+ if(hi-lo<54||squares/N-(sum/N)**2<16)return 'contrast'
+ if(!prev)return 'wait'
+ if(changed<Math.max(10,N*.0015))return 'still'
+ if(cameraShift(prev,now,x0,y0,x1,y1))return 'shake'
+ function extent(counts,start,end){
+  let lo=start,hi=end-1,a=0,b=0
+  while(a+counts[lo]<=changed*.02)a+=counts[lo++]
+  while(b+counts[hi]<=changed*.02)b+=counts[hi--]
+  return [lo-start,hi-start]
+ }
+ const [l,r]=extent(cols,x0,x1),[t,b]=extent(rows,y0,y1)
+ if(l<=1||t<=1||r>=W-2||b>=H-2)return 'edge'
+ if(Math.abs(l+r+1-W)>.32*W||Math.abs(t+b+1-H)>.32*H)return 'center'
+ if(Math.max(r-l+1,b-t+1)<.32*Math.min(W,H))return 'small'
+ return 'steady'
+}
+
+// One retained gray thumbnail per preview. Require consecutive samples for
+// warnings and a little more evidence for recovery. Never hold a stale cue.
+function cameraGuide(){
+ let prior=null,last=-1,width=0,height=0,shown='wait',pending='',count=0,misses=0
+ return (pixels,w,h,time)=>{
+  const stalled=!pixels||!Number.isFinite(time)||time===last
+  if(stalled||time<last||time-last>1||w!==width||h!==height){
+   prior=null;pending='';count=misses=0;shown='wait'
+   if(stalled){last=time;return 'paused'}
+  }
+  last=time;width=w;height=h
+  const now=gray(pixels),next=cameraCheck(prior,now,w,h,hotspots(pixels).length>0)
+  prior=now
+  count=next===pending?count+1:1;pending=next
+  if(count>=(next==='steady'?3:2))shown=next
+  misses=next===shown?0:misses+1
+  if(misses>=3)shown='wait'
+  return shown
+ }
+}
+
+let previewGuide=null
+function showCameraHint(key){
+ const line=$('source'),hint=cameraHints[key]
+ if(line.textContent===hint)return
+ line.classList.toggle('yellow',key!=='wait'&&key!=='steady')
+ line.textContent=hint
+ syncRail()
+}
+function cameraMode(preview){
+ if(preview===!!previewGuide)return
+ const line=$('source')
+ line.classList.toggle('rating',preview)
+ if(preview){
+  previewGuide=cameraGuide()
+  line.setAttribute('role','status')
+  showCameraHint('wait')
+ }else{
+  previewGuide=null
+  line.removeAttribute('role')
+  line.classList.toggle('yellow',false)
+  line.textContent=stream?'Center a deidentified A4C. Stop camera discards the live session.':''
+ }
+}
 function watch(){
  clearInterval(monitor)
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
  const g=tmp.getContext('2d',{willReadFrequently:true})
  function checkLight(){
-  if(borderLive||document.hidden||v.readyState<2||v.seeking||$('screen').inert||drawing||!v.videoWidth)return
+  if(stream){
+   if(!previewGuide||document.hidden)return
+   const w=v.videoWidth,h=v.videoHeight
+   let pixels=null
+   if(w&&h&&!v.paused&&v.readyState>=2&&!v.seeking){
+    try{pixels=frame(g,zone())}catch{} // A readback failure must never block recording.
+   }
+   showCameraHint(previewGuide(pixels,w,h,v.currentTime))
+   return
+  }
+  if(document.hidden||v.readyState<2||v.seeking||$('screen').inert||drawing||!v.videoWidth)return
   spots=hotspots(frame(g,zone()))
-  $('light').textContent=!lv?'':spots.length?'Possible glare in amber. Move the light or crop outside the sector.':region?'Crop active. Confirm the entire LV stays visible.':stream?'Keep the camera square to the screen. Check the apex for reflections.':''
+  $('light').textContent=!lv?'':spots.length?'Possible glare in amber. Move the light or crop outside the sector.':region?'Crop active. Confirm the entire LV stays visible.':''
   render()
  }
  checkLight();monitor=setInterval(checkLight,350)
@@ -885,6 +1024,7 @@ let worker=null,liveURL='',loopTick=0,ageTick=0,recordTick=0,recordStart=0,pendi
 let corners=[],picking=false,quad=null,analysis=null
 function tools(){
  const live=!!stream,recording=rec?.state==='recording',clip=!!url&&!!v.videoWidth
+ cameraMode(live&&!rec&&!worker)
  $('cam').textContent=live||pending?'Stop camera':'Camera'
  $('cam').classList.toggle('stop',live||pending)
  $('play').textContent=live?(recording?'Finish recording':'Record 4 s'):v.paused?'Play':'Pause'
@@ -1159,8 +1299,7 @@ $('cam').onclick=async()=>{
  if(id!==epoch){feed.getTracks().forEach(t=>t.stop());return}
  stream=feed;pending=false;v.srcObject=feed;bar.disabled=true;tools()
  feed.getVideoTracks()[0]?.addEventListener('ended',()=>{if(id===epoch)release()})
- await v.play();if(id!==epoch)return
- $('source').textContent='Center a deidentified A4C. Stop camera discards the live session.'
+ await v.play()
  }catch{if(id===epoch){release();$('msg').textContent='Camera unavailable. Check Safari permissions or open a clip.'}}
 }
 $('play').onclick=async()=>{
