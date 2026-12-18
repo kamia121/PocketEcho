@@ -101,6 +101,10 @@ No recording upload endpoint, analytics, or saved case history. The phone reques
 
 [SimpsonEF](https://github.com/gowthamaanp/simpsonef) by Gowthamaan Palani and Ganapathy Krishnamurthi. The browser pipeline has been adapted for worker execution and quality review. See the [source license](public/LICENSE-SimpsonEF.txt), [model terms](public/MODEL_LICENSE.md), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), and [EchoNet-Dynamic](https://echonet.github.io/dynamic/). No recordings or trained weights are committed. The Pages build generates optional RV model files from the [original checkpoint](https://github.com/echonet/RV/releases/tag/v1). See [conversion source](models/export.py), [build steps](.github/workflows/pages.yml), [upstream source](https://github.com/echonet/RV), and [GPL v3](public/LICENSE-RV.md). The modified export (December 2026) uses a single grayscale input, channel 0 output, and reduced precision weight storage. The RV files are served from Pages in eight checksum-verified pieces only on request. [ONNX Runtime Web 1.20.1](public/LICENSE-ORT.txt) runs locally.
 
+## License
+
+PocketEcho is for noncommercial use only. Its own code and documentation are under the [PolyForm Noncommercial License 1.0.0](LICENSE): research, teaching, personal study and noncommercial organizations may use, change and share it, and commercial use needs written permission. Trained weights keep their own terms: the SimpsonEF LV, atrial and PLAX models are CC BY-NC 4.0 (the LV models also fall under the EchoNet-Dynamic Research Use Agreement), and the optional RV model and its upstream code are GPL v3. See [licenses and third-party notices](THIRD_PARTY_NOTICES.md) and [model terms](public/MODEL_LICENSE.md).
+
 ## Development
 
 [Task map](ROADMAP.md) · [Agent instructions](AGENTS.md) · [Open issues](https://github.com/kamia121/PocketEcho/issues)
