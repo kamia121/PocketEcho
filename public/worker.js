@@ -544,11 +544,21 @@ function rvBoundary(logits){
  }
  if(boundary.length<18)return null
  const m=boundary.length
- const points=Array.from({length:18},(_,i)=>{
-  const j=Math.floor(m*i/18),a=boundary[(j+m-1)%m],b=boundary[j],c=boundary[(j+1)%m]
+ // Keep the original 18 anchors for tracking and model review. Each group
+ // also carries four intervening samples of the actual component perimeter.
+ const smooth=boundary.map((b,j)=>{
+  const a=boundary[(j+m-1)%m],c=boundary[(j+1)%m]
   return {x:(a.x+2*b.x+c.x)/4,y:(a.y+2*b.y+c.y)/4}
  })
- return {points,size,x:sx/size,y:sy/size,cut,split:size<total*.8}
+ const points=Array.from({length:18},(_,i)=>smooth[Math.floor(m*i/18)])
+ const rim=points.flatMap((_,i)=>{
+  const start=Math.floor(m*i/18),end=Math.floor(m*(i+1)/18)
+  return Array.from({length:5},(_,k)=>{
+   const t=start+(end-start)*k/5,j=Math.floor(t),f=t-j,a=smooth[j],b=smooth[(j+1)%m]
+   return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}
+  })
+ })
+ return {points,rim,size,x:sx/size,y:sy/size,cut,split:size<total*.8}
 }
 async function segmentRV(data,T){
  const masks=[]
@@ -574,7 +584,7 @@ function atrialArea(points){
  }
  return Math.abs(twice)/2
 }
-function valveHinges(a,v,image,towardSeptum){
+function valveHinges(a,v,image,towardSeptum,fit={}){
  if(!a||!v||v.cut||a.cut||a.split||a.edge<.18)return null
  const range=(p,k)=>[Math.min(...p.map(q=>q[k])),Math.max(...p.map(q=>q[k]))]
  const [top,bottom]=range(a.points,'y'),[apex,base]=range(v.points,'y')
@@ -625,7 +635,9 @@ function valveHinges(a,v,image,towardSeptum){
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
  if(distance(arc[0],start)>.37*w||distance(arc.at(-1),end)>.37*w)return null
  const points=[start,...arc,end],ratio=atrialArea(points)/atrialArea(p)
- return ratio>.83&&ratio<1.11?atrialEdge(points,image):null
+ if(!(ratio>.83&&ratio<1.11))return null
+ fit.arcStart=(first+m)%m
+ return atrialEdge(points,image)
 }
 
 // Pull coarse mask points toward a nearby dark-to-bright boundary. Limit
@@ -745,8 +757,8 @@ async function segmentAtria(data,T,seriesLength=T){
   if(ra)ra.edge=valveContrast(ra,x)
   const draft=(a,b)=>{
    if(!oriented||!usable(a,b))return null
-   const points=valveHinges(a,b,x,a===ra?1:-1)
-   return {...a,points:points||a.points,hinges:!!points,original:a.points}
+   const fit={},points=valveHinges(a,b,x,a===ra?1:-1,fit)
+   return {...a,...fit,points:points||a.points,hinges:!!points,original:a.points}
   }
   masks.push({la:draft(la,lv),ra:draft(ra,support)})
   input.dispose?.();logits.dispose?.()
