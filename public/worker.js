@@ -407,6 +407,15 @@ self.onmessage=async({data:d})=>{
    self.postMessage({type:'ready'});return
   }
   const {data,end,seq}=d
+  if(d.type==='border'){
+   const offsets=config.frametracer_offsets
+   if(data.length!==offsets.length*12544)throw Error('Incomplete wall preview.')
+   const x=Float32Array.from(data,v=>v/255),session=models.frametracer
+   const out=await session.run({[session.inputNames[0]]:new ort.Tensor('float32',x,[1,offsets.length,112,112])})
+   const points=out.points.data.slice(),depth=wallGeometry(points)
+   self.postMessage({type:'border',seq,points,depth},[points.buffer])
+   return
+  }
   if(d.type==='atria'){self.postMessage({result:await segmentAtria(data,d.T,d.seriesLength)});return}
   if(d.type==='plax'){
    const rgb=new ort.Tensor('uint8',new Uint8Array(data),[1,64,112,112,3])

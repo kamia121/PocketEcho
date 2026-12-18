@@ -9,6 +9,7 @@ function changeView(){
  study=studies[plane]??=emptyStudy()
  track=study.cine||null
  if(track)wallControls()
+ else renderMap()
  $('boxSize').value=study.box
  choose('lv')
 }

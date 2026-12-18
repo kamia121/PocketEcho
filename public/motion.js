@@ -14,7 +14,50 @@ function motionMedian(values){
 }
 // Motion only. Never use the terminal two chords as myocardium. The
 // original BeatTracer contours remain intact for the separate EF review.
-function apicalLimits(p,depth,image){
+// Hinge candidates are separate from the measured arc. Search for the bright
+// tissue corner at each basal edge, in coordinates aligned with the LV axis.
+// Bias toward the last supported landmark, but require new image evidence.
+function mitralHinges(p,image,previous){
+ const dx=p[82]-p[0],dy=p[83]-p[1],L=Math.hypot(dx,dy)
+ if(!(L>=16&&dy<0)||!image)return [null,null]
+ return [0,1].map(side=>{
+  const sign=side?-1:1,prior=previous?.[side]
+  const radius=k=>{
+   const i=2*(side?41-k:k)
+   return sign*((p[i]-p[0])*dy-(p[i+1]-p[1])*dx)/L
+  }
+  const r=motionMedian([15,16,17].map(radius))
+  if(!(r>=3&&r<L*.55))return null
+  const at=(t,w)=>[p[0]+dx*t+sign*dy*w/L,p[1]+dy*t-sign*dx*w/L]
+  let best=null,high=0
+  for(let j=-5;j<=3;j++)for(let k=-3;k<=2;k++){
+   const t=.99+.02*j,w=r+k
+   if(w<.65*r||w>1.32*r)continue
+   const point=at(t,w)
+   const pixel=(a,b)=>{
+    const [x,y]=at(t+a/L,w+b)
+    const u=Math.round(x-1),v=Math.round(112-y)
+    return u>=0&&u<112&&v>=0&&v<112?image[v*112+u]:NaN
+   }
+   const tissue=(pixel(0,0)+pixel(0,1)+pixel(-1,1))/3
+   const inside=(pixel(-2,-2)+pixel(-1,-2)+pixel(-3,-2))/3
+   const below=(pixel(2,-1)+pixel(2,0)+pixel(3,0))/3
+   const edge=tissue-inside,corner=tissue-below
+   if(!(edge>12&&corner>5))continue
+   const distance=prior?Math.hypot((t-prior.t)*L,w-prior.w*L):0
+   const score=.6*Math.min(edge,75)+.4*Math.min(corner,75)-3*Math.abs(k)-100*Math.abs(t-.98)-3*distance
+   if(score>high){high=score;best={point,t,w:w/L}}
+  }
+  return high>=9?best:null
+ })
+}
+function drawHinges(points,g,size){
+ for(const xy of points||[])if(xy){
+  g.beginPath();g.arc(...xy,3.2*size,0,2*Math.PI)
+  g.fillStyle='#fff';g.fill();g.strokeStyle='#12323f';g.lineWidth=1.2*size;g.stroke()
+ }
+}
+function apicalLimits(p,depth,image,hinges){
  const dx=p[82]-p[0],dy=p[83]-p[1],length=Math.hypot(dx,dy)
  if(!Number.isFinite(length)||length<10||dy>=0||depth<13)return null
  const coord=(i,side)=>{
@@ -56,7 +99,7 @@ function apicalLimits(p,depth,image){
   for(let i=1;i<=Math.min(depth,18);i++){
    const [t,w]=coord(i,side),d=Math.abs(w)
    if(!Number.isFinite(t+d)||w*(side?-1:1)<=0)return null
-   const bound=plane?Math.min(.90,plane.level+plane.slope*w-.045):.90
+   const bound=Math.min(.90,plane?plane.level+plane.slope*w-.045:1,hinges?.[side]?hinges[side].t-.04:1)
    if(t>bound+1e-6)break
    if(i>=13){
     const inward=radius-d
@@ -100,10 +143,16 @@ function apicalMotion(scan,b){
  if(b.flag||!Number.isInteger(ed)||!Number.isInteger(es)||ed<0||es>=scan.T||es-ed<3)return null
  const base=scan.frames[ed]?.profile
  if(!base||!scan.frames[es]?.profile)return null
+ const partial=[]
  const series=a4Names.map((_,i)=>{
-  // Use the same four basal levels across frames, even if an extra
-  // level is available for the displayed contour.
-  const row=new Map(base.widths[i].filter(([k])=>k<=17))
+  // Use the same chord levels at every measured time. If a fourth basal
+  // level is missing at a phase or frequently absent, use the inner three.
+  const supports=(j,k)=>scan.frames[j]?.profile?.widths[i].some(([level])=>level===k)
+  let last=17
+  if(i>=4&&(!supports(ed,17)||!supports(es,17)||
+    scan.frames.slice(ed,es+1).filter((_,j)=>supports(ed+j,17)).length<Math.ceil(.75*(es-ed+1))))last=16
+  partial[i]=last===16
+  const row=new Map(base.widths[i].filter(([k])=>k<=last))
   const curve=[]
   for(let j=ed;j<=es;j++){
    const current=scan.frames[j]?.profile,delta=[]
@@ -111,12 +160,12 @@ function apicalMotion(scan,b){
     for(const [k,value] of current.widths[i])if(row.has(k))delta.push(100*(row.get(k)-value)/base.length)
    }
    const m=motionMedian(delta)
-   const consistent=m!==null&&delta.filter(x=>Math.abs(x-m)<=8).length>=(i>=4?4:5)
+   const consistent=m!==null&&delta.filter(x=>Math.abs(x-m)<=8).length>=(i>=4?last-13:5)
    curve.push(consistent?m:null)
   }
   return screenMotion(curve)
  })
- return {series,ed,es,ids:apicalIds,names:a4Names,unit:'ED long-axis length'}
+ return {series,partial,ed,es,ids:apicalIds,names:a4Names,unit:'ED long-axis length'}
 }
 function screenMotion(curve){
  // Never fill missing data. Suppress summaries for unstable or sparse runs.
@@ -279,6 +328,7 @@ function motionRange(pairs,i){
 }
 // Every curve uses the same amplitude scale and runs from its own ED to ES.
 function motionPanel(){
+ renderMap()
  const m=track?.motion
  $('motionPanel').hidden=!track?.on||!track.count
  if(!track)return
@@ -287,6 +337,9 @@ function motionPanel(){
  compare.hidden=!peers.length
  compare.textContent=track.compare&&peers.length?'Show selected beat only':'Compare '+(peers.length+1)+' beats'
  compare.setAttribute?.('aria-pressed',String(!!(track.compare&&peers.length)))
+ $('toggleHinges').hidden=!!sax
+ $('toggleHinges').textContent=track.hinges?'Hide hinges':'Show hinges'
+ $('toggleHinges').setAttribute?.('aria-pressed',String(!!track.hinges))
  $('cyclePair').hidden=!!sax
  $('cyclePair').disabled=!(track.total>1)
  $('cyclePair').textContent='Pair '+(review+1)+' / '+track.total
@@ -301,6 +354,8 @@ function motionPanel(){
  const shown=[m,...track.peers]
  const gaps=m.series.some(row=>row.at(-1)===null)
  $('motionKey').textContent='+ inward, − outward. Tap to isolate. '+(gaps?(sax?'Dashed ends use your traces only. ':'Dashed arcs lack a measurement. '):'')+'Research only.'
+ if(m.partial?.some((v,i)=>v&&m.series[i].at(-1)!==null))$('motionKey').textContent+=' * Partial base, 3 of 4 levels.'
+ if(!sax&&track.hinges)$('motionKey').textContent+=' White dots mark estimated hinges when visible.'
  if(track.peers.length)$('motionKey').textContent='Color = selected beat. Gray = other beats aligned from ED to ES. Range = ES min to max and usable count. Loops can repeat a beat. '+$('motionKey').textContent
  m.limit=Math.max(5,...shown.flatMap(p=>p.series.flat()).filter(Number.isFinite).map(Math.abs))
  m.cursor=null
@@ -318,7 +373,7 @@ function motionPanel(){
   const range=$('spread'+i)
   range.hidden=!track.peers.length
   range.textContent=range.hidden?'':motionRange(shown,i)
-  $('reading'+i).textContent=missing?'No trace':(val>=.05?'+':'')+(Math.abs(val)<.05?0:val).toFixed(1)+'%'
+  $('reading'+i).textContent=missing?'No value':(val>=.05?'+':'')+(Math.abs(val)<.05?0:val).toFixed(1)+'%'+(m.partial?.[i]?'*':'')
  }
  motionCursor(-1)
 }
@@ -358,7 +413,7 @@ function paintSegments(frame,j,k){
   const valid=m.series[i][j-m.ed]!==null
   const selected=track.selected===i,dim=track.selected!==null&&!selected
   ctx.globalAlpha=dim ? .24 : 1
-  ctx.strokeStyle=valid?motionColors[i]:'#adbac1'
+  ctx.strokeStyle=valid||!track.sax?motionColors[i]:'#adbac1'
   ctx.lineWidth=k*(selected?3.5:2.2)
   ctx.setLineDash(valid?[]:[3*k,4*k])
   ctx.beginPath()
@@ -380,7 +435,99 @@ function paintSegments(frame,j,k){
  return true
 }
 function motionTime(j){return track.start+j*track.step}
+// Study map stores only a snapshot of each selected view's ES values in RAM.
+// New sources clear all snapshots unless explicitly added to the same study.
+const ringNames=['Anterior','Anteroseptal','Inferoseptal','Inferior','Inferolateral','Anterolateral']
+function segmentName(id){
+ if(id===17)return 'Apical cap'
+ if(id>12)return 'Apical '+apexNames[id-13].toLowerCase()
+ return (id<=6?'Basal ':'Mid ')+ringNames[(id-1)%6].toLowerCase()
+}
+function segmentAt(x,y){
+ const rho=Math.hypot(x,y)
+ if(rho>148)return 0
+ if(rho<28)return 17
+ const n=rho<68?4:6,start=n===4?13:rho<108?7:1
+ return start+(Math.round(Math.atan2(-x,-y)*n/(2*Math.PI))+n)%n
+}
+function mapEntry(scan){
+ if(!scan?.on||!scan.motion||(!scan.sax&&!scan.included?.[scan.review]))return null
+ const m=scan.motion,values={}
+ m.series.forEach((curve,i)=>{
+  const value=curve.at(-1)
+  if(!Number.isFinite(value))return
+  const id=m.ids[scan.flip?i^1:i]
+  values[id]={value,partial:!!m.partial?.[i]}
+ })
+ const view=scan.sax?scan.level+' SAX':'A4C'
+ return {view,values,warning:!!(scan.glare||scan.red)}
+}
+let keptViews={},mapId=6
+function clearStudyMap(){
+ keptViews={};mapId=6
+ $('segmentMap').open=false;$('segmentMap').hidden=true
+ $('mapFile').value=''
+}
+function renderMap(){
+ const current=mapEntry(track),views={...keptViews}
+ if(current)views[current.view]=current
+ const entries=Object.values(views)
+ $('segmentMap').hidden=!entries.length
+ if(!entries.length)return
+ const data=Array.from({length:18},()=>[])
+ for(const e of entries)for(const [id,r] of Object.entries(e.values))data[id].push({...r,view:e.view,warning:e.warning})
+ const count=data.filter(a=>a.length).length
+ $('mapCount').textContent=count+' / 16'
+ $('mapFile').disabled=busy||!count
+ $('mapClear').hidden=!Object.keys(keptViews).length
+ $('mapViews').textContent=entries.map(e=>e.view+(e===current?' (current)':'')+(e.warning?' · check borders':'')).join('  /  ')
+ $('mapChoice').value=String(mapId)
+ $('mapResult').textContent=mapId===17?'Cap excluded from motion review.':
+  data[mapId].map(r=>r.view+' '+(r.value>0?'+':'')+r.value.toFixed(1)+'%'+(r.partial?' (partial)':'')+(r.warning?' · check':'')).join('  /  ')||'No supported value in these views.'
+ if(!$('segmentMap').open)return
+ const g=$('bullseye').getContext?.('2d')
+ if(!g)return
+ g.setTransform(2,0,0,2,320,320)
+ g.clearRect(-160,-160,320,320)
+ for(let id=1;id<=17;id++){
+  const ring=id<=6?0:id<=12?1:id<=16?2:3
+  const n=[6,6,4,1][ring],radius=[148,108,68,28][ring]
+  const a=-Math.PI/2-(id-[1,7,13,17][ring])*Math.PI*2/n
+  const inner=ring===3?0:radius-40
+  const items=data[id],color=items.length>1?'#574986':items[0]?.view==='A4C'?'#006d63':items.length?'#235981':'#e6edef'
+  g.beginPath();g.arc(0,0,radius,a-Math.PI/n,a+Math.PI/n)
+  if(inner)g.arc(0,0,inner,a+Math.PI/n,a-Math.PI/n,true)
+  g.closePath();g.fillStyle=color;g.fill()
+  g.strokeStyle=id===mapId?'#ec9b32':'white';g.lineWidth=id===mapId?5:2;g.stroke()
+  g.fillStyle=items.length?'white':'#496170';g.textAlign='center';g.textBaseline='middle'
+  g.font='bold 14px system-ui'
+  const r=inner?radius-20:0
+  g.fillText(String(id),r*Math.cos(a),r*Math.sin(a))
+ }
+}
+function initMap(){
+ const chooser=$('mapChoice')
+ for(let id=1;id<=17;id++)chooser.appendChild?.(new Option(id+' '+segmentName(id),id))
+ chooser.onchange=()=>{mapId=Number(chooser.value);renderMap()}
+ $('segmentMap').ontoggle=renderMap
+ $('bullseye').onclick=e=>{
+  const box=$('bullseye').getBoundingClientRect()
+  const id=segmentAt(320*(e.clientX-box.left)/box.width-160,320*(e.clientY-box.top)/box.height-160)
+  if(id){mapId=id;renderMap()}
+ }
+ $('mapClear').onclick=()=>{keptViews={};renderMap()}
+ $('mapFile').onchange=e=>{
+  const file=e.target.files[0]
+  if(!file||busy)return
+  const current=mapEntry(track),saved={...keptViews}
+  if(current)saved[current.view]=current
+  load(file)
+  keptViews=saved
+  $('segmentMap').open=true;renderMap()
+ }
+}
 function initMotion(){
+ initMap()
  $('motionPanel').ontoggle=()=>{
   if(!track)return
   wallControls();render()
@@ -388,8 +535,13 @@ function initMotion(){
  for(let i=0;i<6;i++)$('segment'+i).onclick=()=>{
   if(!track?.motion)return
   track.selected=track.selected===i?null:i
+  mapId=track.motion.ids[track.flip?i^1:i]
   if(track.selected!==null&&track.motion.series[i].at(-1)===null||v.currentTime<motionTime(track.motion.ed)||v.currentTime>=motionTime(track.motion.es+1))seek(motionTime(track.motion.es))
   motionPanel();render()
+ }
+ $('toggleHinges').onclick=()=>{
+  if(!track||track.sax)return
+  track.hinges=!track.hinges;motionPanel();render()
  }
  $('compareMotion').onclick=()=>{
   if(!track?.motion||busy||!motionPeers(track).length)return

@@ -36,6 +36,12 @@ vm.runInContext(fs.readFileSync('dist/worker.js','utf8'),context,{importModuleDy
 async function send(input){context.input=input;await vm.runInContext('onmessage({data:input})',context);return last}
 ;(async()=>{
  assert.equal((await send({type:'boot',pack})).type,'ready',last?.message)
+ const preview=await send({type:'border',data:frames.subarray(0,13*12544),seq:23})
+ assert.equal(preview.type,'border',preview.message)
+ assert.equal(preview.seq,23)
+ assert.equal(preview.points.length,84)
+ assert.ok(preview.points.every(Number.isFinite))
+ assert.equal(preview.ef,undefined)
  for(const input of [frames,Buffer.alloc(50*12544)]){
   const {result,reason}=await send({type:'recorded',T:input.length/12544,data:input})
   assert.ok(result&&Number.isFinite(result.ef),reason)

@@ -112,6 +112,12 @@ console.log('Contour displacement, raw median and review selection passed')
  assert.deepEqual([...api.apicalLimits(wall,20)],[18,18])
  assert.deepEqual(wall,orig)
  assert.equal(api.apicalLimits(Array(84).fill(56),20),null)
+ const corner=new Uint8Array(12544)
+ assert.ok(api.mitralHinges(wall,corner).every(h=>h===null))
+ for(let y=77;y<=81;y++)for(let x=32;x<=39;x++)corner[y*112+x]=175
+ const candidates=api.mitralHinges(wall,corner)
+ assert.ok(candidates[0]&&!candidates[1])
+ assert.ok(api.mitralHinges(wall,new Uint8Array(12544),candidates).every(h=>h===null))
  const folded=wall.slice()
  folded[34]=49;folded[35]=43
  const ends=api.apicalLimits(folded,20)
@@ -124,6 +130,14 @@ console.log('Contour displacement, raw median and review selection passed')
  ridge.fill(210,71*112+40,71*112+71)
  assert.deepEqual([...api.apicalLimits(wall,20,ridge)],[15,15])
  assert.deepEqual([...api.apicalLimits(wall,20,new Uint8Array(112*112))],[18,18])
+ for(let id=1;id<=16;id++){
+  const n=id<=12?6:4,r=id<=6?128:id<=12?88:48
+  const a=2*Math.PI*(id-(id<=6?1:id<=12?7:13))/n
+  assert.equal(api.segmentAt(-r*Math.sin(a),-r*Math.cos(a)),id)
+ }
+ assert.equal(api.segmentAt(0,0),17)
+ assert.equal(api.segmentAt(160,0),0)
+ assert.equal(api.segmentName(6),'Basal anterolateral')
  const profile=(d,dx=0,dy=0,depth=20)=>{
   const a=[55+dx,90+dy]
   for(let j=1;j<=40;j++){
@@ -139,6 +153,10 @@ console.log('Contour displacement, raw median and review selection passed')
  assert.deepEqual(Array.from(data.series,s=>s.at(-1)),[0,0,5,0,0,0])
  assert.equal(api.apicalMotion(scan,{...b,flag:true}),null)
  scan.frames[9]=profile(-3,0,0,16)
+ const short=api.apicalMotion(scan,b)
+ assert.equal(short.partial[5],true)
+ assert.equal(short.series[5].at(-1),0)
+ scan.frames[9]=profile(-3,0,0,15)
  const weak=api.apicalMotion(scan,b)
  assert.deepEqual(Array.from(weak.series,s=>s.at(-1)),[0,0,-5,0,null,null])
  console.log('Named LV segments, signed motion, rotation, translation and weak borders passed')

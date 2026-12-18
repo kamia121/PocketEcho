@@ -162,7 +162,7 @@ async function sendAssets(w,rv,special){
  if(!localCache)throw Error('Finish offline setup first.')
  const parts={}
  for(const e of files){
-  if(rv&&e.name.endsWith(".onnx"))continue
+  if(e.name.endsWith('.onnx')&&(rv||special==='frametracer'&&e.name!=='frametracer.onnx'))continue
   const res=await localCache.match(new URL(e.name,location.href).href)
   if(!res)throw Error('Missing '+e.name+'. Reopen online.')
   const data=await res.arrayBuffer()
@@ -315,6 +315,7 @@ function drawReview(id,p,index){
 }
 function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
  for(const id of ['suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
+ $('segmentMap').inert=b;renderMap()
  $('screen').inert=b;$('manual').inert=b;tools()
 }
 document.getElementById('analyze').onclick=async()=>{
@@ -495,7 +496,7 @@ function stopFollow(){
 function clearTrack(){
  stopFollow()
  if(track){v.playbackRate=1;study.cine=null}
- track=null;$('wallReview').hidden=true;$('wallStatus').textContent=''
+ track=null;renderMap();$('wallReview').hidden=true;$('wallStatus').textContent=''
 }
 function wallControls(){
  const on=track.on
@@ -528,7 +529,10 @@ function markWall(){
  if(!track.on||!frame||blocked)return
  const k=1/fit().scale
  ctx.save();ctx.lineWidth=2*k;ctx.lineJoin=ctx.lineCap='round'
- if(paintSegments(frame,Math.max(0,j),k)){ctx.restore();return}
+ if(paintSegments(frame,Math.max(0,j),k)){
+  if(track.hinges)drawHinges(frame.hinges,ctx,k)
+  ctx.restore();return
+ }
  ctx.strokeStyle=track.red||frame.partial?'#ffca75':'#50ffcf'
  ctx.beginPath()
  const pieces=frame.path?[frame.path]:frame.pieces
@@ -538,6 +542,7 @@ function markWall(){
   for(const [x,y] of piece)ctx.lineTo(x,y)
  }
  ctx.stroke()
+ if(track.hinges)drawHinges(frame.hinges,ctx,k)
  // Show only the endocardial arc. No connection across the mitral valve.
  ctx.restore()
 }
@@ -574,7 +579,11 @@ function keepTrace(r,glare=false,images){
   const depth=wall.valid[j]
   if(!depth)continue
   const p=wall.points.subarray(j*84,j*84+84),path=[]
-  const ends=apicalLimits(p,depth,images.subarray(j*12544,(j+1)*12544))
+  const image=images.subarray(j*12544,(j+1)*12544)
+  const prev=frames[j-1]?.landmarks
+  const landmarks=prev&&image.every((x,i)=>x===images[(j-1)*12544+i])?prev:mitralHinges(p,image,prev)
+  const hinges=landmarks.map(h=>h&&analysis.plan.point(h.point,0,analysis.shifts[j]))
+  const ends=apicalLimits(p,depth,image,landmarks)
   if(!ends)continue
   for(let i=ends[0];i>=-ends[1];i--){
    const index=i<0?41+i:i
@@ -582,7 +591,7 @@ function keepTrace(r,glare=false,images){
   }
   if(!path.every(([x,y])=>x>=0&&x<v.videoWidth&&y>=0&&y<v.videoHeight))continue
   const center=analysis.plan.point(p,41,analysis.shifts[j]).map((v,i)=>(v+path[ends[0]][i])/2)
-  frames[j]={path,center,ends,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
+  frames[j]={path,center,ends,landmarks,hinges,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
  }
  track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:true,rate:1}
  track.pairs=r.beats.map(b=>apicalMotion(track,b))
@@ -658,7 +667,7 @@ function watch(){
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
  const g=tmp.getContext('2d',{willReadFrequently:true})
  function checkLight(){
-  if(document.hidden||v.readyState<2||v.seeking||$('screen').inert||drawing||!v.videoWidth)return
+  if(borderLive||document.hidden||v.readyState<2||v.seeking||$('screen').inert||drawing||!v.videoWidth)return
   spots=hotspots(frame(g,zone()))
   $('light').textContent=!lv?'':spots.length?'Possible glare in amber. Move the light or crop outside the sector.':region?'Crop active. Confirm the entire LV stays visible.':stream?'Keep the camera square to the screen. Check the apex for reflections.':''
   render()
@@ -690,7 +699,12 @@ function tools(){
  $('cam').classList.toggle('stop',live||pending)
  $('play').textContent=live?(recording?'Finish recording':'Record 4 s'):v.paused?'Play':'Pause'
  $('play').disabled=busy||(!live&&!clip)||!!worker||!!rec&&!recording
- $('startLive').hidden=!live||!!rec
+ $('startBorder').hidden=!live||!!rec||!!worker&&!borderLive
+ $('startBorder').classList.toggle('stop',borderLive)
+ $('startBorder').textContent=borderLive?'Stop wall':'Live wall'
+ $('borderStatus').hidden=!borderLive
+ $('time').hidden=live&&!recording
+ $('startLive').hidden=!live||!!rec||borderLive
  $('startLive').classList.toggle('stop',!!worker);$('startLive').textContent=worker?'Stop live EF':'Live A4C EF'
  $('wallReview').hidden=!clip||chamber!=='lv'||!track;$('wallReview').inert=busy
  $('timeline').hidden=!clip
@@ -701,7 +715,7 @@ function tools(){
  $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy;$('scanChoice').hidden=!clip||plane!=='a4c'
  $('analyze').disabled=busy||!clip
  $('manual').hidden=!clip;$('chambers').hidden=!clip||plane==='plax';$('timeline').hidden=!clip
- $('livepanel').hidden=!worker
+ $('livepanel').hidden=!worker||borderLive
  $('clearAll').hidden=!url&&!live&&!pending
  $('play').hidden=!live&&!url
  $('savePlax').disabled=$('saveRV').disabled=!localCache||busy||live||rvSaving
@@ -710,6 +724,7 @@ function tools(){
 }
 function stopLive(){meterFor('progress',null,'');
  worker?.terminate();worker=null
+ borderLive=false;$('liveView').hidden=true;$('liveView').width=1;$('borderStatus').textContent=''
  if(liveURL)URL.revokeObjectURL(liveURL)
  liveURL='';clearInterval(loopTick);clearInterval(ageTick)
  for(const id of ['liveEF','quality','age','progress'])$(id).textContent=''
@@ -727,6 +742,144 @@ function liveStill(a,b,pair){
   for(let i=0;i<41;i++)g.lineTo(side+2*(p[2*i]-.5),2*(112.5-p[2*i+1]))
   g.closePath();g.stroke();g.fillStyle=color;g.font='14px system-ui';g.fillText(side?'ES':'ED',side+7,18)
  }
+}
+// FrameTracer normally reads +/-480 ms at 80 ms intervals. At the live
+// boundary use the newest frame for future slots, just as at clip end.
+function previewStack(history){
+ const data=new Uint8Array(13*12544),end=history.at(-1).t
+ let j=0
+ for(let i=0;i<13;i++){
+  const t=end+80*(i-6)
+  while(j+1<history.length&&Math.abs(history[j+1].t-t)<=Math.abs(history[j].t-t))j++
+  data.set(history[j].a,i*12544)
+ }
+ return data
+}
+function previewContour(p,depth,image,z,w,h,prev){
+ if(!depth)return null
+ const landmarks=mitralHinges(p,image,prev)
+ const ends=apicalLimits(p,depth,image,landmarks)
+ if(!ends)return null
+ const sq=square(z.w,z.h),path=[]
+ for(let k=ends[0];k>=-ends[1];k--){
+  const [x,y]=sq.map(p,k<0?41+k:k)
+  if(!(x+z.x>=0&&x+z.x<w&&y+z.y>=0&&y+z.y<h))return null
+  path.push([x+z.x,y+z.y])
+ }
+ // Require visible dark-to-bright transitions along both wall candidates.
+ for(const side of [0,1]){
+  let supported=0
+  for(let k=4;k<=14;k++){
+   const i=2*(side?41-k:k),other=82-i
+   const dx=p[i]-p[other],dy=p[i+1]-p[other+1],length=Math.hypot(dx,dy)
+   const at=r=>{
+    const x=Math.round(p[i]-1+dx*r/length),y=Math.round(112-p[i+1]-dy*r/length)
+    return x>=0&&x<112&&y>=0&&y<112?image[y*112+x]:NaN
+   }
+   if((at(2)+at(3)-at(-2)-at(-3))/2>7)supported++
+  }
+  if(supported<3)return null
+ }
+ return {path,landmarks,partial:Math.min(...ends)<17||depth===19}
+}
+let borderLive=false
+function beginBorder(){
+ if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
+ const w=worker=new Worker('./worker.js')
+ borderLive=true
+ const canvas=$('liveView'),status=$('borderStatus')
+ const tmp=document.createElement('canvas'),source=document.createElement('canvas')
+ tmp.width=tmp.height=112
+ const input=tmp.getContext('2d',{willReadFrequently:true}),capture=source.getContext('2d')
+ const g=canvas.getContext('2d')
+ let ready=false,job=null,history=[],stamp=-1,seq=0,prior=null,shown=-Infinity,last=-Infinity
+ let z,W,H,fps=0,next=0,frozen=0,recheck=0
+ function clear(reason){
+  canvas.hidden=true;prior=null;status.textContent=reason
+ }
+ function reset(reason){
+  history=[];seq++;frozen=0;z=null;fps=0;clear(reason)
+ }
+ $('msg').textContent='';spots=[];$('light').textContent='';render()
+ clear('Loading the A4C wall model on this device...')
+ w.onerror=()=>{if(worker===w)liveFailure('Wall preview unavailable.')}
+ w.onmessage=({data:d})=>{
+  if(worker!==w)return
+  if(d.type==='error'){liveFailure(d.message);return}
+  if(d.type==='ready'){ready=true;clear('Center the A4C view. Hold steady.');return}
+  if(d.type!=='border'||!job)return
+  const current=job;job=null
+  const now=performance.now(),lag=now-current.t
+  if(d.seq!==seq||d.seq!==current.seq||document.hidden||!stream)return
+  if(lag>400||W!==v.videoWidth||H!==v.videoHeight){clear('Preview delayed. Try recording.');return}
+  const result=previewContour(d.points,d.depth,current.a,z,W,H,prior)
+  if(!result){clear('Border withheld. Center both LV walls.');return}
+  prior=result.landmarks
+  if(canvas.width!==source.width||canvas.height!==source.height){canvas.width=source.width;canvas.height=source.height}
+  // The inference source and border are presented together, never on a
+  // newer heartbeat. Only one source snapshot can be in flight.
+  g.drawImage(source,0,0)
+  const s=source.width/W
+  g.beginPath()
+  for(const [x,y] of result.path)g.lineTo(x*s,y*source.height/H)
+  g.lineJoin=g.lineCap='round'
+  g.strokeStyle=result.partial?'#ffca75':'#50ffcf'
+  g.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)/175);g.stroke()
+  canvas.hidden=false
+  if(now>last&&now-last<500)fps=fps ? .8*fps+.2*1000/(now-last) : 1000/(now-last)
+  else fps=0
+  last=now;shown=current.t
+  status.textContent=(result.partial?'Partial LV border':'A4C wall')+' · '+(fps?fps.toFixed(1)+' fps · ':'')+Math.round(lag)+' ms delay · Research only'
+ }
+ function collect(){
+  if(worker!==w||!ready)return
+  const now=performance.now()
+  if(!canvas.hidden&&now-shown>450)clear('Waiting for a fresh frame...')
+  if(job&&now-job.t>4000){liveFailure('Wall preview timed out.');return}
+  if(now<recheck||document.hidden||v.readyState<2||!v.videoWidth||!v.videoHeight||v.currentTime===stamp)return
+  stamp=v.currentTime
+  if(history.length&&(now-history.at(-1).t>220||W!==v.videoWidth||H!==v.videoHeight))reset('Camera changed. Hold still.')
+  W=v.videoWidth;H=v.videoHeight
+  if(!z){
+   z={x:0,y:0,w:W,h:H}
+   if(H>1.2*W){
+    const {x,y,side}=readSector().box
+    z={x,y,w:side,h:side}
+   }
+  }
+  const px=frame(input,z),a=gray(px)
+  if(hotspots(px).length){recheck=now+250;reset('Glare detected. Reposition the camera.');return}
+  let lo=255,hi=0,change=0
+  const prev=history.at(-1)?.a
+  for(let i=0;i<a.length;i+=4){
+   hi=Math.max(hi,a[i]);lo=Math.min(lo,a[i])
+   if(prev)change+=Math.abs(a[i]-prev[i])
+  }
+  if(hi-lo<22||change>3136*24){recheck=now+150;reset('Recenter the ultrasound sector.');return}
+  if(frozen&&now-frozen>350&&change<=3136*.5){reset('Waiting for motion...');return}
+  if(change>3136*.5)frozen=now
+  history.push({a,t:now})
+  while(history.length>1&&history[1].t<now-480)history.shift()
+  if(history.length<4||now-history[0].t<350||job||now<next)return
+  if(!frozen||now-frozen>350){clear('Waiting for motion...');return}
+  // Capture the same video frame used above before returning to the event loop.
+  const scale=Math.min(1,960/Math.max(W,H))
+  if(source.width!==Math.round(W*scale)||source.height!==Math.round(H*scale)){
+   source.width=Math.round(W*scale);source.height=Math.round(H*scale)
+  }
+  capture.drawImage(v,0,0,source.width,source.height)
+  const data=previewStack(history)
+  job={seq:++seq,t:now,a};next=now+65
+  w.postMessage({type:'border',data,seq},[data.buffer])
+ }
+ sendAssets(w,null,'frametracer').catch(e=>{if(worker===w)liveFailure(e.message)})
+ loopTick=setInterval(()=>{try{collect()}catch{if(worker===w)liveFailure('Camera frame unavailable.')}},25)
+ tools()
+}
+$('startBorder').onclick=()=>{
+ if(borderLive)return stopLive()
+ if(worker||!stream||rec)return
+ try{beginBorder()}catch{liveFailure('Cannot start the wall preview.')}
 }
 function beginLive(){
  if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
@@ -798,6 +951,7 @@ function beginLive(){
  loopTick=setInterval(collect,25);tools()
 }
 $('startLive').onclick=()=>{
+ if(borderLive)return
  if(worker)return stopLive()
  if(!stream||rec)return
  try{beginLive()}catch(e){liveFailure(e.message)}
@@ -915,7 +1069,7 @@ function render(){
  if(track?.sax&&chamber==='lv')markWall()
  paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools()
 }
-function release(){pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
+function release(){clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
  stream?.getTracks().forEach(t=>t.stop());stream=null
  v.pause();v.srcObject=null;v.removeAttribute('src');v.load()
