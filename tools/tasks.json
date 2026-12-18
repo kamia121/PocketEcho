@@ -79,5 +79,28 @@
     "after": [
       6
     ]
+  },
+  {
+    "issue": 10,
+    "owner": "Claude",
+    "title": "Validate recorded and camera LV EF against MIMIC A4C",
+    "files": [
+      "validation/R/load_libraries.R",
+      "validation/R/make_pe_figures_tables.R",
+      "validation/R/pe_config_utils.R",
+      "validation/R/pe_data_utils.R",
+      "validation/R/pe_metrics_utils.R",
+      "validation/R/pe_plot_utils.R",
+      "validation/R/pe_table_utils.R",
+      "validation/R/run_all.R",
+      "validation/R/run_pe_validation.R",
+      "validation/R/select_camera_subset.R",
+      "validation/README.md",
+      "validation/dicom-video.mjs",
+      "validation/playback.mjs",
+      "validation/run-app.mjs",
+      "validation/split-recording.mjs"
+    ],
+    "after": []
   }
 ]
