@@ -114,5 +114,21 @@
       "validation/split-recording.mjs"
     ],
     "after": []
+  },
+  {
+    "issue": 24,
+    "owner": "Codex",
+    "title": "Select and loop a recorded analysis range",
+    "files": [
+      "public/app.js",
+      "public/chambers.js",
+      "public/index.html",
+      "public/style.css",
+      "tests/range.test.mjs",
+      "README.md"
+    ],
+    "after": [
+      6
+    ]
   }
 ]

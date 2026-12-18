@@ -12,6 +12,10 @@ A and B comparisons use the original full frame and the selected corrections. Th
 
 ## Phone viewer
 
+Open a clip and choose the view and chamber. Under **Analysis range**, drag the middle to move the selection or tap the track to center it. Drag either handle to trim. For fine control, pause on a frame with the video scrubber or step buttons and tap **Start here** or **End here**. Tap **Loop range** to preview the selection. Tap the analysis button to sample that interval. Looping the range takes priority over looping an LV pair. **Reset** returns to the current scan preset. The original clip stays intact.
+
+The maximum is 4 seconds for LV, 2 seconds for RV, 3 seconds for LA and RA together, and 64 frames at 15 fps for PLAX. Each remembers its own range for the current clip. Changing the range clears prior automatic drafts for that scan and keeps manually edited outlines. **Playback range** in manual views controls looping only. Single-frame tools still use the current frame.
+
 After analysis, PocketEcho frames the selected chamber using the available contours. Recorded LV motion uses one framing box across the scan, including estimated hinges when present. RV and atrial drafts also support automatic focus. Live wall uses the current LV region and returns to the camera view when the border is withheld. Without an outline, the player starts at the full frame.
 
 Tap **Full frame** to see the original field, or **Focus LV** to center the chamber again. **Full screen** fills the browser viewport. Pinch or use the side buttons to zoom, then drag to pan. Tap **Hide** for an unobstructed comparison. Use the bottom row to play, pause, scrub or step 20 ms. Close with the top corner button or Escape. Editing is available in the regular player. Crop, perspective corners and ruler placement use the full field.
