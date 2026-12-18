@@ -25,18 +25,23 @@ function browser(){
    }
   }
  }
- function worker(id,network={}){
+ function worker(id,network={},active,waiting=false){
   const entries=Object.entries(files(id)).map(([name,data])=>({
    name,url:name,size:data.length,sum:createHash('sha256').update(data).digest('hex')
   }))
   const self={registration:{scope:home},clients:{matchAll:async()=>[],claim:async()=>{}}}
+  if(active)self.registration.active={postMessage(message,[port]){
+   assert.equal(message,'status')
+   port.postMessage({key:cacheKey(active)})
+  }}
+  self.registration.waiting=waiting
   const fetch=async url=>{
    const name=url.slice(home.length)
    requests.push(name)
    if(!(name in network))throw Error('Offline')
    return new Response(network[name])
   }
-  vm.runInNewContext(source,{self,id,entries,URL,Response,AbortSignal,crypto,caches,fetch,setTimeout:fn=>fn()})
+  vm.runInNewContext(source,{self,id,entries,URL,Response,AbortSignal,crypto,caches,fetch,MessageChannel,clearTimeout,setTimeout:(fn,ms)=>ms===1500?setTimeout(fn,ms):fn()})
   const event=name=>new Promise(resolve=>self[name]({waitUntil:resolve}))
   return {
    install:()=>event('oninstall'),
@@ -165,5 +170,66 @@ test('unreadable partial entry falls back to a download',async()=>{
  const retry=worker('b',files('b'))
  await retry.install()
  await retry.activate()
+ await reopen('b')
+})
+
+test('an interrupted copy can recover by downloading and verifying the same asset',async()=>{
+ const {worker,caches,start,requests,reopen}=browser()
+ await start('a')
+ const open=caches.open
+ let failed=false
+ caches.open=async name=>{
+  const cache=await open(name),write=cache.put
+  cache.put=async (url,res)=>{
+   if(name===cacheKey('b')&&url===home+'model.onnx'&&!failed){
+    failed=true
+    throw Error('Interrupted copy')
+   }
+   return write(url,res)
+  }
+  return cache
+ }
+ const retry=worker('b',files('b'))
+ await retry.install()
+ assert.ok(failed)
+ assert.deepEqual(requests,['index.html','app.js','model.onnx'])
+ await reopen('a')
+ await retry.activate()
+ await reopen('b')
+})
+
+test('upgrade with room for only two builds preserves the active cache and optional models',async()=>{
+ const {worker,caches,start,reopen,stores}=browser()
+ await start('a')
+ await start('b')
+ await caches.open('rv-fac-v1:/PocketEcho/')
+ await caches.open('pocketecho:https://example.test/other/:v1')
+ const open=caches.open
+ caches.open=async name=>{
+  const cache=await open(name),put=cache.put
+  cache.put=async (url,res)=>{
+   if(name===cacheKey('c')&&stores.has(cacheKey('a')))throw new DOMException('Full','QuotaExceededError')
+   return put(url,res)
+  }
+  return cache
+ }
+ const next=worker('c',files('c'),'b')
+ await next.install()
+ assert.ok(!stores.has(cacheKey('a')))
+ assert.ok(stores.has('rv-fac-v1:/PocketEcho/'))
+ assert.ok(stores.has('pocketecho:https://example.test/other/:v1'))
+ await reopen('b')
+ await next.activate()
+ await reopen('c')
+ await reopen('b')
+})
+
+test('a stale activation record or waiting worker prevents early cleanup',async()=>{
+ const {worker,caches,start,reopen,stores}=browser()
+ await start('a')
+ await start('b')
+ await worker('c',files('c'),'a').install()
+ await worker('d',files('d'),'b',true).install()
+ for(const id of ['a','b','c','d'])assert.ok(stores.has(cacheKey(id)))
  await reopen('b')
 })

@@ -69,7 +69,6 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
  #actions>*{font-size:14px;padding:8px 4px}
  #transport button{font-size:13px;padding:8px 10px}
  #chambers span{font-size:10.5px}#rvPane,#report,#livepanel,aside{padding:14px}
- #rvPane:has(#rvRun:disabled) #rvRun,#rvPane:has(#rvRun:disabled) #rvSize,#rvPane:has(#rvRun:disabled) details{display:none}
 }
 @media(max-width:350px){#transport button{font-size:12px;padding:6px}#transport .row{gap:4px}#actions>*{font-size:13px}#chambers{gap:2px}}
 
@@ -93,10 +92,6 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 #views #plane{margin:0;min-width:0;flex:1;font-size:14px}
 #scanChoice{font-size:12px;padding:5px 8px;white-space:nowrap}
 #scanChoice input{margin:0;width:16px;height:16px}
-#autoPane:not(:has(#autoRun:disabled)) #autoHelp{font-size:13px}
-#autoPane:has(#autoRun:disabled):has(#autoProgress[hidden]) :is(.row,#autoHelp,#framing){display:none}
-#autoPane:has(#autoRun:disabled):has(#autoProgress[hidden]){padding:8px 12px}
-#autoPane[hidden]+#planeNote[hidden]+#rvPane[hidden]+#manualLV[hidden]+#traceTools #help{font-size:13px}
 #framing label,#rulerBox label{font-size:14px}
 #chambers{margin:6px 0}
 @media(max-width:760px){
@@ -203,4 +198,94 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
  #screen.cinema #viewInfo{position:absolute;bottom:48px;left:2px;max-width:100%;padding:0 5px;border-radius:6px;background:#041218c9}
  #screen.cinema:has(#viewSeek[hidden]) #viewInfo{bottom:0}
 }
+/* Keep native selection and the iOS long-press callout off the tracing surface only. */
+#screen,#screen *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#screen video,#screen canvas{-webkit-user-drag:none}
 #screen.cinema #viewport{touch-action:none}
+#screen.cinema #focusView{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));background:#12313d}
+#screen.cinema #viewFooter{right:calc(65px + env(safe-area-inset-right))}
+#screen.cinema #railMode[aria-pressed=true],#screen.cinema #railAdd[aria-pressed=true]{background:#76e7d0;color:#092634}
+#screen.cinema #hint{display:none}
+#screen.cinema #viewSeek input{min-width:0}
+@media(max-height:470px){
+ #screen.cinema #viewRail{bottom:calc(56px + env(safe-area-inset-bottom))}
+}
+
+/* Time selection is separate from the full-clip scrubber. */
+#clipRange{margin:4px 0 10px;padding:0 9px 7px;border:1px solid #cedfe0;border-radius:15px;background:white;font-variant-numeric:tabular-nums}
+#rangeHeader{display:flex;align-items:center;gap:8px;font-size:13px}
+#rangeLength{color:var(--muted)}
+#rangeReset{margin-left:auto;min-width:44px;padding:3px 6px;min-height:44px;border:0;color:var(--teal);font-size:13px}
+#rangeRail{height:48px;display:flex;align-items:center;padding:0 44px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#rangeTrack{position:relative;width:100%;height:28px;background:#e6efef;border-radius:5px}
+#rangeTrack [role=slider]{position:absolute;top:-10px;height:48px;display:grid;place-items:center;outline-offset:1px}
+#rangeTrack [role=slider]:focus-visible{outline:3px solid #00867c;border-radius:8px}
+#rangeBand{left:var(--from);right:var(--to);cursor:grab;background:linear-gradient(transparent 10px,#b7ede1 10px 38px,transparent 38px)}
+#rangeBand:active{cursor:grabbing}
+#rangeBand:after{content:"";width:16px;max-width:60%;height:3px;border-block:2px solid #34897e}
+#rangeStart,#rangeEnd{width:44px;cursor:ew-resize}
+#rangeStart{left:var(--from);transform:translateX(-100%)}
+#rangeEnd{right:var(--to);transform:translateX(100%)}
+#rangeStart:before,#rangeEnd:before{content:"";width:32px;height:40px;background:linear-gradient(90deg,transparent 40%,white 40% 46%,transparent 46% 54%,white 54% 60%,transparent 60%) center/100% 14px no-repeat,var(--teal)}
+#rangeStart:before{justify-self:end;border-radius:10px 3px 3px 10px}
+#rangeEnd:before{justify-self:start;border-radius:3px 10px 10px 3px}
+#rangeActions{display:grid;grid-template-columns:1fr 1.28fr 1fr;gap:5px;margin:4px 0}
+#rangeActions button{min-width:0;min-height:48px;font-size:clamp(12px,3.5vw,14px);padding:4px 1px;gap:3px;line-height:1.2}
+#markIn,#markOut{flex-direction:column}
+#markIn span,#markOut span{font-size:12px;font-weight:500;color:var(--muted)}
+#rangeLoop[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+#rangeHint{font-size:12px;text-align:center;margin:5px 0 0}
+#clipRange[inert]{opacity:.65}
+#bar{height:44px}
+#wallButtons button{min-height:44px}
+@media(max-width:355px){#rangeLoop svg{display:none}}
+
+/* Keep the player and current measurement in one compact work area. */
+#views{align-items:flex-start;flex-wrap:wrap}
+#clipMenu{border:0;margin:0}
+#clipMenu[open]{flex:1 0 100%}
+#clipTitle{padding:11px 14px;min-height:45px;border-radius:13px;background:white;border:1px solid #cbdcdf;font-size:14px}
+#clipMenu[open] #clipTitle{margin-bottom:6px}
+#trim:has(#clipRange[hidden]){display:none}
+#trim,#modelSetup{margin:6px 0;border:0}
+#trim summary,#modelSetup summary{min-height:44px;padding:10px 0}
+#interval,#setupState{float:right;color:var(--teal);font-weight:500;font-size:14px;font-variant-numeric:tabular-nums}
+#scanChoice{width:auto;min-height:44px;margin:0 auto;border:0}
+#autoHelp,#rvSize{font-size:13px}
+#rvSize,#autoStatus,#rvStatus,#state{margin:3px 0}
+#quick progress{margin:5px 0}
+#quick :is(#phases,#atrial,#editRow,.row){gap:5px;margin:5px 0}
+#phases button{flex:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+#quick button{min-height:44px;padding:8px 6px;font-size:14px;touch-action:manipulation}
+#quick :is(#rvRun,#analyze){margin:0;font-size:15px}
+#quick #runBox{padding:0}
+#quick #addPoint[aria-pressed=true]{background:var(--teal);color:white}
+#quick #reset{color:#973746}
+#quick #rvSuggest,#quick #useTiming{flex-basis:100%;order:1}
+#quick :is(#autoHere,#atrialSource){flex:0 1 auto}
+#quick #area{flex:1}
+#quick #phases button:not(.on){border-color:#87bdb7;color:#075e58}
+#transport:has(#timeline:not([hidden])){grid-template-columns:auto minmax(0,1fr) auto}
+#transport #bar{grid-column:2;grid-row:1;height:44px}
+#timeline{grid-column:3}
+#controls{gap:5px}
+#transport :is(#play,#next,#prev){min-width:44px;min-height:44px;padding:7px}
+#transport:has(#timeline:not([hidden])) #play{min-width:58px}
+#transport #time{min-width:44px;text-align:center}
+@media(max-width:760px){
+ body:has(#quick:not([hidden])){padding:3px 9px calc(20px + env(safe-area-inset-bottom))}
+ body:has(#quick:not([hidden])) header{margin-bottom:3px}
+ body:has(#quick:not([hidden])) header strong{font-size:18px;line-height:24px}
+ body:has(#quick:not([hidden])) header svg{width:24px;height:24px;margin-right:5px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema){margin:4px -9px;border-radius:10px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #viewport{height:clamp(195px,calc(100svh - 335px),56svh)}
+ #chambers{margin:4px 0;padding:3px}
+ #chambers button{padding:4px 1px}
+ #transport #timeline button{font-size:12px;padding:5px 4px}
+ #quick #editRow button{font-size:13px}
+ #screen:not(.cinema) #viewRail button{min-height:44px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #viewRail{position:static;gap:5px;justify-content:flex-start;padding:0 4px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #expandView{min-width:44px}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema):has(#hint:not([hidden])) #expandView span{display:none}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #hint{bottom:9px;left:5px}
+}

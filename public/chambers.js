@@ -4,7 +4,7 @@ const emptyStudy=()=>({lv:{},rv:{},la:{},ra:{},notice:'',box:'1',guided:true})
 const volumeMode=()=>chamber==='lv'&&plane!=='psax'
 function changeView(){
  if(busy||!url)return
- if(track?.on)$('walls').onclick()
+ stopFollow();v.playbackRate=1
  plane=$('plane').value
  study=studies[plane]??=emptyStudy()
  track=study.cine||null
@@ -25,28 +25,54 @@ function clearStudy(){
  scaleMarks=[];scaling=false;pxPerCm=0;drag=null;rvNotice=''
  $('rvStatus').textContent='';$('rvProgress').hidden=true
  $('view').selectedIndex=0;$('mirror').checked=false;$('spanCm').value='5';$('rvBox').value='auto'
- $('loupe').hidden=true;$('manualLV').open=false
+ $('loupe').hidden=true;addNext=false
 }
+let addNext=false
 function choose(key){
  if(busy||!url)return
  resetZoom()
- stopFollow();saxMarks=null;v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
+ // Keep the same media element playing. A switch does not emit another play event.
+ stopFollow();saxMarks=null;active='';drag=null;scaling=false;addNext=false
+ chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
  $('loupe').hidden=true;drawing=false;anchor=null;$('crop').textContent='Crop sector'
  if(picking)clearQuad()
- if(!lv&&track?.on)$('walls').onclick()
+ if(key!=='lv'&&track?.on){
+  track.suspended=true;track.on=false;v.playbackRate=1
+ }else if(key==='lv'&&track){
+  if(track.suspended){track.suspended=false;track.on=true}
+  v.playbackRate=track.on?track.rate:1
+  wallControls()
+ }
  if(!lv){replay(false);$('light').textContent=''}
- if(isAtrium()&&traces.area){active='area';v.currentTime=traces.area.time}
+ if(v.paused&&!track?.on){
+  const phase=isAtrium()?'area':traces.ed?'ed':'es'
+  if(traces[phase]){active=phase;v.currentTime=traces[phase].time}
+ }
  render()
+ if(!v.paused){
+  const scan=atrialCine()
+  if(scan?.on)startAtrialReview(scan)
+  else{checkLoop();follow()}
+ }
+}
+// The source image defines the calibration. CSS zoom and pan only change its display.
+let scaleGeometry='',scaleRevision=0
+function checkScaleGeometry(){
+ const key=JSON.stringify([v.videoWidth,v.videoHeight,region,quad,quad&&$('aspect').value,studies.a4c?.box,studies.a4c?.guided])
+ if(key===scaleGeometry)return
+ scaleGeometry=key;scaleRevision++
+ acceptedRuler=null;scaleMarks=[];pxPerCm=0
+ if(drag?.ruler)drag=null
 }
 function scaleValue(){
  const d=Number($('spanCm').value)
  if(scaleMarks.length!==2||!(d>0&&d<=100))return 0
  const [a,b]=scaleMarks,n=Math.hypot(a.x-b.x,a.y-b.y)
- return n>=12?n/d:0
+ return n>=12&&Number.isFinite(n/d)?n/d:0
 }
 function areaText(area,scale){
  if(!area)return ''
- return scale?(area/(scale*scale)).toFixed(1)+' cm²':Math.round(area).toLocaleString()+' px²'
+ return scale>0&&Number.isFinite(scale)?(area/(scale*scale)).toFixed(1)+' cm²':Math.round(area).toLocaleString()+' px²'
 }
 function valueFor(name){
  const record=study[name]
@@ -62,7 +88,7 @@ function setPhase(key){
  if(picking)clearQuad()
  $('crop').textContent='Crop sector'
  if(track?.on)$('walls').onclick()
- active=key
+ active=key;addNext=false
  if(traces[key])v.currentTime=traces[key].time
  else traces[key]={time:v.currentTime,points:[],undo:[],ruler:!volumeMode()?readSector().ruler:null}
  render()
@@ -78,15 +104,16 @@ function handlePoint(e){
 }
 function inside(p){return p.x>=0&&p.x<=c.width&&p.y>=0&&p.y<=c.height}
 function magnify(p){
- const lens=$('loupe'),g=lens.getContext('2d')
- lens.hidden=false;lens.style.left=p.x<c.width/2?'auto':'8px';lens.style.right=p.x<c.width/2?'8px':'auto'
+ const lens=$('loupe'),g=lens.getContext('2d'),b=viewer.box
+ const left=b?b.left+p.x*b.scale<b.W/2:p.x<c.width/2
+ lens.hidden=false;lens.style.left=left?'auto':'8px';lens.style.right=left?'8px':'auto'
  const d=48/fit().scale
  g.fillStyle='#000';g.fillRect(0,0,192,192)
  g.drawImage(v,p.x-d/2,p.y-d/2,d,d,0,0,192,192)
  g.strokeStyle='#74ffe0';g.lineWidth=3;g.beginPath();g.moveTo(72,96);g.lineTo(120,96);g.moveTo(96,72);g.lineTo(96,120);g.stroke()
 }
-function startTouch(e){
- if(viewer.wide||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
+function startTouch(e,fromViewer=false){
+ if((viewer.wide&&!fromViewer)||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
  const p=handlePoint(e);if(!inside(p))return
  if(saxMarks)return markSax(p)
  if(picking)return addCorner(p.x,p.y)
@@ -97,32 +124,41 @@ function startTouch(e){
  }else{
   const t=traces[active]
   if(!t||Math.abs(t.time-v.currentTime)>.005)return
-  const nearest=t.points.map((q,i)=>({i,d:Math.hypot(p.x-q.x,p.y-q.y)*fit().scale})).sort((a,b)=>a.d-b.d)[0]
-  recordEdit(t)
+  const scale=fit().scale
+  const nearest=t.points.map((q,i)=>({i,d:Math.hypot(p.x-q.x,p.y-q.y)*scale})).sort((a,b)=>a.d-b.d)[0]
+  const radius=e.pointerType==='touch'?22:t.auto?12:8
+  const grab=!addNext&&nearest&&nearest.d<=radius
+  addNext=false
   let index
-  if(nearest&&nearest.d< (t.auto?12:8))index=nearest.i
-  else if(t.auto){
-   let best=Infinity
-   t.points.forEach((a,i)=>{
-    if(plane==='sc4'&&i===t.points.length-1)return
-    const b=t.points[(i+1)%t.points.length],u=b.x-a.x,w=b.y-a.y
-    const f=Math.min(1,Math.max(0,((p.x-a.x)*u+(p.y-a.y)*w)/(u*u+w*w||1)))
-    const d=Math.hypot(p.x-a.x-f*u,p.y-a.y-f*w)
-    if(d<best){best=d;index=i+1}
-   })
-   if(t.hinges&&index===t.points.length)t.hinges=false
-   t.points.splice(index,0,p)
-  }else{index=t.points.length;t.points.push(p)}
-  drag={point:t.points[index],id:e.pointerId}
+  if(grab)index=nearest.i
+  else{
+   recordEdit(t)
+   if(t.auto){
+    let best=Infinity
+    t.points.forEach((a,i)=>{
+     if(plane==='sc4'&&i===t.points.length-1)return
+     const b=t.points[(i+1)%t.points.length],u=b.x-a.x,w=b.y-a.y
+     const f=Math.min(1,Math.max(0,((p.x-a.x)*u+(p.y-a.y)*w)/(u*u+w*w||1)))
+     const d=Math.hypot(p.x-a.x-f*u,p.y-a.y-f*w)
+     if(d<best){best=d;index=i+1}
+    })
+    if(t.hinges&&index===t.points.length)t.hinges=false
+    t.points.splice(index,0,p)
+   }else{index=t.points.length;t.points.push(p)}
+  }
+  const point=t.points[index]
+  // Retain the finger offset so a near hit never snaps the outline to the finger.
+  drag={point,id:e.pointerId,dx:point.x-p.x,dy:point.y-p.y,pending:grab?t:null}
  }
- c.setPointerCapture?.(e.pointerId)
+ if(!fromViewer)c.setPointerCapture?.(e.pointerId)
  magnify(drag.point);render()
 }
 function paintTrace(){
+ checkScaleGeometry()
  const t=traces[active],points=scaling?scaleMarks:t?.points
  if((!points?.length&&(!t?.ruler||scaling))||!v.paused||v.seeking||(!scaling&&Math.abs(t.time-v.currentTime)>.005))return
  const factor=1/fit().scale
- if(!scaling&&autoScale&&!pxPerCm&&t.ruler){
+ if(!scaling&&autoScale&&!pxPerCm&&usableRuler(t.ruler)){
   const {a,b,depth=15,radial}=t.ruler
   ctx.save();ctx.strokeStyle='#ffde80';ctx.lineWidth=1.2*factor;ctx.beginPath()
   ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)
@@ -145,7 +181,7 @@ function paintTrace(){
  if(!scaling&&points.length>=3){ctx.closePath();ctx.fillStyle=chamber==='ra'?'rgba(255,188,112,.1)':'rgba(80,230,215,.1)';ctx.fill()}
  ctx.stroke()
  for(const p of points){
-  ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(p.x,p.y,(drag?.point===p?5:3.3)*factor,0,Math.PI*2);ctx.fill()
+  ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(p.x,p.y,(drag?.point===p?6:4)*factor,0,Math.PI*2);ctx.fill()
  }
  if(!scaling&&t.hinges)paintHinges(points,factor)
  ctx.restore()
@@ -161,7 +197,9 @@ function renderStudy(){
   $(name+'Value').className=name==='lv'&&pair&&!valueFor('lv')?pair.grade:''
   $(name+'Value').textContent=valueFor(name)||(name==='lv'&&pair?'AI '+pair.median.toFixed(1)+'%':({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name])
  }
- $('manualLV').hidden=!lv
+ $('runBox').hidden=!lv
+ $('autoAction').hidden=$('autoPane').hidden
+ $('rvAction').hidden=!rv||!apical||sub
  $('rvPane').hidden=!rv||!apical
  $('rvAI').hidden=sub
  $('subNote').hidden=!sub
@@ -170,23 +208,25 @@ function renderStudy(){
  $('atrialSource').hidden=!atrial||!t?.alternate||scaling
  $('atrialSource').disabled=busy||v.seeking||!!t?.undo?.length
  $('atrialSource').textContent=t?.raw?'Use refined':'Model only'
- $('phases').hidden=atrial
- $('traceTools').hidden=plane==='plax'||lv&&!$('manualLV').open
+ $('phases').hidden=atrial||plane==='plax'
+ $('traceTools').hidden=plane==='plax'
  $('aiTools').hidden=!lv
  $('efContent').hidden=!lv
  $('useTiming').hidden=!pair||lv||rv
  $('useTiming').disabled=!!traces.area
  $('useTiming').textContent='Go to LV ES'+(pair?.flag?' (flagged)':'')
  $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||!rvReady
- $('rvRun').disabled=busy||rvSaving||sub||!!traces.ed?.points.length||!!traces.es?.points.length
+ $('rvRun').hidden=!!traces.ed?.points.length||!!traces.es?.points.length
+ $('rvRun').disabled=busy||rvSaving||sub||$('rvRun').hidden||!!terminateJob
  $('rvRun').textContent=rvReady?'Analyze RV FAC':'Download & analyze RV'
- $('rvSize').textContent=rvReady?'RV model saved on device':'First use downloads 79 MB over the internet.'
+ $('rvSize').hidden=rvReady||$('rvRun').hidden
+ $('rvSize').textContent='First use downloads 79 MB over the internet.'
  $('rvClear').hidden=!traces.ed&&!traces.es
  $('rvClear').disabled=busy
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
  $('rvStatus').textContent=rvNotice
  $('autoScale').disabled=scaling||!!pxPerCm
- const radial=t?.ruler?.radial&&autoScale&&!pxPerCm&&!scaling?t.ruler:null
+ const radial=t?.ruler?.radial&&usableRuler(t.ruler)&&autoScale&&!pxPerCm&&!scaling?t.ruler:null
  $('confirmDepth').hidden=!radial
  $('confirmDepth').disabled=busy||v.seeking||!v.paused||!radial||Math.abs(t.time-v.currentTime)>.005
  if(radial)$('confirmDepth').textContent=acceptsDepth(radial)?'Remove '+radial.depth+' cm scale':'Confirm '+radial.depth+' cm depth'
@@ -200,10 +240,14 @@ function renderStudy(){
  for(const k of ['ed','es','area']){
   const o=$(k),a=traces[k],txt=k==='area'?chamber.toUpperCase():k.toUpperCase()
   o.classList.toggle('on',active===k)
-  o.textContent=a?txt+' '+a.time.toFixed(2)+' s':k==='area'?'Trace '+txt+' here':'Set '+txt
+  o.textContent=a?txt+' '+a.time.toFixed(2)+' s':k==='area'?'Trace '+txt+' here':'Start '+txt
   o.disabled=busy||!!stream||!v.videoWidth||v.seeking||scaling
  }
  $('editRow').hidden=!t||scaling
+ if(!t||scaling||!t.points.length)addNext=false
+ $('addPoint').hidden=!t?.points.length
+ $('addPoint').setAttribute?.('aria-pressed',String(addNext))
+ $('addPoint').textContent=addNext?'Cancel add':'Add point'
  $('undo').disabled=!t?.undo?.length
  $('hint').hidden=!scaling&&!active
  $('hint').textContent=scaling?'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+t.points.length+' points':''
@@ -221,17 +265,34 @@ function renderStudy(){
   (rv||short)&& (ed||es)?((!pxPerCm&&autoScale&&(traces.ed?.ruler||traces.es?.ruler))?scaleNote(t?.ruler||traces.ed?.ruler||traces.es?.ruler)+' ':'')+'ED '+(areaText(ed,areaScale(traces.ed))||'...')+' · ES '+(areaText(es,areaScale(traces.es))||'...'):
   volume?'Single-plane Simpson method · 20 discs':'FAC uses the difference in areas divided by ED area.'
 }
+function currentRuler(r){
+ if(!r?.a||!r.b||r.revision!==scaleRevision||!Number.isFinite(r.step)||r.step<=0)return false
+ const length=Math.hypot(r.b.x-r.a.x,r.b.y-r.a.y)
+ return Math.abs(length/(r.step*(r.radial?r.depth:15))-1)<.02
+}
+function compatibleScale(a,b){
+ return Math.max(a.step,b.step)<1.04*Math.min(a.step,b.step)&&
+  (!a.radial||!b.radial||a.depth===b.depth)
+}
+function usableRuler(r){
+ if(!currentRuler(r)||scaleMarks.length||scaling)return false
+ if(!isAtrium()&&r!==study.la?.area?.ruler&&r!==study.ra?.area?.ruler)return true
+ // LA and RA can be saved on different frames of the same clip.
+ return [study.la?.area?.ruler,study.ra?.area?.ruler].every(other=>!currentRuler(other)||compatibleScale(r,other))
+}
 function acceptsDepth(ruler){
- return acceptedRuler?.depth===ruler.depth&&Math.abs(acceptedRuler.step/ruler.step-1)<.04
+ return !!acceptedRuler&&acceptedRuler.depth===ruler.depth&&compatibleScale(acceptedRuler,ruler)
 }
 function scaleNote(ruler){
+ if(!usableRuler(ruler))return 'Scale uncertain. Check the ruler or set a manual scale.'
  if(!ruler.radial)return 'Draft scale '+ruler.step.toFixed(1)+' px/cm. Verify yellow ticks span 0 to 15 cm.'
  return acceptsDepth(ruler)?'Confirmed depth '+ruler.depth+' cm.':'Diagonal ruler detected. Check the depth below.'
 }
 function areaScale(trace){
+ if(scaling)return 0
  if(pxPerCm)return pxPerCm
  const ruler=trace?.ruler
- if(!autoScale||!ruler||ruler.radial&&!acceptsDepth(ruler))return 0
+ if(!autoScale||!usableRuler(ruler)||ruler.radial&&!acceptsDepth(ruler))return 0
  return ruler.step
 }
 function mapAtrialPoint(p,box,flip){
@@ -239,18 +300,21 @@ function mapAtrialPoint(p,box,flip){
 }
 let sectorCanvas
 function readSector(){
+ checkScaleGeometry()
  const w=Math.min(648,v.videoWidth),ratio=v.videoWidth/w,h=Math.round(v.videoHeight/ratio)
  sectorCanvas??=document.createElement('canvas')
  if(sectorCanvas.width!==w||sectorCanvas.height!==h){sectorCanvas.width=w;sectorCanvas.height=h}
  const g=sectorCanvas.getContext('2d',{willReadFrequently:true})
  g.drawImage(v,0,0,w,h)
  const pixels=gray(g.getImageData(0,0,w,h).data)
- const depth=depthLadder(pixels,w,h)
+ const evidence={}
+ const depth=depthLadder(pixels,w,h,evidence)
  const {x,y,side}=sectorSquare(pixels,w,h,depth)
  // Only a vertical ruler describes the crop's top and bottom.
- const scale=depth||radialRuler(pixels,w,h)
+ const diagonal=radialRuler(pixels,w,h)
+ const scale=evidence.conflict||depth&&diagonal&&!compatibleScale(depth,diagonal)?null:depth||diagonal
  const point=p=>({x:p.x*ratio,y:p.y*v.videoHeight/h})
- const ruler=scale&&{a:point(scale.a),b:point(scale.b),step:scale.step*ratio}
+ const ruler=scale&&{revision:scaleRevision,a:point(scale.a),b:point(scale.b),step:scale.step*ratio}
  if(scale?.radial){
   ruler.depth=scale.depth;ruler.radial=true
   ruler.step=Math.hypot(ruler.a.x-ruler.b.x,ruler.a.y-ruler.b.y)/scale.depth
@@ -261,26 +325,35 @@ function initStudy(){
  initAtrialReview()
  $('confirmDepth').onclick=()=>{
   const t=traces[active],r=t?.ruler
-  if(!r?.radial||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
+  if(!r?.radial||!usableRuler(r)||busy||!autoScale||scaling||pxPerCm||v.seeking||!v.paused||Math.abs(t.time-v.currentTime)>.005)return
   acceptedRuler=acceptsDepth(r)?null:{depth:r.depth,step:r.step}
   render()
  }
- $('autoScale').onchange=()=>{autoScale=$('autoScale').checked;render()}
+ $('autoScale').onchange=()=>{autoScale=$('autoScale').checked;acceptedRuler=null;render()}
  $('autoFrame').onchange=()=>{study.guided=$('autoFrame').checked;render()}
- $('longScan').onchange=render
+ $('longScan').onchange=()=>{
+  if(url&&Number.isFinite(v.duration)&&!busy){
+   applyRange(null,'start',$('longScan').checked)
+  }else render()
+ }
  $('plane').onchange=changeView
  $('boxSize').onchange=()=>{study.box=$('boxSize').value;if(plane==='a4c')study.guided=$('autoFrame').checked=false;if(plane==='plax'){study.ef=null;study.notice=''}render()}
- $('autoRun').onclick=()=>analyzePlane(false)
+ $('autoRun').onclick=()=>{
+  if(!atrialCine())return analyzePlane(false)
+  startAtrialReview(traces.scan)
+  if(v.paused)return $('play').onclick()
+  render()
+ }
  $('autoHere').onclick=()=>analyzePlane(true)
  $('fitWall').onclick=fitWall
  clearStudy()
  for(const k of modes)$(k).onclick=()=>choose(k)
  for(const k of ['ed','es','area'])$(k).onclick=()=>setPhase(k)
- $('manualLV').ontoggle=()=>{if(!$('manualLV').open&&lv)active='';render()}
+ $('addPoint').onclick=()=>{addNext=!addNext;render()}
  $('useTiming').onclick=()=>{if(lvPair)seek((lvPair.start||0)+lvPair.es/50)}
  $('scaleStart').onclick=()=>{
   saxMarks=null;v.pause();active='';scaling=!scaling
-  if(scaling)scaleMarks=[]
+  if(scaling){scaleMarks=[];acceptedRuler=null}
   render()
  }
  $('scaleClear').onclick=()=>{scaleMarks=[];scaling=false;render()}
@@ -295,7 +368,13 @@ function initStudy(){
  c.onpointermove=e=>{
   if(!drag||drag.id!==e.pointerId)return
   const p=handlePoint(e)
-  if(inside(p)){Object.assign(drag.point,p);magnify(p);render()}
+  p.x+=drag.dx||0;p.y+=drag.dy||0
+  if(!inside(p))return
+  if(drag.pending){
+   if(Math.hypot(p.x-drag.point.x,p.y-drag.point.y)*fit().scale<2)return
+   recordEdit(drag.pending);drag.pending=null
+  }
+  Object.assign(drag.point,p);magnify(p);render()
  }
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null;$('loupe').hidden=true;render()}
  $('undo').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
@@ -395,7 +474,7 @@ async function saveVideoModel(name){
   meter.textContent='Verifying model...'
   await job(null,null,model,name)
   meter.textContent='Verified · '+size+' on device'
- }catch(e){meter.textContent=e.message}
+ }catch(e){meter.textContent=e.message;$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
 async function analyzeRV(single){
@@ -405,11 +484,11 @@ async function analyzeRV(single){
   check();$('rvProgress').hidden=false;$('rvProgress').value=Math.round(value)
   rvNotice=Math.floor(value)+'% · '+title;$('rvStatus').textContent=rvNotice
  }
- const start=single||$('longScan').checked?0:Math.max(0,v.duration-2)
- const fps=12,T=single?1:Math.floor(Math.min(v.duration,2)*fps),flipped=$('mirror').checked
+ const {start,length}=scanRange('rv')
+ const fps=12,T=single?1:sampleCount('rv',length,fps),flipped=$('mirror').checked
  v.pause();active=single||'';scaling=false;lock(true)
  try{
-  if(!single&&(!Number.isFinite(T)||T<12))throw Error('Use a clip of at least one second.')
+  if(!single&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
   checkpoint('preparing RV');progress(0,'Preparing RV model')
   const model=await rvBytes(check,f=>progress(28*f,'Checking RV files'))
   check()
@@ -489,12 +568,16 @@ function renderPlane(t){
  $('autoFrameLabel').hidden=plax
  $('autoTitle').textContent=plax?'PLAX · LV EF':'A4C · Atrial areas'
  $('plaxValue').textContent=plax&&study.ef?'Draft LV EF '+study.ef.toFixed(1)+'%':''
- $('autoHelp').textContent=plax?'Center the entire PLAX sector. First 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
-  $('longScan').checked?'First 3 s · Review both drafts.':'Last 1.8 s · RV on left. Review both drafts.'
+ $('autoHelp').textContent=plax?'Center the entire PLAX sector. Up to 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
+  'RV on left. Review both drafts from the selected range.'
  $('autoRun').textContent=plax?(plaxReady?'Analyze PLAX EF':'Download & analyze · 63 MB'):'Analyze LA + RA'
- $('autoHere').hidden=plax;$('flipLabel').hidden=plax
- $('autoHere').disabled=busy||rvSaving||!!traces.area?.points.length||v.seeking
- $('autoRun').disabled=busy||rvSaving||(!plax&&!!study.la.area?.points.length&&!!study.ra.area?.points.length)
+ $('flipLabel').hidden=plax
+ const replay=isAtrium()&&!!traces.scan
+ if(replay)$('autoRun').textContent='Play '+chamber.toUpperCase()+' track'
+ $('autoRun').hidden=replay&&!v.paused&&traces.scan.on
+ $('autoHere').hidden=plax||!!traces.area?.points.length
+ $('autoHere').disabled=busy||rvSaving||!!terminateJob||$('autoHere').hidden||v.seeking
+ $('autoRun').disabled=busy||rvSaving||!!terminateJob||scaling
  $('autoStatus').textContent=study.notice
 }
 async function atrialBytes(file='atria.bin'){
@@ -608,7 +691,7 @@ function atrialIndex(scan,time){
 }
 function atrialLoop(){
  const scan=atrialCine()
- if(!scan?.on||v.paused||v.seeking)return
+ if(!scan?.on||v.paused||v.seeking||clipRanges.get('atria')?.loop!==undefined)return
  if(v.currentTime<scan.start-.001||v.currentTime>=scan.start+scan.samples.length*scan.step){
   mediaTime=null;v.currentTime=scan.start
  }
@@ -659,6 +742,16 @@ function paintHinges(points,factor){
   ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#152939';ctx.lineWidth=1.4*factor;ctx.stroke()
  }
 }
+function startAtrialReview(scan){
+ scan.on=true;active=''
+ // An unrelated chamber may have left the playhead outside this scan.
+ const i=atrialIndex(scan,v.currentTime)
+ if(i<0||i>=scan.samples.length||v.paused&&!scan.samples[i]){
+  const first=scan.samples.find(Boolean)
+  if(first)v.currentTime=first.time
+ }
+ checkLoop();follow()
+}
 function initAtrialReview(){
  $('atrialSource').onclick=()=>{
   const t=traces.area
@@ -672,7 +765,8 @@ function initAtrialReview(){
   const scan=atrialCine()
   if(!scan)return
   scan.on=!scan.on
-  if(scan.on){active='';atrialLoop();follow()}else stopFollow()
+  if(scan.on)startAtrialReview(scan)
+  else{stopFollow();if(loopingRange())follow()}
   render()
  }
  $('atrialPeak').onclick=()=>{
@@ -693,7 +787,7 @@ function initAtrialReview(){
   if(!scan)return
   const s=scan.samples[atrialIndex(scan,v.currentTime)]
   if(!s||!scan.on||!v.paused||v.seeking||traces.area?.undo?.length)return
-  traces.area=atrialDraft(s);study.notice=chamber.toUpperCase()+' draft updated. Review both valve lines.'
+  traces.area=atrialDraft(s);traces.area.saved=true;study.notice=chamber.toUpperCase()+' draft updated. Review both valve lines.'
   setPhase('area')
  }
 }
@@ -736,13 +830,12 @@ async function analyzePlane(single){
   study.notice=Math.floor(n)+'% · '+text;$('autoStatus').textContent=study.notice
  }
  const fps=plax?15:24,origin=v.currentTime,box=frameBox(),flip=!plax&&$('flipAtria').checked
- const windowSec=$('longScan').checked?3:1.8
- const start=plax||single||$('longScan').checked?0:Math.max(0,v.duration-windowSec)
- const T=single?1:Math.min(plax?64:Math.ceil(windowSec*fps),Math.ceil(v.duration*fps))
+ const {start,length}=scanRange(plax?'plax':'atria')
+ const T=single?1:sampleCount(plax?'plax':'atria',length,fps)
  const frames=[]
  v.pause();active='';scaling=false;study.ef=null;lock(true);render()
  try{
-  if(!Number.isFinite(T)||(!single&&T<(plax?30:12)))throw Error('Use a longer loop, at least '+(plax?2:1)+' seconds.')
+  if(!single&&(!Number.isFinite(v.duration)||T<(plax?30:12)))throw Error('Use a longer loop, at least '+(plax?2:1)+' seconds.')
   checkpoint(plax?'preparing PLAX':'preparing atria')
   progress(0,'Preparing model')
   const weights=plax?await rvBytes(check,f=>progress(30*f,'Checking PLAX files'),'plax'):await Promise.all([atrialBytes(),atrialBytes('atria2.bin')])
@@ -806,21 +899,26 @@ async function analyzePlane(single){
   const next={},scans={},notes=[],joint=single?-1:jointPeak(result.masks)
   for(const k of single?[chamber]:['la','ra']){
    const label=k.toUpperCase()
-   if(study[k].area?.points.length){notes.push(label+' preserved.');continue}
+   const keep=!!study[k].area?.points.length
+   if(keep&&(single||study[k].scan)){notes.push(label+' preserved.');continue}
    const scan=atrialScan(result.masks,frames,k,flip,fps)
    const viable=result.masks.map((m,i)=>scan.samples[i]?m:{})
    const i=scan.peaks[0]??(scan.samples[joint]?joint:peakArea(viable,k))
    if(!scan.samples[i]){notes.push(label+' unavailable. Try This frame or trace manually.');continue}
    if(!single)scans[k]=scan
+   if(keep){notes.push(label+' outline kept. Track available.');continue}
    next[k]=atrialDraft(scan.samples[i])
    notes.push(label+' draft at '+next[k].time.toFixed(2)+' s.')
   }
   const shared=pairedAtrialFrame(scans.la,scans.ra)
-  if(shared>=0)for(const k of ['la','ra'])next[k]=atrialDraft(scans[k].samples[shared])
+  if(shared>=0&&next.la&&next.ra)for(const k of ['la','ra'])next[k]=atrialDraft(scans[k].samples[shared])
   const target=next[chamber]||study[chamber].area
   await moveTo(target?.time??origin);check()
-  for(const k of Object.keys(next)){
-   study[k].area=next[k];study[k].scan=scans[k]
+  for(const k of Object.keys(next))study[k].area=next[k]
+  for(const k of Object.keys(scans)){
+   // A pre-existing single-frame trace remains independent of the new scan.
+   if(!next[k])study[k].area.saved=true
+   study[k].scan=scans[k]
   }
   if(target)active='area'
   study.notice=glare+(single?(target?.hinges?'Hinges estimated. ':'Check valve line. '):'')+(useCenter?'Center crop selected. ':'')+(next.la&&next.ra&&next.la.time===next.ra.time?'Both drafts at '+next.la.time.toFixed(2)+' s. Verify valve closure.':notes.join(' '))
@@ -998,11 +1096,13 @@ function radialRuler(px,w,h){
    }
   }
  }
+ if(best)best.revision=scaleRevision
  return best
 }
 
 // This is a layout assumption, not OCR. Never infer physical size from anatomy.
-function depthLadder(px,w,h){
+function depthLadder(px,w,h,evidence={}){
+ let best
  for(const threshold of [152,100,196]){
   const bits=new Uint8Array(w*h),queue=new Int32Array(w*h),blobs=[]
   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
@@ -1022,7 +1122,6 @@ function depthLadder(px,w,h){
   }
   const marks=blobs.filter(b=>b.x<w*.21||b.x>w*.79)
   if(marks.length>520)continue
-  let best
   for(const a of marks){
    if(a.y>h*.48||a.w<2||a.h>a.w)continue
    for(const b of marks){
@@ -1041,12 +1140,13 @@ function depthLadder(px,w,h){
     }
     if(count<14||major<3||labels<3||error/count>.085)continue
     const score=count+major+labels-error
-    if(!best||score>best.score)best={a,b,step:Math.hypot(dx,d),score}
+    const candidate={a,b,step:Math.hypot(dx,d),score}
+    if(best&&!compatibleScale(best,candidate)){evidence.conflict=true;return null}
+    if(!best||score>best.score)best=candidate
    }
   }
-  if(best)return best
  }
- return null
+ return best||null
 }
 function sectorSquare(px,w,h,ruler){
  // Estimate the apex from texture in the upper part of the sector. The ruler,
