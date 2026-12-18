@@ -281,15 +281,16 @@ function handlePoint(e){
 }
 function inside(p){return p.x>=0&&p.x<=c.width&&p.y>=0&&p.y<=c.height}
 function magnify(p){
- const lens=$('loupe'),g=lens.getContext('2d')
- lens.hidden=false;lens.style.left=p.x<c.width/2?'auto':'8px';lens.style.right=p.x<c.width/2?'8px':'auto'
+ const lens=$('loupe'),g=lens.getContext('2d'),b=viewer.box
+ const left=b?b.left+p.x*b.scale<b.W/2:p.x<c.width/2
+ lens.hidden=false;lens.style.left=left?'auto':'8px';lens.style.right=left?'8px':'auto'
  const d=48/fit().scale
  g.fillStyle='#000';g.fillRect(0,0,192,192)
  g.drawImage(v,p.x-d/2,p.y-d/2,d,d,0,0,192,192)
  g.strokeStyle='#74ffe0';g.lineWidth=3;g.beginPath();g.moveTo(72,96);g.lineTo(120,96);g.moveTo(96,72);g.lineTo(96,120);g.stroke()
 }
-function startTouch(e){
- if(viewer.wide||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
+function startTouch(e,fromViewer=false){
+ if((viewer.wide&&!fromViewer)||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
  const p=handlePoint(e);if(!inside(p))return
  if(saxMarks)return markSax(p)
  if(picking)return addCorner(p.x,p.y)
@@ -339,7 +340,7 @@ function startTouch(e){
   drag={point,id:e.pointerId,dx:point.x-p.x,dy:point.y-p.y,pending:grab?t:null}
   if(t.handles)Object.assign(drag,{trace:t,index,base:t.points})
  }
- c.setPointerCapture?.(e.pointerId)
+ if(!fromViewer)c.setPointerCapture?.(e.pointerId)
  magnify(drag.point);render()
 }
 function paintTrace(){

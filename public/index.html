@@ -47,6 +47,9 @@
 <button id=focusView hidden>Focus LV</button>
 <button id=zoomIn aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M5 12h14M12 5v14"/></svg></button>
 <button id=zoomOut aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M5 12h14"/></svg></button>
+<button id=railMode hidden>Pan</button>
+<button id=railAdd hidden>Add</button>
+<button id=railUndo hidden>Undo</button>
 <button id=railBorder>Hide</button>
 <button id=railSpeed>1x</button>
 <button id=railLive>Wall</button>
@@ -201,7 +204,7 @@
 <p class=notice>Deidentified clips only. Video stays on your device. Research use only. Do not use for diagnosis or treatment.</p>
 <details id=guide><summary>Measurement guide</summary>
 <p><b>LV EF</b><br>Open Range. Drag the teal ends to trim the range, or slide the center to move it. For precise edits, scrub the video, step by 20 ms, then tap Start here or End here. Loop range plays that interval. Reset restores the preset. By default, quick scan uses the last 2 seconds for ventricles and 1.8 seconds for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV. Review phase timing and both borders. The raw number can be wrong even on green.</p>
-<p><b>Focus and full screen</b><br>After tracking, the viewer centers on the selected chamber. Full frame shows the entire recording. In full screen, pinch or use + and - to zoom. Drag to pan. In the regular player, drag near a point to move it. Add point places one new point even beside an existing point. Use Undo to reverse an edit. Zoom changes only the display. Review the full image before accepting any border.</p>
+<p><b>Focus and full screen</b><br>After tracking, the viewer centers on the selected chamber. Full frame shows the entire recording. Choose a phase or Trace LA / RA, then open full screen. Pinch or use + and - to zoom. On a paused trace, tap to place a point or drag near a point and lift to commit. Tap Pan to move the image, then Trace to resume. An initial chamber crop is approximate. Live wall keeps your camera framing. Add point places one new point even beside an existing point. Use Undo to reverse an edit. Zoom changes only the display. Review the full image before accepting any border.</p>
 <p><b>Live wall</b><br>Center a deidentified A4C on the camera and tap Live wall. The model draws each contour on its own slightly delayed frame. Amber indicates a partial border. Reposition for glare or missing walls. Stop wall returns to the full camera feed. Live EF runs separately.</p>
 <p><b>LV segment motion</b><br>Tap a name to isolate that region. A4C clips the ends of the wall near the mitral valve. Tap Show hinges to check the estimated mitral attachments. A star marks partial basal measurements. Verify both ends. The EF thumbnails use the original contours. Compare beats overlays other included, unflagged pairs when available. Each curve spans its own ED to ES interval. Values show the net inward change at ES relative to ED long-axis length (A4C) or equivalent diameter (SAX). Negative means outward. Missing data leave gaps. These estimates cannot measure myocardial thickening, strain or diagnose RWMA.</p>
 <p><b>Orientation</b><br>For A4C verify the RV side. For SAX keep the same level, trace both phases, select the level and tap Orient &amp; track. Mark the anterior RV insertion, or the middle of the anterior wall at the apex. Then tap the septal wall center. Check all labels. A rotating or oblique view can mix segments.</p>

@@ -82,6 +82,16 @@
     ]
   },
   {
+    "issue": 36,
+    "owner": "Codex",
+    "title": "Check PSAX level and suggest editable LV phase outlines",
+    "files": [
+      "public/motion.js",
+      "tests/psax.test.mjs"
+    ],
+    "after": [6]
+  },
+  {
     "issue": 7,
     "owner": "Device tester",
     "title": "Verify the release candidate on an iPhone",
@@ -144,8 +154,34 @@
       "tests/phone.test.mjs",
       "tests/review.cjs"
     ],
+    "after": [24]
+  },
+  {
+    "issue": 34,
+    "owner": "Codex",
+    "title": "Guide camera framing and steadiness during preview",
+    "files": [
+      "public/app.js",
+      "tests/acquisition.test.mjs"
+    ],
     "after": [
-      24
+      28
+    ]
+  },
+  {
+    "issue": 37,
+    "owner": "Codex",
+    "title": "Stabilize live framing and support zoomed manual tracing",
+    "files": [
+      "public/viewer.js",
+      "public/chambers.js",
+      "public/style.css",
+      "public/index.html",
+      "tests/focus.test.mjs",
+      "tests/trace-zoom.test.mjs"
+    ],
+    "after": [
+      28
     ]
   },
   {
@@ -161,7 +197,8 @@
       "models/README.md"
     ],
     "after": [
-      28
+      28,
+      37
     ]
   },
   {
