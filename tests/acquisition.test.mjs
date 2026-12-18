@@ -134,6 +134,7 @@ test('phone camera hints share one row, leave all controls usable and stop outsi
     else {worker={};borderLive=state==='wall'}
     tools()
     check(!previewGuide&&!$('source').classList.contains('rating'),state)
+    if(state==='record')check(!$('source').textContent.includes('A4C'),'record all views')
     rec=worker=null;borderLive=false;tools()
     check(previewGuide&&$('source').textContent===cameraHints.wait,state+' restart')
    }

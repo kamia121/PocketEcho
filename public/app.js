@@ -1137,7 +1137,8 @@ function cameraMode(preview){
   previewGuide=null
   line.removeAttribute('role')
   line.classList.toggle('yellow',false)
-  line.textContent=stream?'Center a deidentified A4C. Stop camera discards the live session.':''
+  line.textContent=!stream?'':rec?'Stop camera discards this clip.':
+   'Center a deidentified A4C. Stop camera discards the live session.'
  }
 }
 function watch(){
