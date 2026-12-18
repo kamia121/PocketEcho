@@ -57,6 +57,8 @@ read_app_results <- function(path, arm) {
 #' @param valid_ef Length-2 range; app EF outside it is set to NA and counted as no EF.
 #' @return Tibble with difference (app minus reference) and absolute error.
 join_results <- function(reference, results, valid_ef = c(0, 100)) {
+  unknown <- setdiff(stats::na.omit(unique(results$grade)), c("green", "yellow", "red"))
+  if (length(unknown)) stop("Unexpected app grade: ", paste(unknown, collapse = ", "))
   results |>
     dplyr::inner_join(reference, by = "clip") |>
     dplyr::mutate(
@@ -65,7 +67,8 @@ join_results <- function(reference, results, valid_ef = c(0, 100)) {
       has_ef = is.finite(app_ef),
       diff = app_ef - ref_ef,
       abs_err = abs(diff),
-      grade = factor(dplyr::coalesce(grade, "none"), levels = c("green", "amber", "red", "none"))
+      # The app's grades are green, yellow and red (worker.js). Anything else would silently drop out.
+      grade = factor(dplyr::coalesce(grade, "none"), levels = c("green", "yellow", "red", "none"))
     )
 }
 
