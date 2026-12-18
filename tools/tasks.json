@@ -167,5 +167,21 @@
     "after": [
       28
     ]
+  },
+  {
+    "issue": 37,
+    "owner": "Codex",
+    "title": "Stabilize live framing and support zoomed manual tracing",
+    "files": [
+      "public/viewer.js",
+      "public/chambers.js",
+      "public/style.css",
+      "public/index.html",
+      "tests/focus.test.mjs",
+      "tests/trace-zoom.test.mjs"
+    ],
+    "after": [
+      28
+    ]
   }
 ]
