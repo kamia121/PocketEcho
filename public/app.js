@@ -329,8 +329,8 @@ document.getElementById('analyze').onclick=async()=>{
  try{
   checkpoint('reading frames');$('proc').textContent=''
   if(v.duration<1)throw Error('Use at least one second of video.')
-  const start=$('longScan').checked?0:Math.max(0,v.duration-2)
-  const T=Math.floor(Math.min(v.duration,$('longScan').checked?4:2)*50),buf=new Uint8Array(T*12544),original=new Uint8Array(buf.length)
+  const {start,length}=scanRange('lv')
+  const T=sampleCount('lv',length,50),buf=new Uint8Array(T*12544),original=new Uint8Array(buf.length)
   let baselineHot=0,blocked=false,glare=false
   const tmp=document.createElement('canvas');tmp.width=tmp.height=112
   const g=tmp.getContext('2d',{willReadFrequently:true})
@@ -485,6 +485,180 @@ function motionBox(frames,w,h){
  const box={x:left,y:top,w:Math.min(w,x+bw+pad)-left,h:Math.min(h,y+bh+pad)-top}
  return box.w*box.h<w*h*.93?box:null
 }
+// Clip selection is in source seconds. LA and RA share a scan. The other
+// models have different frame budgets, so each remembers its own interval.
+const clipRanges=new Map(),longScans=new Set()
+let rangeDrag=null,rangePaint=''
+function rangeKind(){
+ if(plane==='plax')return 'plax'
+ if(plane!=='a4c'||chamber==='rv'&&view.selectedIndex===2)return plane+'-manual'
+ return isAtrium()?'atria':chamber
+}
+function scanRange(kind=rangeKind()){
+ const duration=v.duration,long=longScans.has(kind)
+ const manual=kind.endsWith('-manual')
+ const limit=kind==='plax'?64/15:kind==='rv'?2:kind==='atria'?3:manual?duration:4
+ const max=Math.min(duration,limit),min=Math.min(max,kind==='plax'?2:manual ? .1 : 1)
+ const saved=clipRanges.get(kind)
+ const length=saved?Math.min(max,Math.max(min,saved.length)):
+  Math.min(max,long||manual||kind==='plax'?max:kind==='atria'?1.8:2)
+ const start=saved?Math.max(0,Math.min(duration-length,saved.start)):
+  long||manual||kind==='plax'?0:duration-length
+ return {kind,duration,min,max,start,length,end:Math.min(duration,start+length),loop:saved?.loop,manual}
+}
+function loopingRange(){
+ return !stream&&url&&clipRanges.get(rangeKind())?.loop===true
+}
+function clearRangeResults(kind){
+ // Keep user traces and edited contours. Only retire automatic drafts from
+ // the old scan, never measurements from another chamber or saved view.
+ if(kind==='lv'){resetAI();$('proc').textContent='';resetZoom()}
+ if(kind==='plax'){study.ef=null;study.notice=''}
+ if(kind==='atria'){
+  for(const a of [study.la,study.ra]){
+   if(a.scan&&a.area?.auto&&!a.area.undo?.length&&!a.area.saved)delete a.area
+   delete a.scan
+  }
+  study.notice=[study.la,study.ra].some(a=>a.area?.points.length)?'Saved outlines kept. Clear a saved outline to analyze that chamber again.':''
+  resetZoom()
+ }
+ if(kind==='rv'){
+  const pair=[traces.ed,traces.es]
+  if(pair.every(a=>a?.auto&&!a.undo?.length)){delete traces.ed;delete traces.es}
+  rvNotice=traces.ed||traces.es?'Saved phases kept. Clear both phases to analyze again.':''
+  resetZoom()
+ }
+}
+function showRange(clip){
+ const panel=$('clipRange')
+ panel.hidden=!clip||!Number.isFinite(v.duration)||v.duration<=0
+ panel.inert=busy||rvSaving||drawing||picking||scaling||!!saxMarks
+ if(panel.hidden){rangeDrag=null;rangePaint='';return}
+ const r=scanRange()
+ if(rangeDrag?.kind!==r.kind||panel.inert)rangeDrag=null
+ const {start,end,length,min,max,duration}=r
+ const loop=!!r.loop
+ $('longScan').checked=longScans.has(r.kind)
+ if(v.loop!==!loop)v.loop=!loop
+ const key=[r.kind,duration,start,length,loop,clipRanges.has(r.kind)].join('/')
+ if(key===rangePaint)return
+ rangePaint=key
+ const seconds=s=>s.toFixed(2)+' s'
+ $('rangeTitle').textContent=r.manual?'Playback range':'Analysis range'
+ $('rangeLength').textContent=seconds(length)
+ $('rangeReset').disabled=!clipRanges.has(r.kind)
+ $('inTime').textContent=seconds(start);$('outTime').textContent=seconds(end)
+ $('loopLabel').textContent=loop?'Loop on':'Loop range'
+ $('rangeLoop').setAttribute?.('aria-pressed',String(loop))
+ const trackEl=$('rangeTrack')
+ // Leave a minimum 44 px grip between the two 44 px handles even on long clips.
+ function inset(seconds){
+  const f=duration>length?seconds/(duration-length):0
+  return 'min('+seconds/duration*100+'%, calc('+f*100+'% - '+f*44+'px))'
+ }
+ trackEl.style?.setProperty('--from',inset(start))
+ trackEl.style?.setProperty('--to',inset(duration-end))
+ function slider(id,value,low,high,label){
+  const el=$(id)
+  for(const [k,a] of Object.entries({min:low,max:high,now:value,text:label}))
+   el.setAttribute?.('aria-value'+k,typeof a==='number'?a.toFixed(3):a)
+ }
+ slider('rangeStart',start,Math.max(0,end-max),end-min,seconds(start))
+ slider('rangeEnd',end,start+min,Math.min(duration,start+max),seconds(end))
+ slider('rangeBand',start,0,duration-length,seconds(start)+' to '+seconds(end))
+ $('rangeHint').textContent=duration<=min?'Full clip selected.':
+  'Drag ends to trim or center to move.'+(r.manual?'':' Max '+Number(max.toFixed(2))+' s.')
+}
+function adjustRange(r,part,time,mark=false){
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
+ const t=clamp(time,0,r.duration)
+ let {start,end,min,max}=r
+ if(part==='move'){
+  start=clamp(t,0,r.duration-r.length);end=start+r.length
+ }else if(part==='start'){
+  if(mark)end=clamp(end,t+min,Math.min(r.duration,t+max))
+  end=Math.min(end,r.duration)
+  start=clamp(t,Math.max(0,end-max),end-min)
+ }else{
+  if(mark)start=Math.max(0,clamp(start,Math.max(0,t-max),t-min))
+  end=clamp(t,start+min,Math.min(r.duration,start+max))
+ }
+ return {start,length:end-start,loop:!!r.loop}
+}
+function sampleCount(kind,length,fps){
+ const count=length*fps
+ return kind==='lv'||kind==='rv'?Math.floor(count+1e-8):Math.ceil(count-1e-8)
+}
+function applyRange(next,part,preset){
+ if(busy||$('clipRange').inert||!url||stream)return
+ const old=scanRange(),kind=old.kind
+ if(preset!==undefined){if(preset)longScans.add(kind);else longScans.delete(kind)}
+ if(next)clipRanges.set(kind,next)
+ else clipRanges.delete(kind)
+ const r=scanRange()
+ const changed=Math.abs(old.start-r.start)>1e-7||Math.abs(old.end-r.end)>1e-7
+ v.pause();stopFollow();active=''
+ if(changed)clearRangeResults(kind)
+ if(chamber==='lv'&&track&&r.loop){track.loop=false;wallControls()}
+ // The upper endpoint is exclusive. Preview the last sampled instant.
+ const fps=kind==='rv'?12:kind==='atria'?24:kind==='plax'?15:50
+ v.currentTime=part==='end'?r.start+Math.max(0,sampleCount(kind,r.length,fps)-1)/fps:r.start
+ render()
+}
+function initRange(){
+ const rail=$('rangeRail'),line=$('rangeTrack')
+ const parts={rangeStart:'start',rangeEnd:'end',rangeBand:'move'}
+ function point(e){
+  const box=line.getBoundingClientRect()
+  return {x:e.clientX-box.left,width:box.width}
+ }
+ rail.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||rangeDrag||$('clipRange').inert)return
+  const {x,width}=point(e)
+  if(!width)return
+  const r=scanRange(),part=parts[e.target.id]||'move'
+  rangeDrag={...r,part,id:e.pointerId,x,width,jump:!parts[e.target.id]}
+  rail.setPointerCapture?.(e.pointerId)
+ }
+ function slide(e,finish){
+  const p=rangeDrag
+  if(!p||p.id!==e.pointerId)return
+  const {x,width}=point(e)
+  if(width!==p.width||p.kind!==rangeKind()){rangeDrag=null;return}
+  if(!p.moved&&Math.abs(x-p.x)<3&&!(p.jump&&finish))return
+  p.moved=true
+  const origin=p.part==='end'?p.end:p.start
+  // Account for the minimum grip width. Limit trim sensitivity on long clips.
+  const scale=p.part==='move'?Math.max(p.duration/width,(p.duration-p.length)/(width-44)):Math.min(.05,p.duration/width)
+  const time=p.jump?x/width*p.duration-p.length/2:origin+(x-p.x)*scale
+  applyRange(adjustRange(p,p.part,Math.round(time*100)/100),p.part)
+ }
+ rail.onpointermove=e=>slide(e,false)
+ rail.onpointerup=e=>{if(rangeDrag?.id===e.pointerId){slide(e,true);rangeDrag=null}}
+ rail.onlostpointercapture=rail.onpointercancel=e=>{if(rangeDrag?.id===e.pointerId)rangeDrag=null}
+ for(const [id,part] of Object.entries(parts))$(id).onkeydown=e=>{
+  const r=scanRange(),at=part==='end'?r.end:r.start
+  const delta={ArrowLeft:-.02,ArrowRight:.02,ArrowUp:.02,ArrowDown:-.02,PageUp:.5,PageDown:-.5,Home:-Infinity,End:Infinity}[e.key]
+  if(delta===undefined)return
+  e.preventDefault();applyRange(adjustRange(r,part,at+delta),part)
+ }
+ $('markIn').onclick=()=>applyRange(adjustRange(scanRange(),'start',v.currentTime,true),'start')
+ $('markOut').onclick=()=>applyRange(adjustRange(scanRange(),'end',v.currentTime,true),'end')
+ $('rangeReset').onclick=()=>applyRange(null,'start')
+ $('rangeLoop').onclick=()=>{
+  if(busy||!url||stream||$('clipRange').inert)return
+  const r=scanRange()
+  clipRanges.set(r.kind,{start:r.start,length:r.length,loop:!r.loop})
+  if(chamber==='lv'&&track?.on){track.loop=false;wallControls()}
+  render()
+  if(!r.loop){
+   v.currentTime=r.start
+   if(v.paused)$('play').onclick()
+   else follow()
+  }
+ }
+}
+
 let track=null,refresh=null,mediaTime=null
 function stopFollow(){
  if(refresh!==null){
@@ -505,7 +679,7 @@ function wallControls(){
  $('walls').textContent=on?'Hide border':'Show border'
  $('wallButtons').hidden=!track.count
  $('wallLoop').disabled=$('wallSpeed').disabled=!on
- $('wallLoop').setAttribute?.('aria-pressed',String(on&&track.loop))
+ $('wallLoop').setAttribute?.('aria-pressed',String(on&&track.loop&&!loopingRange()))
  $('wallSpeed').textContent=(on?track.rate:1)+'x speed'
 }
 function markWall(){
@@ -547,8 +721,14 @@ function markWall(){
  ctx.restore()
 }
 function checkLoop(){
+ if(busy||v.paused||v.seeking||stream)return
+ if(loopingRange()){
+  const {start,end}=scanRange()
+  if(v.currentTime<start-.001||v.currentTime>=end){mediaTime=null;v.currentTime=start}
+  return
+ }
  if(isAtrium())return atrialLoop()
- if(!track?.on||!track.loop||busy||v.paused||v.seeking)return
+ if(!track?.on||!track.loop)return
  const m=$('motionPanel').open&&track.motion
  const start=m?motionTime(m.ed):track.start,end=m?motionTime(m.es+1):track.end
  if(v.currentTime<start-.001||v.currentTime>=end){
@@ -556,13 +736,14 @@ function checkLoop(){
  }
 }
 function follow(){
- if(refresh!==null||!(atrialCine()?.on||track?.on)||v.paused||v.ended||busy)return
+ if(refresh!==null||!(loopingRange()||atrialCine()?.on||track?.on)||v.paused||v.ended||busy)return
  checkLoop()
  const tick=(_,frame)=>{
   refresh=null
-  if(!(atrialCine()?.on||track?.on)||v.paused||busy)return
+  if(!(loopingRange()||atrialCine()?.on||track?.on)||v.paused||busy)return
   mediaTime=frame?.mediaTime??null
   checkLoop()
+  if(!atrialCine()?.on&&!track?.on){syncRail();follow();return}
   ctx.clearRect(0,0,c.width,c.height)
   if(lv){preview();cornersPreview()}
   if(isAtrium())drawAtrialReview(mediaTime??v.currentTime)
@@ -594,7 +775,7 @@ function keepTrace(r,glare=false,images){
   const center=analysis.plan.point(p,41,analysis.shifts[j]).map((v,i)=>(v+path[ends[0]][i])/2)
   frames[j]={path,center,ends,landmarks,hinges,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
  }
- track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:true,rate:1}
+ track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:!clipRanges.has('lv'),rate:1}
  track.pairs=r.beats.map(b=>apicalMotion(track,b))
  track.included=r.beats.map(b=>!b.flag)
  wallControls()
@@ -608,7 +789,10 @@ $('walls').onclick=()=>{
 }
 $('wallLoop').onclick=()=>{
  if(!track?.on)return
- track.loop=!track.loop;wallControls();checkLoop()
+ const saved=clipRanges.get(rangeKind())
+ track.loop=loopingRange()||!track.loop
+ if(saved)saved.loop=false
+ wallControls();showRange(true);checkLoop()
 }
 $('wallSpeed').onclick=()=>{
  if(!track?.on)return
@@ -626,9 +810,10 @@ $('suggest').onclick=async()=>{clearQuad();$('proc').textContent='';
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
  const g=tmp.getContext('2d',{willReadFrequently:true}),frames=[]
  try{
+  const selection=clipRanges.has('lv')?scanRange('lv'):null
   for(let t=0;t<12;t++){
    $('trackinfo').textContent='Checking motion '+(t+1)+' / 12'
-   await moveTo(t*Math.min(v.duration,2)/12)
+   await moveTo(selection?selection.start+t*selection.length/12:t*Math.min(v.duration,2)/12)
    if(token!==runId)return
    const px=frame(g,{x:0,y:0,w,h}),f=new Uint8Array(12544)
    for(let j=0;j<f.length;j++)f[j]=(px[4*j]+px[4*j+1]+px[4*j+2])/3
@@ -710,10 +895,11 @@ function tools(){
  $('wallReview').hidden=!clip||chamber!=='lv'||!track;$('wallReview').inert=busy
  $('timeline').hidden=!clip
  $('bar').hidden=!clip
+ showRange(clip)
  $('time').textContent=live?(recording?Math.min(4,(performance.now()-recordStart)/1000).toFixed(1)+' / 4 s':'Preview'):clip?v.currentTime.toFixed(2)+' s':''
  $('empty').hidden=live||!!url
  $('screen').hidden=!live&&!url
- $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy;$('scanChoice').hidden=!clip||plane!=='a4c'
+ $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy||$('clipRange').inert;$('scanChoice').hidden=!clip||plane!=='a4c'||rangeKind().endsWith('-manual')
  $('analyze').disabled=busy||!clip
  $('manual').hidden=!clip;$('chambers').hidden=!clip||plane==='plax';$('timeline').hidden=!clip
  $('livepanel').hidden=!worker||borderLive
@@ -1074,7 +1260,7 @@ function render(){
  if(track?.sax&&chamber==='lv')markWall()
  paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
 }
-function release(){cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
+function release(){clipRanges.clear();longScans.clear();rangeDrag=null;rangePaint='';cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
  stream?.getTracks().forEach(t=>t.stop());stream=null
  v.pause();v.srcObject=null;v.removeAttribute('src');v.load()
@@ -1095,16 +1281,21 @@ v.onloadeddata=async()=>{
  if(!stream&&v.duration===Infinity)v.currentTime=1e7
  render()
 }
-v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0}}
+v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0;showRange(!!url&&!!v.videoWidth)}}
 for(const event of ['play','pause','seeked','timeupdate','seeking'])v.addEventListener(event,render)
 function seek(x){if(!stream&&v.src){saxMarks=null;v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
 bar.oninput=()=>seek(+bar.value)
 $('prev').onclick=()=>seek(v.currentTime-.02)
 $('next').onclick=()=>seek(v.currentTime+.02)
-initMotion();initStudy();initViewer()
+initMotion();initStudy();initViewer();initRange()
 document.onvisibilitychange=()=>{if(document.hidden&&(pending||stream))release()}
 window.onpagehide=release
-v.onended=()=>{if(!stream&&v.loop&&!busy){v.currentTime=0;v.play().catch(()=>{})}}
+v.onended=()=>{
+ if(!stream&&url&&!busy&&(v.loop||loopingRange())){
+  v.currentTime=loopingRange()?scanRange().start:0
+  v.play().catch(()=>{})
+ }
+}
 render()
 async function offlineCheck(){
  const label=$('offline'),btn=$('verify'),bar=$('saveBar'),meter=$('meter'),sw=navigator.serviceWorker

@@ -1,4 +1,4 @@
-# PocketEcho 0.16.1
+# PocketEcho 0.17.0
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
@@ -11,6 +11,10 @@
 A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
 
 ## Phone viewer
+
+Open a clip and choose the view and chamber. Under **Analysis range**, drag the middle to move the selection or tap the track to center it. Drag either handle to trim. For fine control, pause on a frame with the video scrubber or step buttons and tap **Start here** or **End here**. Tap **Loop range** to preview the selection. Tap the analysis button to sample that interval. Looping the range takes priority over looping an LV pair. **Reset** returns to the current scan preset. The original clip stays intact.
+
+The maximum is 4 seconds for LV, 2 seconds for RV, 3 seconds for LA and RA together, and 64 frames at 15 fps for PLAX. Each remembers its own range for the current clip. Changing the range clears prior automatic drafts for that scan and keeps manually edited outlines. **Playback range** in manual views controls looping only. Single-frame tools still use the current frame.
 
 After analysis, PocketEcho frames the selected chamber using the available contours. Recorded LV motion uses one framing box across the scan, including estimated hinges when present. RV and atrial drafts also support automatic focus. Live wall uses the current LV region and returns to the camera view when the border is withheld. Without an outline, the player starts at the full frame.
 

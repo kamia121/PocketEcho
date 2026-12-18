@@ -4,7 +4,7 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.16.1</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.17.0</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section id=lab>
 <div id=empty>
@@ -62,6 +62,22 @@
 <small id=borderStatus hidden></small>
 <div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
 <input id=bar aria-label="Cine position" type=range min=0 max=1 step=.001 value=0></div>
+<div id=clipRange hidden role=group aria-label="Clip selection">
+<div id=rangeHeader><b id=rangeTitle>Analysis range</b><span id=rangeLength></span><button id=rangeReset>Reset</button></div>
+<div id=rangeRail>
+ <div id=rangeTrack>
+  <div id=rangeBand role=slider tabindex=0 aria-label="Move selected range" aria-describedby="rangeHint"></div>
+  <div id=rangeStart role=slider tabindex=0 aria-label="Range start"></div>
+  <div id=rangeEnd role=slider tabindex=0 aria-label="Range end"></div>
+ </div>
+</div>
+<div id=rangeActions>
+ <button id=markIn>Start here<span id=inTime></span></button>
+ <button id=rangeLoop aria-pressed=false><svg width=17 height=17 viewBox="0 0 24 24" fill=none stroke="currentColor" stroke-width=2 stroke-linecap=round stroke-linejoin=round aria-hidden=true><path d="M3 11V9a4 4 0 0 1 4-4h13m-3-3 3 3-3 3m4 5v2a4 4 0 0 1-4 4H4m3 3-3-3 3-3"/></svg><span id=loopLabel>Loop range</span></button>
+ <button id=markOut>End here<span id=outTime></span></button>
+</div>
+<small id=rangeHint>Drag the ends to trim or the center to move.</small>
+</div>
 <div id=atrialReview hidden>
 <canvas id=atrialCurve width=620 height=70 aria-label="Model area over time. Tap to seek. Dots mark candidate peaks."></canvas>
 <div><button id=atrialToggle>Hide track</button><button id=atrialPeak>Best peak</button><button id=atrialUse>Use frame</button></div>
@@ -127,7 +143,7 @@
 <button class=primary id=rvRun>Analyze RV FAC</button>
 <small id=rvSize></small>
 <details><summary>RV framing and orientation</summary>
-<small>Keep the RV on the left. Auto crop uses the last 2 s for portrait clips. Long scan uses the first 2 s.</small>
+<small>Keep the RV on the left. Choose up to 2 s with the range slider. Auto crop uses the start of that range.</small>
 <select id=rvBox aria-label="RV crop"><option value=auto>Auto portrait / center 80%</option><option value="0.8">Center 80%</option><option value="1">Full center square</option><option value="0.65">Center 65%</option></select>
 <label><input id=mirror type=checkbox> RV appears on the right</label></details>
 <progress class=analysis id=rvProgress max=100 aria-label="RV analysis" hidden></progress><small role=status id=rvStatus></small>
@@ -163,7 +179,7 @@
 </details><small id=installHint hidden>On iPhone, tap Share, then Add to Home Screen. Open the icon online and save the models there before going offline.</small>
 <p class=notice>Deidentified clips only. Video stays on your device. Research use only. Do not use for diagnosis or treatment.</p>
 <details id=guide><summary>Measurement guide</summary>
-<p><b>LV EF</b><br>Quick scan uses the last 2 seconds for ventricles and 1.8 seconds for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV. Review phase timing and both borders. The raw number can be wrong even on green.</p>
+<p><b>LV EF</b><br>Drag the teal ends to trim the range, or slide the center to move it. For precise edits, scrub the video, step by 20 ms, then tap Start here or End here. Loop range plays that interval. Reset restores the preset. By default, quick scan uses the last 2 seconds for ventricles and 1.8 seconds for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV. Review phase timing and both borders. The raw number can be wrong even on green.</p>
 <p><b>Focus and full screen</b><br>After tracking, the viewer centers on the selected chamber. Full frame shows the entire recording. In full screen, pinch or use + and - to zoom. Drag to pan. Use the regular player to edit a trace. Zoom changes only the display. Review the full image before accepting any border.</p>
 <p><b>Live wall</b><br>Center a deidentified A4C on the camera and tap Live wall. The model draws each contour on its own slightly delayed frame. Amber indicates a partial border. Reposition for glare or missing walls. Stop wall returns to the full camera feed. Live EF runs separately.</p>
 <p><b>LV segment motion</b><br>Tap a name to isolate that region. A4C clips the ends of the wall near the mitral valve. Tap Show hinges to check the estimated mitral attachments. A star marks partial basal measurements. Verify both ends. The EF thumbnails use the original contours. Compare beats overlays other included, unflagged pairs when available. Each curve spans its own ED to ES interval. Values show the net inward change at ES relative to ED long-axis length (A4C) or equivalent diameter (SAX). Negative means outward. Missing data leave gaps. These estimates cannot measure myocardial thickening, strain or diagnose RWMA.</p>

@@ -297,7 +297,11 @@ function initStudy(){
  }
  $('autoScale').onchange=()=>{autoScale=$('autoScale').checked;acceptedRuler=null;render()}
  $('autoFrame').onchange=()=>{study.guided=$('autoFrame').checked;render()}
- $('longScan').onchange=render
+ $('longScan').onchange=()=>{
+  if(url&&Number.isFinite(v.duration)&&!busy){
+   applyRange(null,'start',$('longScan').checked)
+  }else render()
+ }
  $('plane').onchange=changeView
  $('boxSize').onchange=()=>{study.box=$('boxSize').value;if(plane==='a4c')study.guided=$('autoFrame').checked=false;if(plane==='plax'){study.ef=null;study.notice=''}render()}
  $('autoRun').onclick=()=>analyzePlane(false)
@@ -435,11 +439,11 @@ async function analyzeRV(single){
   check();$('rvProgress').hidden=false;$('rvProgress').value=Math.round(value)
   rvNotice=Math.floor(value)+'% · '+title;$('rvStatus').textContent=rvNotice
  }
- const start=single||$('longScan').checked?0:Math.max(0,v.duration-2)
- const fps=12,T=single?1:Math.floor(Math.min(v.duration,2)*fps),flipped=$('mirror').checked
+ const {start,length}=scanRange('rv')
+ const fps=12,T=single?1:sampleCount('rv',length,fps),flipped=$('mirror').checked
  v.pause();active=single||'';scaling=false;lock(true)
  try{
-  if(!single&&(!Number.isFinite(T)||T<12))throw Error('Use a clip of at least one second.')
+  if(!single&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
   checkpoint('preparing RV');progress(0,'Preparing RV model')
   const model=await rvBytes(check,f=>progress(28*f,'Checking RV files'))
   check()
@@ -519,8 +523,8 @@ function renderPlane(t){
  $('autoFrameLabel').hidden=plax
  $('autoTitle').textContent=plax?'PLAX · LV EF':'A4C · Atrial areas'
  $('plaxValue').textContent=plax&&study.ef?'Draft LV EF '+study.ef.toFixed(1)+'%':''
- $('autoHelp').textContent=plax?'Center the entire PLAX sector. First 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
-  $('longScan').checked?'First 3 s · Review both drafts.':'Last 1.8 s · RV on left. Review both drafts.'
+ $('autoHelp').textContent=plax?'Center the entire PLAX sector. Up to 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
+  'RV on left. Review both drafts from the selected range.'
  $('autoRun').textContent=plax?(plaxReady?'Analyze PLAX EF':'Download & analyze · 63 MB'):'Analyze LA + RA'
  $('autoHere').hidden=plax;$('flipLabel').hidden=plax
  $('autoHere').disabled=busy||rvSaving||!!traces.area?.points.length||v.seeking
@@ -638,7 +642,7 @@ function atrialIndex(scan,time){
 }
 function atrialLoop(){
  const scan=atrialCine()
- if(!scan?.on||v.paused||v.seeking)return
+ if(!scan?.on||v.paused||v.seeking||clipRanges.get('atria')?.loop!==undefined)return
  if(v.currentTime<scan.start-.001||v.currentTime>=scan.start+scan.samples.length*scan.step){
   mediaTime=null;v.currentTime=scan.start
  }
@@ -702,7 +706,7 @@ function initAtrialReview(){
   const scan=atrialCine()
   if(!scan)return
   scan.on=!scan.on
-  if(scan.on){active='';atrialLoop();follow()}else stopFollow()
+  if(scan.on){active='';atrialLoop();follow()}else{stopFollow();if(loopingRange())follow()}
   render()
  }
  $('atrialPeak').onclick=()=>{
@@ -723,7 +727,7 @@ function initAtrialReview(){
   if(!scan)return
   const s=scan.samples[atrialIndex(scan,v.currentTime)]
   if(!s||!scan.on||!v.paused||v.seeking||traces.area?.undo?.length)return
-  traces.area=atrialDraft(s);study.notice=chamber.toUpperCase()+' draft updated. Review both valve lines.'
+  traces.area=atrialDraft(s);traces.area.saved=true;study.notice=chamber.toUpperCase()+' draft updated. Review both valve lines.'
   setPhase('area')
  }
 }
@@ -766,13 +770,12 @@ async function analyzePlane(single){
   study.notice=Math.floor(n)+'% · '+text;$('autoStatus').textContent=study.notice
  }
  const fps=plax?15:24,origin=v.currentTime,box=frameBox(),flip=!plax&&$('flipAtria').checked
- const windowSec=$('longScan').checked?3:1.8
- const start=plax||single||$('longScan').checked?0:Math.max(0,v.duration-windowSec)
- const T=single?1:Math.min(plax?64:Math.ceil(windowSec*fps),Math.ceil(v.duration*fps))
+ const {start,length}=scanRange(plax?'plax':'atria')
+ const T=single?1:sampleCount(plax?'plax':'atria',length,fps)
  const frames=[]
  v.pause();active='';scaling=false;study.ef=null;lock(true);render()
  try{
-  if(!Number.isFinite(T)||(!single&&T<(plax?30:12)))throw Error('Use a longer loop, at least '+(plax?2:1)+' seconds.')
+  if(!single&&(!Number.isFinite(v.duration)||T<(plax?30:12)))throw Error('Use a longer loop, at least '+(plax?2:1)+' seconds.')
   checkpoint(plax?'preparing PLAX':'preparing atria')
   progress(0,'Preparing model')
   const weights=plax?await rvBytes(check,f=>progress(30*f,'Checking PLAX files'),'plax'):await Promise.all([atrialBytes(),atrialBytes('atria2.bin')])

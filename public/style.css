@@ -204,3 +204,32 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
  #screen.cinema:has(#viewSeek[hidden]) #viewInfo{bottom:0}
 }
 #screen.cinema #viewport{touch-action:none}
+
+/* Time selection is separate from the full-clip scrubber. */
+#clipRange{margin:4px 0 10px;padding:0 9px 7px;border:1px solid #cedfe0;border-radius:15px;background:white;font-variant-numeric:tabular-nums}
+#rangeHeader{display:flex;align-items:center;gap:8px;font-size:13px}
+#rangeLength{color:var(--muted)}
+#rangeReset{margin-left:auto;min-width:44px;padding:3px 6px;min-height:44px;border:0;color:var(--teal);font-size:13px}
+#rangeRail{height:48px;display:flex;align-items:center;padding:0 44px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+#rangeTrack{position:relative;width:100%;height:28px;background:#e6efef;border-radius:5px}
+#rangeTrack [role=slider]{position:absolute;top:-10px;height:48px;display:grid;place-items:center;outline-offset:1px}
+#rangeTrack [role=slider]:focus-visible{outline:3px solid #00867c;border-radius:8px}
+#rangeBand{left:var(--from);right:var(--to);cursor:grab;background:linear-gradient(transparent 10px,#b7ede1 10px 38px,transparent 38px)}
+#rangeBand:active{cursor:grabbing}
+#rangeBand:after{content:"";width:16px;max-width:60%;height:3px;border-block:2px solid #34897e}
+#rangeStart,#rangeEnd{width:44px;cursor:ew-resize}
+#rangeStart{left:var(--from);transform:translateX(-100%)}
+#rangeEnd{right:var(--to);transform:translateX(100%)}
+#rangeStart:before,#rangeEnd:before{content:"";width:32px;height:40px;background:linear-gradient(90deg,transparent 40%,white 40% 46%,transparent 46% 54%,white 54% 60%,transparent 60%) center/100% 14px no-repeat,var(--teal)}
+#rangeStart:before{justify-self:end;border-radius:10px 3px 3px 10px}
+#rangeEnd:before{justify-self:start;border-radius:3px 10px 10px 3px}
+#rangeActions{display:grid;grid-template-columns:1fr 1.28fr 1fr;gap:5px;margin:4px 0}
+#rangeActions button{min-width:0;min-height:48px;font-size:clamp(12px,3.5vw,14px);padding:4px 1px;gap:3px;line-height:1.2}
+#markIn,#markOut{flex-direction:column}
+#markIn span,#markOut span{font-size:12px;font-weight:500;color:var(--muted)}
+#rangeLoop[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+#rangeHint{font-size:12px;text-align:center;margin:5px 0 0}
+#clipRange[inert]{opacity:.65}
+#bar{height:44px}
+#wallButtons button{min-height:44px}
+@media(max-width:355px){#rangeLoop svg{display:none}}

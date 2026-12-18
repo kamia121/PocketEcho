@@ -9,21 +9,26 @@ async function install(){
  const old=(await caches.keys()).filter(k=>k.startsWith(prefix)&&k!==key)
  const clients=(await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(c=>c.url.startsWith(home))
  const notify=(label,done)=>clients.forEach(c=>c.postMessage({kind:'pe-save',home,label,done,total:all}))
+ // Copy verified bytes, never a stream tied to another cache entry.
+ const save=(e,data,res)=>cache.put(path(e.name),new Response(data,{headers:{
+  'Content-Type':res.headers.get('Content-Type')||'application/octet-stream','X-PE-SHA':e.sum
+ }}))
  let done=0
  for(const e of entries){
   const label=e.name.endsWith('.onnx')?'Saving models':'Saving app'
   notify(label,done)
   let saved=false
   for(const k of [key,...old]){
-   let res
    try{
-    res=await (await caches.open(k)).match(path(e.name))
-    if(!res?.ok||!await valid(await res.clone().arrayBuffer(),e))continue
+    const res=await (await caches.open(k)).match(path(e.name))
+    if(!res?.ok)continue
+    const data=await res.arrayBuffer()
+    if(!await valid(data,e))continue
+    if(k!==key)await save(e,data,res)
    }catch{
-    // A failed read of a partial entry must not block a fresh download.
+    // An interrupted read or copy can still recover via a verified download.
     continue
    }
-   if(k!==key)await cache.put(path(e.name),res)
    saved=true;break
   }
   if(!saved)for(let attempt=0;attempt<3;attempt++){
@@ -32,7 +37,7 @@ async function install(){
     if(!res.ok)throw Error('Download failed')
     const data=await res.arrayBuffer()
     if(!await valid(data,e))throw Error('Integrity check failed')
-    await cache.put(path(e.name),new Response(data,{headers:{'Content-Type':res.headers.get('Content-Type')||'application/octet-stream','X-PE-SHA':e.sum}}))
+    await save(e,data,res)
     break
    }catch(err){
     if(attempt===2){notify('Could not save '+e.name,done);throw err}

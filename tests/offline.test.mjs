@@ -167,3 +167,28 @@ test('unreadable partial entry falls back to a download',async()=>{
  await retry.activate()
  await reopen('b')
 })
+
+test('an interrupted copy can recover by downloading and verifying the same asset',async()=>{
+ const {worker,caches,start,requests,reopen}=browser()
+ await start('a')
+ const open=caches.open
+ let failed=false
+ caches.open=async name=>{
+  const cache=await open(name),write=cache.put
+  cache.put=async (url,res)=>{
+   if(name===cacheKey('b')&&url===home+'model.onnx'&&!failed){
+    failed=true
+    throw Error('Interrupted copy')
+   }
+   return write(url,res)
+  }
+  return cache
+ }
+ const retry=worker('b',files('b'))
+ await retry.install()
+ assert.ok(failed)
+ assert.deepEqual(requests,['index.html','app.js','model.onnx'])
+ await reopen('a')
+ await retry.activate()
+ await reopen('b')
+})
