@@ -130,5 +130,22 @@
     "after": [
       6
     ]
+  },
+  {
+    "issue": 28,
+    "owner": "Codex",
+    "title": "Keep tracing and playback accessible on phones",
+    "files": [
+      "public/app.js",
+      "public/chambers.js",
+      "public/index.html",
+      "public/style.css",
+      "tests/range.test.mjs",
+      "tests/phone.test.mjs",
+      "tests/review.cjs"
+    ],
+    "after": [
+      24
+    ]
   }
 ]

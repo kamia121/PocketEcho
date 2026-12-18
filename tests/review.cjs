@@ -189,7 +189,7 @@ el.v.duration=1;el.bar.max=1
  el.view.selectedIndex=2;el.view.onchange()
  assert.equal(el.rvAI.hidden,true)
  el.view.selectedIndex=1;el.view.onchange()
- el.lv.onclick();el.manualLV.open=true;el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
+ el.lv.onclick();el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
  el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
  assert.match(el.result.textContent,/Manual LV EF/)
  el.rv.onclick()
@@ -315,6 +315,13 @@ el.v.duration=1;el.bar.max=1
  await el.autoHere.onclick()
  assert.equal(el.area.textContent,'LA 0.60 s')
  assert.equal(vm.runInContext('study.ra.area.time',sandbox),1.325)
+ // An existing single-frame outline should not block tracking or be replaced by it.
+ const originalLA=vmCall('study.la.area')
+ sandbox.segments=Array(5).fill(sandbox.segments[0])
+ await el.autoRun.onclick()
+ assert.equal(vmCall('study.la.area'),originalLA)
+ assert.equal(el.autoRun.textContent,'Play LA track',el.autoStatus.textContent)
+ assert.equal(vmCall('study.la.area.saved'),true)
  sandbox.testRuler=radialExample(18)
  vmCall('study.la.area.ruler=study.ra.area.ruler=testRuler;render()')
  assert.equal(el.confirmDepth.hidden,true) // manual scale has priority

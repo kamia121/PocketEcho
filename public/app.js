@@ -316,7 +316,7 @@ function drawReview(id,p,index){
 function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
  for(const id of ['suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
  $('segmentMap').inert=b;renderMap()
- $('screen').inert=b;$('manual').inert=b;tools()
+ $('quick').inert=b;$('screen').inert=b;$('manual').inert=b;tools()
 }
 document.getElementById('analyze').onclick=async()=>{
  if(busy||terminateJob||rvSaving)return
@@ -546,6 +546,7 @@ function showRange(clip){
  const seconds=s=>s.toFixed(2)+' s'
  $('rangeTitle').textContent=r.manual?'Playback range':'Analysis range'
  $('rangeLength').textContent=seconds(length)
+ $('interval').textContent=seconds(start)+' to '+seconds(end)+(loop?' · Loop':'')
  $('rangeReset').disabled=!clipRanges.has(r.kind)
  $('inTime').textContent=seconds(start);$('outTime').textContent=seconds(end)
  $('loopLabel').textContent=loop?'Loop on':'Loop range'
@@ -803,6 +804,9 @@ v.addEventListener('play',follow)
 v.addEventListener('timeupdate',checkLoop)
 v.addEventListener('seeking',()=>{mediaTime=null})
 v.addEventListener('pause',stopFollow)
+// A seek or a rapid pause/play can cancel the pending frame callback.
+v.addEventListener('playing',follow)
+v.addEventListener('seeked',follow)
 $('suggest').onclick=async()=>{clearQuad();$('proc').textContent='';
  if(stream||!v.videoWidth||!Number.isFinite(v.duration)||v.duration<1){$('light').textContent='Record or open a clip of at least one second first.';return}
  v.pause();active='';drawing=false;anchor=null;spots=[];$('crop').textContent='Crop sector';resetAI();lock(true)
@@ -900,7 +904,9 @@ function tools(){
  $('empty').hidden=live||!!url
  $('screen').hidden=!live&&!url
  $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy||$('clipRange').inert;$('scanChoice').hidden=!clip||plane!=='a4c'||rangeKind().endsWith('-manual')
- $('analyze').disabled=busy||!clip
+ $('quick').hidden=!clip
+ $('clipTitle').hidden=!url
+ $('analyze').disabled=busy||!clip||rvSaving||!!terminateJob
  $('manual').hidden=!clip;$('chambers').hidden=!clip||plane==='plax';$('timeline').hidden=!clip
  $('livepanel').hidden=!worker||borderLive
  $('clearAll').hidden=!url&&!live&&!pending
@@ -1169,7 +1175,16 @@ $('play').onclick=async()=>{
    r.start();recordStart=performance.now();tools()
    recordTick=setInterval(()=>{if(rec===r){tools();if(performance.now()-recordStart>=4000&&r.state==='recording')r.stop()}},100)
   }catch{release();$('msg').textContent='Recording unavailable. Open a local clip.'}
- }else if(v.paused&&url){saxMarks=null;active='';scaling=false;await v.play().catch(()=>{$('msg').textContent='Cannot play this format.'})}else v.pause()
+ }else if(v.paused&&url&&!busy){
+  saxMarks=null;active='';scaling=false
+  const clip=url
+  $('msg').textContent=''
+  if(v.ended||v.currentTime>=v.duration)v.currentTime=loopingRange()?scanRange().start:0
+  try{await v.play()}
+  catch(e){
+   if(clip===url&&e.name!=='AbortError')$('msg').textContent='Playback failed. Tap Play again or try H.264 MP4.'
+  }
+ }else if(!busy)v.pause()
 }
 function invalidateOptions(){
  resetAI();render()
@@ -1260,7 +1275,9 @@ function render(){
  if(track?.sax&&chamber==='lv')markWall()
  paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
 }
-function release(){clipRanges.clear();longScans.clear();rangeDrag=null;rangePaint='';cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
+function release(){
+ $('clipMenu').open=true;$('trim').open=false
+ clipRanges.clear();longScans.clear();rangeDrag=null;rangePaint='';cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
  stream?.getTracks().forEach(t=>t.stop());stream=null
  v.pause();v.srcObject=null;v.removeAttribute('src');v.load()
@@ -1268,7 +1285,7 @@ function release(){clipRanges.clear();longScans.clear();rangeDrag=null;rangePain
  bar.disabled=false;reset()
 }
 function load(blob){
- release();v.src=url=URL.createObjectURL(blob)
+ release();$('clipMenu').open=false;v.src=url=URL.createObjectURL(blob)
  $('source').textContent=''
  lv=true;$('lv').classList.toggle('on',true);$('rv').classList.toggle('on',false)
  view.selectedIndex=0;v.loop=true;render()
@@ -1293,7 +1310,7 @@ window.onpagehide=release
 v.onended=()=>{
  if(!stream&&url&&!busy&&(v.loop||loopingRange())){
   v.currentTime=loopingRange()?scanRange().start:0
-  v.play().catch(()=>{})
+  if(v.paused)$('play').onclick()
  }
 }
 render()
@@ -1327,7 +1344,7 @@ async function offlineCheck(){
    const w=reg.installing
    w?.addEventListener('statechange',()=>{
     if(w.state==='installed'&&reg.active){setTimeout(offer,50);meter.textContent='Update downloaded'}
-    if(w.state==='redundant'&&reg.active){label.textContent='Update interrupted. Current version kept.'}
+    if(w.state==='redundant'&&reg.active){label.textContent='Update interrupted. Current version kept.';$('modelSetup').open=true;$('setupState').textContent='Update interrupted'}
    })
   }
   reg.onupdatefound=watch;watch();offer()
@@ -1349,16 +1366,24 @@ async function offlineCheck(){
   bar.value=100;bar.hidden=true;meter.textContent=(info.all/1e6).toFixed(1)+' MB on device'
   label.textContent=standalone?'Ready offline':'Saved in this browser'
   $('installHint').hidden=standalone
+  $('setupState').textContent='Saved'
+  $('modelSetup').open=false
   btn.disabled=false
   btn.onclick=async()=>{
    if(busy||worker||terminateJob||rvSaving)return
    btn.disabled=true
-   try{label.textContent='Checking models...';await job(null);label.textContent='All 3 LV models ready'}
-   catch(e){label.textContent=e.message}
-   finally{btn.disabled=false}
+   $('setupState').textContent='Verifying LV...'
+   try{
+    label.textContent='Checking models...'
+    const check=job(null);render();await check
+    label.textContent='All 3 LV models ready';$('setupState').textContent='LV verified'
+   }catch(e){
+    label.textContent=e.message;$('setupState').textContent='Check failed';$('modelSetup').open=true
+   }finally{btn.disabled=false;render()}
   }
   offer()
  }catch(e){
+  $('setupState').textContent='Setup incomplete';$('modelSetup').open=true
   bar.hidden=true;meter.textContent='Connect and retry.'
   label.textContent=e.message
   btn.disabled=false;btn.textContent='Retry setup';btn.onclick=()=>location.reload()
