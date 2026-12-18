@@ -183,5 +183,22 @@
     "after": [
       28
     ]
+  },
+  {
+    "issue": 18,
+    "owner": "Codex",
+    "title": "Prototype offline echo view recognition separately from validation",
+    "files": [
+      "view-recognition/README.md",
+      "view-recognition/prepare.py",
+      "view-recognition/train.py",
+      "view-recognition/evaluate.py",
+      "view-recognition/serve.py",
+      "view-recognition/view.mjs",
+      "view-recognition/index.html",
+      "view-recognition/demo.mjs",
+      "tests/views.test.mjs"
+    ],
+    "after": []
   }
 ]
