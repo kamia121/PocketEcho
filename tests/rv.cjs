@@ -56,5 +56,20 @@ async function send(input){context.input=input;await vm.runInContext('onmessage(
  console.log('RV pair',pair.i,pair.j,'area change',100*(ed-es)/ed)
  const blank=await send({type:'rv',T:1,data:Buffer.alloc(12544)})
  assert.equal(blank.result.masks[0],null)
+ // Compact must run with the bundled v1 file alone and no dedicated bytes.
+ context.item=fs.readFileSync('dist/atria.bin')
+ const small={'compactRV.onnx':vm.runInContext('new Uint8Array(item)',context)}
+ assert.equal((await send({type:'boot',special:'compactRV',pack:small})).type,'ready',last?.message)
+ progress=0
+ const compact=await send({type:'compactRV',T:24,data:frames})
+ assert.ok(compact.result,compact.message)
+ assert.equal(progress,24)
+ const compactMasks=compact.result.masks
+ assert.ok(compactMasks.filter(m=>m?.points.length===18&&m.rim.length===90).length>=8)
+ const p=ui.pickRV(compactMasks,12)
+ assert.ok(p.i<p.j&&compactMasks[p.i].size>compactMasks[p.j].size)
+ const flat=await send({type:'compactRV',T:2,data:Buffer.concat([Buffer.alloc(12544),Buffer.alloc(12544,180)])})
+ assert.ok(flat.result.masks.length===2&&flat.result.masks.every(m=>m===null))
+ console.log('Compact RV pair and blank controls passed')
  if(process.env.FIXTURES)fs.writeFileSync(process.env.FIXTURES+'/rvtest.json',JSON.stringify(masks))
 })().catch(e=>{console.error(e);process.exitCode=1})

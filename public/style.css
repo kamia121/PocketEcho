@@ -258,6 +258,11 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #phases button{flex:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 #quick button{min-height:44px;padding:8px 6px;font-size:14px;touch-action:manipulation}
 #quick :is(#rvRun,#analyze){margin:0;font-size:15px}
+#rvChoice{display:flex;gap:5px;align-items:stretch}
+#rvChoice #rvModel{flex:0 0 43%;min-width:0;padding:6px;min-height:44px;margin:0;color:var(--teal)}
+#quick #rvChoice #rvRun{flex:1;min-width:0;padding-block:6px}
+#quick #rvSame{width:100%;margin:4px 0}
+#rvDraft{align-self:center;margin-left:auto;color:var(--teal);font-size:15px;font-weight:700}
 #quick #runBox{padding:0}
 #quick #addPoint[aria-pressed=true]{background:var(--teal);color:white}
 #quick #reset{color:#973746}
