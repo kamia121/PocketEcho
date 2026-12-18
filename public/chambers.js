@@ -4,7 +4,7 @@ const emptyStudy=()=>({lv:{},rv:{},la:{},ra:{},notice:'',box:'1',guided:true})
 const volumeMode=()=>chamber==='lv'&&plane!=='psax'
 function changeView(){
  if(busy||!url)return
- if(track?.on)$('walls').onclick()
+ stopFollow();v.playbackRate=1
  plane=$('plane').value
  study=studies[plane]??=emptyStudy()
  track=study.cine||null
@@ -25,18 +25,31 @@ function clearStudy(){
  scaleMarks=[];scaling=false;pxPerCm=0;drag=null;rvNotice=''
  $('rvStatus').textContent='';$('rvProgress').hidden=true
  $('view').selectedIndex=0;$('mirror').checked=false;$('spanCm').value='5';$('rvBox').value='auto'
- $('loupe').hidden=true;$('manualLV').open=false
+ $('loupe').hidden=true;addNext=false
 }
+let addNext=false
 function choose(key){
  if(busy||!url)return
  resetZoom()
- stopFollow();saxMarks=null;v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
+ // Keep the same media element playing. A switch does not emit another play event.
+ stopFollow();saxMarks=null;active='';drag=null;scaling=false;addNext=false
+ chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
  $('loupe').hidden=true;drawing=false;anchor=null;$('crop').textContent='Crop sector'
  if(picking)clearQuad()
- if(!lv&&track?.on)$('walls').onclick()
+ if(key!=='lv'&&track?.on){
+  track.suspended=true;track.on=false;v.playbackRate=1
+ }else if(key==='lv'&&track){
+  if(track.suspended){track.suspended=false;track.on=true}
+  v.playbackRate=track.on?track.rate:1
+  wallControls()
+ }
  if(!lv){replay(false);$('light').textContent=''}
- if(isAtrium()&&traces.area){active='area';v.currentTime=traces.area.time}
+ if(v.paused&&!track?.on){
+  const phase=isAtrium()?'area':traces.ed?'ed':'es'
+  if(traces[phase]){active=phase;v.currentTime=traces[phase].time}
+ }
  render()
+ if(!v.paused){checkLoop();follow()}
 }
 // The source image defines the calibration. CSS zoom and pan only change its display.
 let scaleGeometry='',scaleRevision=0
@@ -71,7 +84,7 @@ function setPhase(key){
  if(picking)clearQuad()
  $('crop').textContent='Crop sector'
  if(track?.on)$('walls').onclick()
- active=key
+ active=key;addNext=false
  if(traces[key])v.currentTime=traces[key].time
  else traces[key]={time:v.currentTime,points:[],undo:[],ruler:!volumeMode()?readSector().ruler:null}
  render()
@@ -106,23 +119,31 @@ function startTouch(e){
  }else{
   const t=traces[active]
   if(!t||Math.abs(t.time-v.currentTime)>.005)return
-  const nearest=t.points.map((q,i)=>({i,d:Math.hypot(p.x-q.x,p.y-q.y)*fit().scale})).sort((a,b)=>a.d-b.d)[0]
-  recordEdit(t)
+  const scale=fit().scale
+  const nearest=t.points.map((q,i)=>({i,d:Math.hypot(p.x-q.x,p.y-q.y)*scale})).sort((a,b)=>a.d-b.d)[0]
+  const radius=e.pointerType==='touch'?22:t.auto?12:8
+  const grab=!addNext&&nearest&&nearest.d<=radius
+  addNext=false
   let index
-  if(nearest&&nearest.d< (t.auto?12:8))index=nearest.i
-  else if(t.auto){
-   let best=Infinity
-   t.points.forEach((a,i)=>{
-    if(plane==='sc4'&&i===t.points.length-1)return
-    const b=t.points[(i+1)%t.points.length],u=b.x-a.x,w=b.y-a.y
-    const f=Math.min(1,Math.max(0,((p.x-a.x)*u+(p.y-a.y)*w)/(u*u+w*w||1)))
-    const d=Math.hypot(p.x-a.x-f*u,p.y-a.y-f*w)
-    if(d<best){best=d;index=i+1}
-   })
-   if(t.hinges&&index===t.points.length)t.hinges=false
-   t.points.splice(index,0,p)
-  }else{index=t.points.length;t.points.push(p)}
-  drag={point:t.points[index],id:e.pointerId}
+  if(grab)index=nearest.i
+  else{
+   recordEdit(t)
+   if(t.auto){
+    let best=Infinity
+    t.points.forEach((a,i)=>{
+     if(plane==='sc4'&&i===t.points.length-1)return
+     const b=t.points[(i+1)%t.points.length],u=b.x-a.x,w=b.y-a.y
+     const f=Math.min(1,Math.max(0,((p.x-a.x)*u+(p.y-a.y)*w)/(u*u+w*w||1)))
+     const d=Math.hypot(p.x-a.x-f*u,p.y-a.y-f*w)
+     if(d<best){best=d;index=i+1}
+    })
+    if(t.hinges&&index===t.points.length)t.hinges=false
+    t.points.splice(index,0,p)
+   }else{index=t.points.length;t.points.push(p)}
+  }
+  const point=t.points[index]
+  // Retain the finger offset so a near hit never snaps the outline to the finger.
+  drag={point,id:e.pointerId,dx:point.x-p.x,dy:point.y-p.y,pending:grab?t:null}
  }
  c.setPointerCapture?.(e.pointerId)
  magnify(drag.point);render()
@@ -155,7 +176,7 @@ function paintTrace(){
  if(!scaling&&points.length>=3){ctx.closePath();ctx.fillStyle=chamber==='ra'?'rgba(255,188,112,.1)':'rgba(80,230,215,.1)';ctx.fill()}
  ctx.stroke()
  for(const p of points){
-  ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(p.x,p.y,(drag?.point===p?5:3.3)*factor,0,Math.PI*2);ctx.fill()
+  ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(p.x,p.y,(drag?.point===p?6:4)*factor,0,Math.PI*2);ctx.fill()
  }
  if(!scaling&&t.hinges)paintHinges(points,factor)
  ctx.restore()
@@ -171,7 +192,9 @@ function renderStudy(){
   $(name+'Value').className=name==='lv'&&pair&&!valueFor('lv')?pair.grade:''
   $(name+'Value').textContent=valueFor(name)||(name==='lv'&&pair?'AI '+pair.median.toFixed(1)+'%':({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name])
  }
- $('manualLV').hidden=!lv
+ $('runBox').hidden=!lv
+ $('autoAction').hidden=$('autoPane').hidden
+ $('rvAction').hidden=!rv||!apical||sub
  $('rvPane').hidden=!rv||!apical
  $('rvAI').hidden=sub
  $('subNote').hidden=!sub
@@ -180,17 +203,19 @@ function renderStudy(){
  $('atrialSource').hidden=!atrial||!t?.alternate||scaling
  $('atrialSource').disabled=busy||v.seeking||!!t?.undo?.length
  $('atrialSource').textContent=t?.raw?'Use refined':'Model only'
- $('phases').hidden=atrial
- $('traceTools').hidden=plane==='plax'||lv&&!$('manualLV').open
+ $('phases').hidden=atrial||plane==='plax'
+ $('traceTools').hidden=plane==='plax'
  $('aiTools').hidden=!lv
  $('efContent').hidden=!lv
  $('useTiming').hidden=!pair||lv||rv
  $('useTiming').disabled=!!traces.area
  $('useTiming').textContent='Go to LV ES'+(pair?.flag?' (flagged)':'')
  $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||!rvReady
- $('rvRun').disabled=busy||rvSaving||sub||!!traces.ed?.points.length||!!traces.es?.points.length
+ $('rvRun').hidden=!!traces.ed?.points.length||!!traces.es?.points.length
+ $('rvRun').disabled=busy||rvSaving||sub||$('rvRun').hidden||!!terminateJob
  $('rvRun').textContent=rvReady?'Analyze RV FAC':'Download & analyze RV'
- $('rvSize').textContent=rvReady?'RV model saved on device':'First use downloads 79 MB over the internet.'
+ $('rvSize').hidden=rvReady||$('rvRun').hidden
+ $('rvSize').textContent='First use downloads 79 MB over the internet.'
  $('rvClear').hidden=!traces.ed&&!traces.es
  $('rvClear').disabled=busy
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
@@ -210,10 +235,14 @@ function renderStudy(){
  for(const k of ['ed','es','area']){
   const o=$(k),a=traces[k],txt=k==='area'?chamber.toUpperCase():k.toUpperCase()
   o.classList.toggle('on',active===k)
-  o.textContent=a?txt+' '+a.time.toFixed(2)+' s':k==='area'?'Trace '+txt+' here':'Set '+txt
+  o.textContent=a?txt+' '+a.time.toFixed(2)+' s':k==='area'?'Trace '+txt+' here':'Start '+txt
   o.disabled=busy||!!stream||!v.videoWidth||v.seeking||scaling
  }
  $('editRow').hidden=!t||scaling
+ if(!t||scaling||!t.points.length)addNext=false
+ $('addPoint').hidden=!t?.points.length
+ $('addPoint').setAttribute?.('aria-pressed',String(addNext))
+ $('addPoint').textContent=addNext?'Cancel add':'Add point'
  $('undo').disabled=!t?.undo?.length
  $('hint').hidden=!scaling&&!active
  $('hint').textContent=scaling?'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+t.points.length+' points':''
@@ -304,13 +333,20 @@ function initStudy(){
  }
  $('plane').onchange=changeView
  $('boxSize').onchange=()=>{study.box=$('boxSize').value;if(plane==='a4c')study.guided=$('autoFrame').checked=false;if(plane==='plax'){study.ef=null;study.notice=''}render()}
- $('autoRun').onclick=()=>analyzePlane(false)
+ $('autoRun').onclick=()=>{
+  if(!atrialCine())return analyzePlane(false)
+  const scan=traces.scan
+  scan.on=true;active='';scaling=false
+  if(!scan.samples[atrialIndex(scan,v.currentTime)])v.currentTime=scan.samples.find(Boolean).time
+  if(v.paused)return $('play').onclick()
+  checkLoop();follow();render()
+ }
  $('autoHere').onclick=()=>analyzePlane(true)
  $('fitWall').onclick=fitWall
  clearStudy()
  for(const k of modes)$(k).onclick=()=>choose(k)
  for(const k of ['ed','es','area'])$(k).onclick=()=>setPhase(k)
- $('manualLV').ontoggle=()=>{if(!$('manualLV').open&&lv)active='';render()}
+ $('addPoint').onclick=()=>{addNext=!addNext;render()}
  $('useTiming').onclick=()=>{if(lvPair)seek((lvPair.start||0)+lvPair.es/50)}
  $('scaleStart').onclick=()=>{
   saxMarks=null;v.pause();active='';scaling=!scaling
@@ -329,7 +365,13 @@ function initStudy(){
  c.onpointermove=e=>{
   if(!drag||drag.id!==e.pointerId)return
   const p=handlePoint(e)
-  if(inside(p)){Object.assign(drag.point,p);magnify(p);render()}
+  p.x+=drag.dx||0;p.y+=drag.dy||0
+  if(!inside(p))return
+  if(drag.pending){
+   if(Math.hypot(p.x-drag.point.x,p.y-drag.point.y)*fit().scale<2)return
+   recordEdit(drag.pending);drag.pending=null
+  }
+  Object.assign(drag.point,p);magnify(p);render()
  }
  c.onpointerup=c.onpointercancel=c.onlostpointercapture=()=>{drag=null;$('loupe').hidden=true;render()}
  $('undo').onclick=()=>{if(plane==='psax'&&chamber==='lv')clearSax();const t=traces[active];if(t?.undo?.length)Object.assign(t,t.undo.pop());if(t&&!t.points.length)t.auto=false;render()}
@@ -429,7 +471,7 @@ async function saveVideoModel(name){
   meter.textContent='Verifying model...'
   await job(null,null,model,name)
   meter.textContent='Verified · '+size+' on device'
- }catch(e){meter.textContent=e.message}
+ }catch(e){meter.textContent=e.message;$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
 async function analyzeRV(single){
@@ -526,9 +568,13 @@ function renderPlane(t){
  $('autoHelp').textContent=plax?'Center the entire PLAX sector. Up to 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
   'RV on left. Review both drafts from the selected range.'
  $('autoRun').textContent=plax?(plaxReady?'Analyze PLAX EF':'Download & analyze · 63 MB'):'Analyze LA + RA'
- $('autoHere').hidden=plax;$('flipLabel').hidden=plax
- $('autoHere').disabled=busy||rvSaving||!!traces.area?.points.length||v.seeking
- $('autoRun').disabled=busy||rvSaving||(!plax&&!!study.la.area?.points.length&&!!study.ra.area?.points.length)
+ $('flipLabel').hidden=plax
+ const replay=isAtrium()&&!!traces.scan
+ if(replay)$('autoRun').textContent='Play '+chamber.toUpperCase()+' track'
+ $('autoRun').hidden=replay&&!v.paused&&traces.scan.on
+ $('autoHere').hidden=plax||!!traces.area?.points.length
+ $('autoHere').disabled=busy||rvSaving||!!terminateJob||$('autoHere').hidden||v.seeking
+ $('autoRun').disabled=busy||rvSaving||!!terminateJob||scaling
  $('autoStatus').textContent=study.notice
 }
 async function atrialBytes(file='atria.bin'){
@@ -706,7 +752,11 @@ function initAtrialReview(){
   const scan=atrialCine()
   if(!scan)return
   scan.on=!scan.on
-  if(scan.on){active='';atrialLoop();follow()}else{stopFollow();if(loopingRange())follow()}
+  if(scan.on){
+   active=''
+   if(!scan.samples[atrialIndex(scan,v.currentTime)])v.currentTime=scan.samples.find(Boolean).time
+   atrialLoop();follow()
+  }else{stopFollow();if(loopingRange())follow()}
   render()
  }
  $('atrialPeak').onclick=()=>{
@@ -839,22 +889,23 @@ async function analyzePlane(single){
   const next={},scans={},notes=[],joint=single?-1:jointPeak(result.masks)
   for(const k of single?[chamber]:['la','ra']){
    const label=k.toUpperCase()
-   if(study[k].area?.points.length){notes.push(label+' preserved.');continue}
+   const keep=!!study[k].area?.points.length
+   if(keep&&(single||study[k].scan)){notes.push(label+' preserved.');continue}
    const scan=atrialScan(result.masks,frames,k,flip,fps)
    const viable=result.masks.map((m,i)=>scan.samples[i]?m:{})
    const i=scan.peaks[0]??(scan.samples[joint]?joint:peakArea(viable,k))
    if(!scan.samples[i]){notes.push(label+' unavailable. Try This frame or trace manually.');continue}
    if(!single)scans[k]=scan
+   if(keep){notes.push(label+' outline kept. Track available.');continue}
    next[k]=atrialDraft(scan.samples[i])
    notes.push(label+' draft at '+next[k].time.toFixed(2)+' s.')
   }
   const shared=pairedAtrialFrame(scans.la,scans.ra)
-  if(shared>=0)for(const k of ['la','ra'])next[k]=atrialDraft(scans[k].samples[shared])
+  if(shared>=0&&next.la&&next.ra)for(const k of ['la','ra'])next[k]=atrialDraft(scans[k].samples[shared])
   const target=next[chamber]||study[chamber].area
   await moveTo(target?.time??origin);check()
-  for(const k of Object.keys(next)){
-   study[k].area=next[k];study[k].scan=scans[k]
-  }
+  for(const k of Object.keys(next))study[k].area=next[k]
+  for(const k of Object.keys(scans))study[k].scan=scans[k]
   if(target)active='area'
   study.notice=glare+(single?(target?.hinges?'Hinges estimated. ':'Check valve line. '):'')+(useCenter?'Center crop selected. ':'')+(next.la&&next.ra&&next.la.time===next.ra.time?'Both drafts at '+next.la.time.toFixed(2)+' s. Verify valve closure.':notes.join(' '))
  }catch(e){if(id===runId)study.notice=e.message}

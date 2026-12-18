@@ -189,7 +189,7 @@ el.v.duration=1;el.bar.max=1
  el.view.selectedIndex=2;el.view.onchange()
  assert.equal(el.rvAI.hidden,true)
  el.view.selectedIndex=1;el.view.onchange()
- el.lv.onclick();el.manualLV.open=true;el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
+ el.lv.onclick();el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
  el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
  assert.match(el.result.textContent,/Manual LV EF/)
  el.rv.onclick()

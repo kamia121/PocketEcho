@@ -150,14 +150,14 @@ test('touch controls have separate 44 px targets at phone and desktop widths',as
  const dir=fs.mkdtempSync(join(tmpdir(),'pocket-echo-range-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
  const file=join(dir,'range.html')
- const fragment=read('index.html').split('<div id=clipRange hidden')[1].split('<div id=atrialReview hidden>')[0]
+ const fragment=read('index.html').split('<details id=trim>')[1].split('<div id=atrialReview hidden>')[0]
  const code=read('app.js').split('const clipRanges=new Map()')[1].split('let track=null,refresh=null')[0]
  fs.writeFileSync(file,`<!doctype html><meta charset=utf-8><iframe height=700></iframe><output></output>
  <script>
  const frame=document.querySelector('iframe'),doc=frame.contentDocument,failures=[]
  doc.open()
  doc.write(\`<!doctype html><style>${read('style.css')}</style><main><section>
- <input type=checkbox id=longScan hidden><span id=proc></span><div id=clipRange${fragment}</section></main>\`)
+ <span id=proc></span><details id=trim open>${fragment}</section></main>\`)
  doc.close()
  const $=id=>doc.getElementById(id),v={duration:120,currentTime:0,loop:true,pause(){}}
  const plane='a4c',chamber='lv',url='test',stream=null,busy=false,drawing=false,picking=false,scaling=false,saxMarks=null,rvSaving=false
@@ -195,4 +195,51 @@ test('touch controls have separate 44 px targets at phone and desktop widths',as
  const html=execFileSync(process.env.CHROME_BIN||'google-chrome',['--headless','--disable-background-networking',
   '--no-first-run','--user-data-dir='+dir,'--dump-dom',pathToFileURL(file).href],{encoding:'utf8',timeout:60000,stdio:['ignore','pipe','pipe']})
  assert.equal(html.match(/<output>(.*?)<\/output>/)?.[1],'[]')
+})
+
+test('switching chambers while playing restarts the right overlay and preserves paused phases',async()=>{
+ const {nodes:n,v,run}=fixture(4)
+ run(`
+  const outline={points:[{x:12,y:28}],time:2.4,undo:[]}
+  study.rv.es={...outline,time:1.5}
+  for(const name of ['la','ra']){
+   study[name].area=outline
+   study[name].scan={start:2.2,step:.2,on:true,peaks:[],samples:[null,{...outline,size:22},null]}
+  }
+ `)
+ await n.play.onclick()
+ n.rv.onclick();assert.equal(v.paused,false)
+ n.la.onclick();assert.equal(v.paused,false);assert.equal(typeof v.tick,'function')
+ const old=v.tick
+ n.ra.onclick();assert.notEqual(v.tick,old);assert.equal(v.paused,false)
+ n.rv.onclick();assert.equal(v.tick,null);assert.equal(v.paused,false)
+ v.pause();n.la.onclick();close(v.currentTime,2.4)
+ n.rv.onclick();assert.equal(run('active'),'es');close(v.currentTime,1.5)
+ n.ra.onclick();v.currentTime=0
+ assert.equal(n.autoRun.textContent,'Play RA track')
+ await n.autoRun.onclick()
+ close(v.currentTime,2.4);assert.equal(v.paused,false)
+ assert.equal(run('active'),'')
+ n.rv.onclick();await n.rvRun.onclick()
+ assert.match(n.rvStatus.textContent,/stop after sampling/)
+ assert.equal(n.quick.inert,false)
+ await n.play.onclick();assert.equal(v.paused,false)
+})
+
+test('near-touch drag moves one point by finger travel and a tap preserves undo',()=>{
+ const {nodes:n,run}=fixture()
+ n.rv.onclick();n.ed.onclick()
+ n.loupe.getContext=n.c.getContext;n.loupe.style={}
+ n.c.getBoundingClientRect=()=>({left:5,top:10,width:312,height:240})
+ const touch=x=>({isPrimary:true,pointerType:'touch',pointerId:1,clientX:x,clientY:60})
+ const tap=x=>{n.c.onpointerdown(touch(x));n.c.onpointerup()}
+ tap(55);tap(75)
+ assert.equal(run('traces.ed.points.length'),1)
+ assert.equal(run('traces.ed.undo.length'),1)
+ n.c.onpointerdown(touch(75));n.c.onpointermove(touch(80));n.c.onpointerup()
+ close(run('traces.ed.points[0].x'),110)
+ n.undo.onclick();close(run('traces.ed.points[0].x'),100)
+ n.addPoint.onclick();tap(60)
+ assert.equal(run('traces.ed.points.length'),2)
+ assert.equal(run('addNext'),false)
 })
