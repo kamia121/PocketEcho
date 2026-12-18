@@ -4,7 +4,7 @@
 
 <link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
 
-<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.16.0</span></header>
+<header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.16.1</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
 <main><section id=lab>
 <div id=empty>
@@ -31,7 +31,33 @@
 <button id=la>LA <span id=laValue>Area</span></button>
 <button id=ra>RA <span id=raValue>Area</span></button>
 </nav>
-<div id=screen hidden><video id=v playsinline muted loop preload=auto></video><canvas id=c></canvas><canvas id=liveView hidden aria-label="Delayed camera frame with estimated LV wall"></canvas><canvas id=loupe hidden width=192 height=192></canvas><span id=hint hidden></span></div>
+<div id=screen hidden>
+<div id=viewport>
+<div id=mediaPlane>
+<video id=v playsinline muted loop preload=auto></video><canvas id=c></canvas><canvas id=liveView hidden aria-label="Delayed camera frame with estimated LV wall"></canvas>
+</div>
+<canvas id=loupe hidden width=192 height=192></canvas><span id=hint hidden></span>
+</div>
+<div id=viewRail>
+<button id=expandView aria-label="Full screen" aria-pressed=false><svg viewBox="0 0 24 24" aria-hidden=true><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><path d="M6 6l12 12M6 18 18 6"/></svg><span>Full screen</span></button>
+<button id=focusView hidden>Focus LV</button>
+<button id=zoomIn aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M5 12h14M12 5v14"/></svg></button>
+<button id=zoomOut aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M5 12h14"/></svg></button>
+<button id=railBorder>Hide</button>
+<button id=railSpeed>1x</button>
+<button id=railLive>Wall</button>
+<button id=railStop>Stop</button>
+</div>
+<div id=viewFooter hidden>
+<div id=viewInfo></div>
+<div id=viewSeek>
+<button id=railPlay>Play</button>
+<button id=railPrev aria-label="Back 20 milliseconds"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M6 5v14M18 5 9 12l9 7z"/></svg></button>
+<input id=railBar type=range aria-label="Full screen video position" min=0 max=1 step=.001 value=0>
+<button id=railNext aria-label="Forward 20 milliseconds"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+</div>
+</div>
+</div>
 <div id=transport><div class=row id=controls><button id=play hidden>Play</button><button hidden id=startBorder>Live wall</button><button hidden id=startLive>Live A4C EF</button><small id=time></small></div>
 <small id=borderStatus hidden></small>
 <div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
@@ -138,6 +164,7 @@
 <p class=notice>Deidentified clips only. Video stays on your device. Research use only. Do not use for diagnosis or treatment.</p>
 <details id=guide><summary>Measurement guide</summary>
 <p><b>LV EF</b><br>Quick scan uses the last 2 seconds for ventricles and 1.8 seconds for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV. Review phase timing and both borders. The raw number can be wrong even on green.</p>
+<p><b>Focus and full screen</b><br>After tracking, the viewer centers on the selected chamber. Full frame shows the entire recording. In full screen, pinch or use + and - to zoom. Drag to pan. Use the regular player to edit a trace. Zoom changes only the display. Review the full image before accepting any border.</p>
 <p><b>Live wall</b><br>Center a deidentified A4C on the camera and tap Live wall. The model draws each contour on its own slightly delayed frame. Amber indicates a partial border. Reposition for glare or missing walls. Stop wall returns to the full camera feed. Live EF runs separately.</p>
 <p><b>LV segment motion</b><br>Tap a name to isolate that region. A4C clips the ends of the wall near the mitral valve. Tap Show hinges to check the estimated mitral attachments. A star marks partial basal measurements. Verify both ends. The EF thumbnails use the original contours. Compare beats overlays other included, unflagged pairs when available. Each curve spans its own ED to ES interval. Values show the net inward change at ES relative to ED long-axis length (A4C) or equivalent diameter (SAX). Negative means outward. Missing data leave gaps. These estimates cannot measure myocardial thickening, strain or diagnose RWMA.</p>
 <p><b>Orientation</b><br>For A4C verify the RV side. For SAX keep the same level, trace both phases, select the level and tap Orient &amp; track. Mark the anterior RV insertion, or the middle of the anterior wall at the apex. Then tap the septal wall center. Check all labels. A rotating or oblique view can mix segments.</p>
@@ -147,4 +174,4 @@
 </aside></main>
 <footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span><a href="https://github.com/echonet/RV" rel=noreferrer>EchoNet-RV</a> · <a href="./LICENSE-RV.md">GPL v3</a> · Noncommercial research only</span>
 <span>PLAX by Gao et al. · A4C atria trained with CardiacUDC · <a href="https://github.com/kamia121/PocketEcho/tree/main/models">Model credits and limits</a></span></footer>
-<script src="./motion.js"></script><script src="./chambers.js"></script><script src="./app.js"></script></html>
+<script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script></html>

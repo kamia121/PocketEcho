@@ -567,11 +567,12 @@ function follow(){
   if(lv){preview();cornersPreview()}
   if(isAtrium())drawAtrialReview(mediaTime??v.currentTime)
   else markWall()
-  follow()
+  syncRail();follow()
  }
  refresh=v.requestVideoFrameCallback?v.requestVideoFrameCallback(tick):requestAnimationFrame(tick)
 }
 function keepTrace(r,glare=false,images){
+ resetZoom()
  const frames=[],labels=new Map(),start=analysis.start,T=r.T,wall=r.wall
  let count=0
  for(const b of r.beats)if(!b.flag){labels.set(b.ed,'ED');labels.set(b.es,'ES')}
@@ -724,11 +725,12 @@ function tools(){
 }
 function stopLive(){meterFor('progress',null,'');
  worker?.terminate();worker=null
+ if(borderLive){viewer.live=null;resetZoom()}
  borderLive=false;$('liveView').hidden=true;$('liveView').width=1;$('borderStatus').textContent=''
  if(liveURL)URL.revokeObjectURL(liveURL)
  liveURL='';clearInterval(loopTick);clearInterval(ageTick)
  for(const id of ['liveEF','quality','age','progress'])$(id).textContent=''
- $('still').width=1;$('still').hidden=true;tools()
+ $('still').width=1;$('still').hidden=true;tools();layoutViewer()
 }
 function liveFailure(message){stopLive();$('msg').textContent=message+' Try Record 4 s.'}
 function liveStill(a,b,pair){
@@ -795,7 +797,7 @@ function beginBorder(){
  let ready=false,job=null,history=[],stamp=-1,seq=0,prior=null,shown=-Infinity,last=-Infinity
  let z,W,H,fps=0,next=0,frozen=0,recheck=0
  function clear(reason){
-  canvas.hidden=true;prior=null;status.textContent=reason
+  canvas.hidden=true;prior=null;status.textContent=reason;liveRegion(null);layoutViewer()
  }
  function reset(reason){
   history=[];seq++;frozen=0;z=null;fps=0;clear(reason)
@@ -828,8 +830,9 @@ function beginBorder(){
   canvas.hidden=false
   if(now>last&&now-last<500)fps=fps ? .8*fps+.2*1000/(now-last) : 1000/(now-last)
   else fps=0
-  last=now;shown=current.t
+  last=now;shown=current.t;liveRegion(result.path)
   status.textContent=(result.partial?'Partial LV border':'A4C wall')+' · '+(fps?fps.toFixed(1)+' fps · ':'')+Math.round(lag)+' ms delay · Research only'
+  layoutViewer()
  }
  function collect(){
   if(worker!==w||!ready)return
@@ -1060,16 +1063,18 @@ function pipeline(z){
 
 function reset(){resetAI();clearStudy();lock(false);render()}
 function fit(){
- const scale=Math.min(c.clientWidth/c.width,c.clientHeight/c.height)
- return {scale,x:(c.clientWidth-c.width*scale)/2,y:(c.clientHeight-c.height*scale)/2}
+ const rect=c.getBoundingClientRect(),W=rect.width||c.clientWidth,H=rect.height||c.clientHeight
+ const scale=Math.min(W/c.width,H/c.height)||1
+ return {scale,x:(W-c.width*scale)/2,y:(H-c.height*scale)/2}
 }
 function render(){
+ layoutViewer()
  ctx.clearRect(0,0,c.width,c.height)
  if(lv){preview();cornersPreview();markWall()}else if(plane==='a4c'&&chamber==='rv')rvPreview();else framePreview()
  if(track?.sax&&chamber==='lv')markWall()
- paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools()
+ paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
 }
-function release(){clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
+function release(){cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
  epoch++;if(rec?.state==='recording')rec.stop();rec=null
  stream?.getTracks().forEach(t=>t.stop());stream=null
  v.pause();v.srcObject=null;v.removeAttribute('src');v.load()
@@ -1096,7 +1101,7 @@ function seek(x){if(!stream&&v.src){saxMarks=null;v.pause();scaling=false;active
 bar.oninput=()=>seek(+bar.value)
 $('prev').onclick=()=>seek(v.currentTime-.02)
 $('next').onclick=()=>seek(v.currentTime+.02)
-initMotion();initStudy()
+initMotion();initStudy();initViewer()
 document.onvisibilitychange=()=>{if(document.hidden&&(pending||stream))release()}
 window.onpagehide=release
 v.onended=()=>{if(!stream&&v.loop&&!busy){v.currentTime=0;v.play().catch(()=>{})}}

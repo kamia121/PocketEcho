@@ -8,5 +8,19 @@ node_modules/
 *.raw
 .env*
 .wrangler/
-validation/package.json
-validation/package-lock.json
+
+# Local research inputs, recordings and checkpoints
+*.[Dd][Cc][Mm]
+*.[Dd][Ii][Cc][Oo][Mm]
+*.[Mm][Oo][Vv]
+*.[Mm][Pp]4
+*.pt
+*.pth
+*.bin
+*.npz
+*.npy
+*.safetensors
+*.avi
+*.webm
+*.zip
+__pycache__/

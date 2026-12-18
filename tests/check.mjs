@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const code=name=>fs.readFileSync('dist/'+name,'utf8')
 const html=code('index.html'),app=code('app.js')
-const chamberCode=code('chambers.js')+code('motion.js');new vm.Script(chamberCode)
+const chamberCode=code('viewer.js')+code('chambers.js')+code('motion.js');new vm.Script(chamberCode)
 const ids=[...html.matchAll(/ id=(\w+)/g)].map(m=>m[1])
 assert.equal(ids.length,new Set(ids).size)
 for(const [,id] of (app+chamberCode).matchAll(/\$\('([\w]+)'\)/g))assert.ok(ids.includes(id),id)
@@ -196,4 +196,27 @@ console.log('Contour displacement, raw median and review selection passed')
  assert.equal(gap[1].la,null)
  assert.equal(gap[0].la.matches+gap[2].la.matches,0)
  console.log('AV ridge geometry, weak borders, reversible matches and crop isolation passed')
+}
+
+// Portrait camera recordings have side margins in the full-frame view.
+// Horizontal and vertical magnifications must always agree.
+{
+ const ui=vm.createContext({})
+ vm.runInContext(code('viewer.js'),ui)
+ const roi=ui.extent([[190,310],[355,601],null,{x:260,y:631}])
+ const raw=ui.imageLayout(360,288,648,1152,null,null,false)
+ assert.equal(raw.width,162);assert.equal(raw.left,99);assert.equal(raw.top,0)
+ for(const [W,H] of [[360,310],[308,588],[610,316],[280,510]]){
+  const b=ui.imageLayout(W,H,648,1152,roi,null,true)
+  assert.ok(b.zoom>1&&b.zoom<=8)
+  assert.equal(b.width/648,b.height/1152)
+  assert.ok(b.left+190*b.scale>=0&&b.left+355*b.scale<=W)
+  assert.ok(b.top+310*b.scale>=0&&b.top+631*b.scale<=H)
+ }
+ ui.liveRegion([[190,310],[355,631]])
+ const box=vm.runInContext('viewer.live',ui)
+ ui.liveRegion([[215,330],[342,599]])
+ assert.equal(vm.runInContext('viewer.live',ui),box)
+ ui.liveRegion(null);assert.equal(vm.runInContext('viewer.live',ui),null)
+ console.log('Portrait letterboxing, chamber bounds and stable live focus passed')
 }

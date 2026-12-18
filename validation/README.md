@@ -6,7 +6,7 @@ The dataset is credentialed. Run everything on your own computer, keep the conve
 
 ## Requirements
 
-Node 22 or later, ffmpeg, Google Chrome, R 4.3 or later, and Playwright (`npm install --prefix validation playwright`). On macOS, pass `--channel chrome` so Chrome decodes H.264. Bundled Chromium cannot.
+Node 22 or later, ffmpeg, Google Chrome, R 4.3 or later, and Playwright installed outside the repository (`npm install -g playwright`, then `export NODE_PATH="$(npm root -g)"`). On macOS, pass `--channel chrome` so Chrome decodes H.264. Bundled Chromium cannot.
 
 ## Native arm
 

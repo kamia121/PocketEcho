@@ -99,13 +99,10 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 #autoPane[hidden]+#planeNote[hidden]+#rvPane[hidden]+#manualLV[hidden]+#traceTools #help{font-size:13px}
 #framing label,#rulerBox label{font-size:14px}
 #chambers{margin:6px 0}
-#screen video{max-height:47svh}
 @media(max-width:760px){
  header{margin:0 0 8px}
  #actions{margin-bottom:6px}
  #screen{margin:5px -5px}
- #screen video{max-height:39svh}
- #screen:has(#hint:not([hidden])) video{max-height:46svh}
  #transport{gap:3px}
  #empty svg{max-height:17svh}
  #autoPane,#rvPane{margin:6px 0;padding:12px}
@@ -165,3 +162,44 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 #mapLegend span:last-child:before{background:#e6edef}
 #mapResult{text-align:center;font-size:14px;font-weight:600;margin:8px 0;font-variant-numeric:tabular-nums}
 #segmentMap label{border-radius:12px;background:#e1f5ef;color:#075b55;font-weight:600;padding:11px;cursor:pointer}
+
+/* Video, marks and live snapshot occupy one native-aspect rectangle. */
+#viewport{position:relative;height:min(49svh,580px);overflow:hidden;isolation:isolate;background:#030b10}
+#mediaPlane{position:absolute;top:0;left:0;width:100%;height:100%}
+#screen #mediaPlane video,#mediaPlane canvas{position:absolute;inset:0;display:block;width:100%;height:100%;max-height:none;object-fit:contain}
+#viewRail{position:absolute;inset:8px 8px auto;display:flex;justify-content:space-between;align-items:center;flex-direction:row-reverse;pointer-events:none}
+#screen button{background:#10222dda;color:#f2fafc;border:1px solid #ffffff38;padding:6px 11px;font-size:12px;min-height:36px;border-radius:12px;pointer-events:auto}
+#screen button:disabled{opacity:.42}
+#screen svg{display:block;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.95;stroke-linecap:round;stroke-linejoin:round}
+#screen #focusView{color:#87f1d9}
+#screen:not(.cinema) #viewRail button:nth-child(n+3){display:none}
+#screen #expandView{gap:5px}
+#screen.cinema{position:fixed;inset:0;margin:0;height:100vh;height:100dvh;z-index:1000;background:#030b10;border-radius:0;overscroll-behavior:none;isolation:isolate}
+body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
+#screen.cinema #viewport{position:absolute;inset:env(safe-area-inset-top) calc(58px + env(safe-area-inset-right)) calc(82px + env(safe-area-inset-bottom)) env(safe-area-inset-left);height:auto}
+#screen.cinema #viewRail{inset:calc(10px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) auto;flex-direction:column;justify-content:flex-start;gap:7px;overflow-y:auto;pointer-events:auto;scrollbar-width:none}
+#screen.cinema #viewRail button{width:48px;min-height:46px;flex-shrink:0;font-size:12px;padding:4px;line-height:1.15}
+#screen.cinema #expandView span{display:none}
+#screen.cinema #expandView path:first-child,#screen:not(.cinema) #expandView path:last-child{display:none}
+#screen.cinema #expandView{background:#e2f6f4;color:#13363b}
+#screen.cinema #railStop{background:#963546}
+#screen.cinema #viewFooter{position:absolute;inset:auto calc(10px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));color:#b9d4dd;font-size:12px;font-variant-numeric:tabular-nums}
+#viewInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
+#viewSeek{display:flex;align-items:center;gap:6px;margin-top:4px}
+#viewSeek button{min-height:44px;min-width:44px;padding:5px}
+#viewSeek #railPlay{background:#76e7d0;color:#092634;min-width:62px}
+#viewSeek input{height:42px;flex:1}
+#screen.cinema:has(#viewSeek[hidden]) #viewport{bottom:calc(36px + env(safe-area-inset-bottom))}
+@media(max-width:760px){
+ #viewport{height:43svh}
+ #screen.focused:not(.cinema) #viewport{height:49svh}
+}
+@media(max-height:470px){
+ #screen.cinema #viewRail{gap:4px;bottom:calc(8px + env(safe-area-inset-bottom))}
+ #screen.cinema #viewRail button{min-height:40px}
+ #screen.cinema #viewport{bottom:calc(55px + env(safe-area-inset-bottom))}
+ #screen.cinema #viewFooter{right:calc(65px + env(safe-area-inset-right))}
+ #screen.cinema #viewInfo{position:absolute;bottom:48px;left:2px;max-width:100%;padding:0 5px;border-radius:6px;background:#041218c9}
+ #screen.cinema:has(#viewSeek[hidden]) #viewInfo{bottom:0}
+}
+#screen.cinema #viewport{touch-action:none}
