@@ -183,5 +183,19 @@
     "after": [
       28
     ]
+  },
+  {
+    "issue": 40,
+    "owner": "Codex",
+    "title": "Confirm fan depth against the scanner display",
+    "files": [
+      "public/chambers.js",
+      "public/style.css",
+      "public/index.html",
+      "tests/sector-depth.test.mjs"
+    ],
+    "after": [
+      37
+    ]
   }
 ]
