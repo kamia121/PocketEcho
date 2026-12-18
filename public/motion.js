@@ -550,6 +550,7 @@ function initMap(){
 }
 function initMotion(){
  initMap()
+ initSaxDraft()
  $('motionPanel').ontoggle=()=>{
   if(!track)return
   wallControls();render()
@@ -601,7 +602,8 @@ function clearSax(){
 }
 function saxControls(){
  const sax=plane==='psax'&&chamber==='lv'
- $('saxSetup').hidden=!sax
+ showSaxDraft(sax)
+ $('saxSetup').hidden=!sax||!!saxDraft?.pair
  if(!sax)return
  const ready=saxReady()
  $('saxStart').disabled=busy||!ready||v.seeking
@@ -667,4 +669,298 @@ async function markSax(p){
   wallControls()
  }catch(e){if(id===runId)saxNote=e.message}
  finally{if(id===runId){$('saxBar').hidden=true;lock(false);render()}}
+}
+
+// PSAX LV assistance is opt-in. Work on small, aspect-preserving grayscale
+// frames. The ring search assumes a centered short-axis LV, not a view
+// classifier. Only accepted points enter the existing manual trace editor.
+const saxDirs=Array.from({length:32},(_,i)=>[Math.cos(i*Math.PI/16),Math.sin(i*Math.PI/16)])
+function saxSample(f,x,y){
+ return f.pixels[Math.round(x)+Math.round(y)*f.w]
+}
+function saxRing(f,seed){
+ const {w,h}=f,size=Math.min(w,h),step=seed?Math.max(1,seed.r*.095):Math.max(2,size/42)
+ const x0=seed?.x??w/2,y0=seed?.y??h/2,span=seed?seed.r*.21:size*.21
+ const r0=seed?seed.r*.62:Math.max(12,size*.137),r1=seed?seed.r*1.32:size*.32
+ let best=null
+ for(let r=r0;r<=r1;r+=step*.58){
+  for(let y=y0-span;y<=y0+span;y+=step)for(let x=x0-span;x<=x0+span;x+=step){
+   if(Math.min(x,y,w-1-x,h-1-y)<1.4*r)continue
+   let strength=0,hits=0
+   for(let a=0;a<32;a+=2){
+    const dx=saxDirs[a][0]*r,dy=saxDirs[a][1]*r
+    const inner=(saxSample(f,x+.45*dx,y+.45*dy)+saxSample(f,x+.76*dx,y+.76*dy))/2
+    const outer=(saxSample(f,x+1.08*dx,y+1.08*dy)+saxSample(f,x+1.28*dx,y+1.28*dy))/2
+    const delta=outer-inner
+    strength+=Math.max(-32,Math.min(60,delta))
+    if(delta>=10)hits++
+   }
+   const score=strength/16+2*hits-(seed?8:24)*Math.hypot(x-x0,y-y0)/span-
+    (seed?9*Math.abs(r/seed.r-1):0)
+   if(hits>=10&&(!best||score>best.score))best={x,y,r,hits,score}
+  }
+ }
+ return best
+}
+function saxOutline(f,seed){
+ const ring=saxRing(f,seed)
+ if(!ring)return null
+ const {x,y,r}=ring
+ // Follow outward transitions. Missing short arcs get a local interpolation,
+ // never a whole inferred wall or a synthetic circle on a failed frame.
+ const rays=saxDirs.map(([dx,dy])=>{
+  const at=t=>saxSample(f,x+dx*t,y+dy*t)
+  let score=0,radius=0
+  for(let i=-6;i<=6;i++){
+   const t=r*(1+i*.05)
+   const edge=(at(t+.06*r)+at(t+.12*r)-at(t-.06*r)-at(t-.12*r))/2
+   const s=Math.min(90,edge)-Math.abs(i)*3
+   if(s>score){score=s;radius=t}
+  }
+  return score>=8?radius:0
+ })
+ const hits=rays.filter(Boolean).length
+ if(hits<22)return null
+ const radii=rays.map((d,i)=>{
+  const vals=[-2,-1,0,1,2].map(j=>rays[(i+j+32)%32]).filter(Boolean)
+  const m=motionMedian(vals)
+  return !m?0:d&&Math.abs(d-m)<r*.18?(m+d)/2:m
+ })
+ if(radii.includes(0))return null
+ const points=[]
+ for(let i=0;i<32;i+=2){
+  const a=(radii[(i+31)%32]+2*radii[i]+radii[(i+1)%32])/4
+  points.push({x:x+a*saxDirs[i][0],y:y+a*saxDirs[i][1]})
+ }
+ const area=points.reduce((s,p,i)=>s+p.x*points[(i+1)%16].y-p.y*points[(i+1)%16].x,0)/2
+ return {time:f.time,x,y,r,radii,points,area,hits}
+}
+// Local anatomy clues only. Look for mobile central echoes vs paired
+// peripheral projections. Static lettering can also create bright echoes.
+function saxFeatures(f,q){
+ const {x,y,r,radii}=q
+ const arcs=saxDirs.map(([dx,dy],i)=>{
+  const at=a=>saxSample(f,x+dx*radii[i]*a,y+dy*radii[i]*a)
+  return {inner:(at(.53)+at(.65)+at(.76))/3,wall:(at(1.08)+at(1.2))/2}
+ })
+ const wall=motionMedian(arcs.map(a=>a.wall))
+ let bright=0,total=0
+ for(let i=-.45;i<=.45;i+=.09)for(let j=-.45;j<=.45;j+=.09){
+  if(i*i+j*j>.21)continue
+  if(saxSample(f,x+i*r,y+j*r)>Math.max(24,wall*.65))bright++
+  total++
+ }
+ return {wall,center:bright/total,inner:arcs.map(a=>a.inner)}
+}
+function saxLevelHint(features){
+ const wall=motionMedian(features.map(s=>s.wall))
+ if(wall<22)return ''
+ const p=Array.from({length:32},(_,i)=>motionMedian(features.map(s=>s.inner[i]))/wall)
+ const peaks=[]
+ for(let i=0;i<32;i++){
+  // Require support across adjacent directions and separated local peaks.
+  if(p[i]<.60||p[i]<p[(i+31)%32]||p[i]<p[(i+1)%32])continue
+  if(p[(i+31)%32]+p[(i+1)%32]>.90)peaks.push(i)
+ }
+ const central=features.map(f=>f.center).sort((a,b)=>a-b)
+ const low=central[Math.floor(central.length*.1)],high=central[Math.floor(central.length*.9)]
+ if(high>.55&&low>.3)return ''
+ for(const i of peaks)for(const j of peaks){
+  const span=(j-i+32)%32
+  if(span<7||span>16)continue
+  const gap=Array.from({length:span-1},(_,k)=>p[(i+k+1)%32])
+  if(Math.min(...gap)<Math.min(p[i],p[j])*.7)return 'mid'
+ }
+ if(high>.16&&high-low>.10&&low<.2)return 'basal'
+ // A small dark cavity alone cannot distinguish an apical slice from
+ // foreshortening, dropout, zoom or a different chamber.
+ return ''
+}
+function saxSuggest(frames){
+ if(frames.length<12)return null
+ const {w,h}=frames[0],pixels=new Float32Array(w*h)
+ for(const f of frames){
+  if(f.w!==w||f.h!==h||f.pixels.length!==pixels.length)return null
+  for(let i=0;i<pixels.length;i++)pixels[i]+=f.pixels[i]/frames.length
+ }
+ const seed=saxRing({w,h,pixels})
+ if(!seed||seed.hits<12||seed.score<43||
+    Math.hypot(seed.x-w/2,seed.y-h/2)>.17*Math.min(w,h))return null
+ const fits=frames.map(f=>saxOutline(f,seed))
+ if(fits.filter(Boolean).length<frames.length*.70)return null
+ const area=fits.map((q,i)=>{
+  const a=fits[i-1],b=fits[i+1]
+  return a&&q&&b?(a.area+2*q.area+b.area)/4:null
+ })
+ // Start from a supported trough and walk back to the preceding maximum.
+ // Use one continuous contraction with visible filling on both sides.
+ // Rank by edge coverage, never the largest fractional area change.
+ let best=null
+ for(let s=4;s<area.length-2;s++){
+  if(!area[s]||!area[s-1]||!area[s+1]||area[s]>=area[s-1]||area[s]>area[s+1])continue
+  let d=s-1
+  while(d>1&&area[d-1]&&area[d-1]>=area[d]*.985&&fits[s].time-fits[d-1].time<=1.5)d--
+  if(!area[d-1]||area[d-1]>=area[d]||!area[s+2]||fits[s].time-fits[d].time<.12)continue
+  const part=fits.slice(d-1,s+3)
+  if(part.some((q,i)=>!q||i&&(q.time<=part[i-1].time||q.time-part[i-1].time>.11||
+    Math.abs(Math.log(q.area/part[i-1].area))>.51||
+    Math.hypot(q.x-part[i-1].x,q.y-part[i-1].y)>.34*seed.r)))continue
+  const ed=fits[d],es=fits[s]
+  if(area[s]>.91*area[d]||es.area>.94*ed.area||es.area<ed.area*.16||
+     area[s+2]<area[s]*1.04||
+     Math.hypot(ed.x-es.x,ed.y-es.y)>.32*seed.r)continue
+  const quality=Math.min(ed.hits,es.hits)+part.reduce((v,q)=>v+q.hits,0)/part.length
+  if(quality<51||best&&best.quality>=quality)continue
+  best={ed,es,quality}
+ }
+ if(!best)return null
+ const features=fits.flatMap((q,i)=>q?[saxFeatures(frames[i],q)]:[])
+ // A sweep between levels can look like contraction. If the appearance
+ // switches between supported levels, request a shorter, fixed-plane clip.
+ const levels=new Set()
+ for(let i=0;i+16<=features.length;i+=16){
+  const hint=saxLevelHint(features.slice(i,i+16))
+  if(hint)levels.add(hint)
+ }
+ const level=saxLevelHint(features)
+ if(level)levels.add(level)
+ if(levels.size>1)return {mixed:true}
+ return {...best,level}
+}
+
+let saxUI=null,saxDraft=null
+function initSaxDraft(){
+ const row=$('phases')
+ if(!row.append)return
+ function action(label,fn){
+  const b=document.createElement('button')
+  b.type='button';b.textContent=label;b.onclick=fn;b.hidden=true
+  row.append(b)
+  return b
+ }
+ const note=document.createElement('small')
+ note.setAttribute('role','status');note.hidden=true
+ // Keep the normal manual workflow in place. Only the temporary review
+ // row asks for a level. No level is preselected by the algorithm.
+ const level=$('saxLevel').cloneNode(true)
+ level.removeAttribute('id');level.hidden=true
+ level.setAttribute('aria-label','Confirm PSAX slice level')
+ level.onchange=()=>render()
+ row.after(note,level)
+ saxUI={note,level,run:action('Auto PSAX',startSaxDraft),
+  ed:action('ED',()=>previewSax('ed')),es:action('ES',()=>previewSax('es')),
+  use:action('Use pair',acceptSax),cancel:action('Cancel',()=>cancelSax(true))}
+}
+function saxVacant(){
+ return plane==='psax'&&chamber==='lv'&&!!url&&!stream&&!scaling&&!saxMarks&&
+  !traces.ed?.points.length&&!traces.es?.points.length&&!active&&!track?.sax
+}
+function sameSaxSource(d){
+ if(!d||d.owner!==traces||url!==d.source||d.id!==runId||!saxVacant())return false
+ const r=scanRange()
+ return d.start===r.start&&d.end===r.end&&d.width===v.videoWidth&&d.height===v.videoHeight
+}
+function previewSax(key){
+ const d=saxDraft
+ if(busy||!sameSaxSource(d)||!d.pair)return
+ d.phase=key;seek(d.pair[key].time)
+}
+function cancelSax(restore){
+ const d=saxDraft
+ if(busy||!d)return
+ saxDraft=null
+ if(restore&&sameSaxSource(d))seek(d.origin)
+ else render()
+}
+function acceptSax(){
+ const d=saxDraft,level=saxUI.level.value
+ if(!sameSaxSource(d)||!d.pair||!d.seen.ed||!d.seen.es||!level||busy||v.seeking||!v.paused||
+    Math.abs(v.currentTime-d.pair[d.phase].time)>.005)return
+ // Do not mix an auto-calibrated ruler from one frame into the other.
+ // Traces use native coordinates and the existing shared manual scale.
+ const {ed,es}=d.pair
+ if(!measure(ed.points,false)||!measure(es.points,false))return
+ saxDraft=null;saxNote=''
+ $('saxLevel').value=level
+ traces.ed=ed;traces.es=es
+ setPhase('ed')
+}
+function showSaxDraft(sax){
+ if(!saxUI)return
+ if(saxDraft&&!sameSaxSource(saxDraft))saxDraft=null
+ const d=saxDraft,ui=saxUI,pair=d?.pair
+ ui.run.hidden=!sax||!saxVacant()||!!pair
+ ui.run.disabled=busy||v.seeking||!Number.isFinite(v.duration)||v.readyState<2
+ $('ed').hidden=$('es').hidden=!!pair
+ ui.level.hidden=ui.use.hidden=ui.ed.hidden=ui.es.hidden=ui.cancel.hidden=!pair
+ ui.note.hidden=!d
+ if(!d)return
+ let message=d.message
+ if(pair){
+  const outline=pair[d.phase]
+  const visible=v.paused&&!v.seeking&&Math.abs(v.currentTime-outline.time)<.005
+  if(visible){
+   ctx.save();ctx.lineWidth=2/fit().scale;ctx.strokeStyle=d.phase==='ed'?'#65dfc9':'#ffba62'
+   ctx.beginPath()
+   for(const p of outline.points)ctx.lineTo(p.x,p.y)
+   ctx.closePath();ctx.stroke();ctx.restore()
+   d.seen[d.phase]=true
+  }
+  for(const key of ['ed','es']){
+   ui[key].classList.toggle('on',visible&&key===d.phase)
+   ui[key].setAttribute('aria-pressed',String(visible&&key===d.phase))
+   ui[key].disabled=busy||v.seeking
+  }
+  ui.use.disabled=!visible||!d.seen.ed||!d.seen.es||!ui.level.value||busy
+  const hint=pair.level==='mid'?'Mid (papillary)?':pair.level==='basal'?'Basal (MV)?':'Level uncertain'
+  const next=!d.seen.es?'Review ES':!d.seen.ed?'Review ED':!visible?'Return to ED or ES':
+   !ui.level.value?'Confirm level':ui.level.value!==pair.level&&pair.level?'Check level override':'Check both borders'
+  message='Draft · '+hint+' · '+next
+ }
+ if(ui.note.textContent!==message)ui.note.textContent=message
+}
+async function startSaxDraft(){
+ if(!saxVacant()||busy||v.seeking||!Number.isFinite(v.duration)||v.readyState<2)return
+ const {start,end}=scanRange()
+ const d=saxDraft={source:url,owner:traces,id:runId,start,end,origin:v.currentTime,
+  width:v.videoWidth,height:v.videoHeight,seen:{},message:'Checking PSAX'}
+ saxUI.level.value=''
+ if(end-start<.75){d.message='Select a longer range with a complete beat.';render();return}
+ // Use at most four seconds at 16 Hz inside the selected range.
+ const span=Math.min(end-start,4),from=Math.max(start,Math.min(d.origin,end-span))
+ const canvas=document.createElement('canvas'),scale=Math.min(1,192/Math.max(d.width,d.height))
+ const w=canvas.width=Math.round(d.width*scale),h=canvas.height=Math.round(d.height*scale)
+ const g=canvas.getContext('2d',{willReadFrequently:true})
+ const frames=[],n=Math.floor(span*16)
+ v.pause();lock(true)
+ try{
+  for(let i=0;i<n;i++){
+   const time=from+i/16
+   d.message='Checking PSAX · '+Math.round(100*i/n)+'%'
+   await moveTo(time)
+   if(d!==saxDraft||!sameSaxSource(d))return
+   if(!g||Math.abs(v.currentTime-time)>.025)throw Error()
+   g.drawImage(v,0,0,w,h)
+   frames.push({time,w,h,pixels:gray(g.getImageData(0,0,w,h).data)})
+  }
+  const result=saxSuggest(frames)
+  if(!result||result.mixed){
+   d.message=result?'Possible level change. Trim to one slice or trace manually.':
+    'No clear LV cycle. Check the slice, change range or trace manually.'
+   await moveTo(d.origin)
+   return
+  }
+  const trace=q=>({time:q.time,points:q.points.map(p=>({x:p.x*d.width/w,y:p.y*d.height/h})),
+   auto:true,undo:[],note:'PSAX draft · verify borders and timing'})
+  const ed=trace(result.ed),es=trace(result.es)
+  if(!ed.points.every(inside)||!es.points.every(inside)||!measure(ed.points,false)||!measure(es.points,false))throw Error()
+  await moveTo(ed.time)
+  if(d!==saxDraft||!sameSaxSource(d))return
+  d.phase='ed';d.pair={ed,es,level:result.level}
+ }catch{
+  d.message='Draft unavailable. Trace manually or try another range.'
+  if(d===saxDraft&&sameSaxSource(d))await moveTo(d.origin).catch(()=>{})
+ }finally{
+  if(d.id===runId){lock(false);render()}
+ }
 }
