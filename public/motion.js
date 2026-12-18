@@ -70,11 +70,11 @@ function apicalLimits(p,depth,image,hinges){
  // A ridge can shorten the visible arc, never extend it. Open leaflets
  // may have no coherent ridge, so geometric exclusions apply in all frames.
  let best=0,plane=null
+ const sample=(t,w)=>{
+  const x=Math.round(p[0]+dx*t+dy*w-1),y=Math.round(112-p[1]-dy*t+dx*w)
+  return x>=0&&x<112&&y>=0&&y<112?image[112*y+x]:NaN
+ }
  if(image?.length===12544){
-  const sample=(t,w)=>{
-   const x=Math.round(p[0]+dx*t+dy*w-1),y=Math.round(112-p[1]-dy*t+dx*w)
-   return x>=0&&x<112&&y>=0&&y<112?image[112*y+x]:NaN
-  }
   const span=(left-right)*length
   if(span>=8)for(let n=0;n<=14;n++)for(let r=-4;r<=4;r++){
    const level=.78+n*.02,slope=r*.08
@@ -93,9 +93,26 @@ function apicalLimits(p,depth,image,hinges){
    }
   }
  }
+ // A modest taper can resemble a turn onto a leaflet. Require an edge
+ // through the turn and continuing toward this side's current hinge.
+ // Probe along the axis at pixel spacing, never adding points to the arc.
+ const supported=(side,prev,radius,t,d)=>{
+  const hinge=hinges?.[side]
+  if(!hinge||image?.length!==12544||!Number.isFinite(hinge.t))return false
+  if(!(Math.abs(hinge.w-d)*length<=2))return false
+  const sign=side?-1:1,px=sign/length
+  const steps=Math.ceil((hinge.t-prev)*length)
+  for(let j=0;j<steps;j++){
+   const z=prev+j/length
+   const w=sign*(z<t?radius+(d-radius)*(z-prev)/(t-prev):d)
+   const inside=sample(z,w-1.5*px)
+   if(!(Math.min(sample(z,w+1.5*px),sample(z,w+3*px))-inside>12))return false
+  }
+  return true
+ }
  const ends=[]
  for(let side=0;side<2;side++){
-  let limit=0,prev=0,radius=0
+  let limit=0,prev=0,radius=0,taper=false
   for(let i=1;i<=Math.min(depth,18);i++){
    const [t,w]=coord(i,side),d=Math.abs(w)
    if(!Number.isFinite(t+d)||w*(side?-1:1)<=0)return null
@@ -104,8 +121,12 @@ function apicalLimits(p,depth,image,hinges){
    if(i>=13){
     const inward=radius-d
     // A point that turns along the annulus can still pass a step-length check.
-    if(t<prev-.012||d<.55*Math.abs(side?right:left)||
-       inward>Math.max(.024,.76*(t-prev))||t-prev>.105)break
+    if(t<prev-.012||d<.55*Math.abs(side?right:left)||t-prev>.105)break
+    if(inward>Math.max(.024,.76*(t-prev))){
+     if(taper||i<16||inward>Math.min(.055,t-prev))break
+     taper=true
+    }
+    if(taper&&(t<=prev||!supported(side,prev,radius,t,d)))break
    }
    limit=i;prev=t;radius=d
   }
