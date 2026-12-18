@@ -3,6 +3,7 @@ const prefix='pocketecho:'+home+':',key=prefix+id
 const path=name=>new URL(name,home).href
 const all=entries.reduce((n,e)=>n+e.size,0)
 const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')
+const valid=async (data,e)=>data.byteLength===e.size&&await digest(data)===e.sum
 async function install(){
  const cache=await caches.open(key)
  const old=(await caches.keys()).filter(k=>k.startsWith(prefix)&&k!==key)
@@ -14,18 +15,23 @@ async function install(){
   notify(label,done)
   let saved=false
   for(const k of [key,...old]){
-   const res=await (await caches.open(k)).match(path(e.name))
-   if(res&&await digest(await res.clone().arrayBuffer())===e.sum){
-    if(k!==key)await cache.put(path(e.name),res)
-    saved=true;break
+   let res
+   try{
+    res=await (await caches.open(k)).match(path(e.name))
+    if(!res?.ok||!await valid(await res.clone().arrayBuffer(),e))continue
+   }catch{
+    // A failed read of a partial entry must not block a fresh download.
+    continue
    }
+   if(k!==key)await cache.put(path(e.name),res)
+   saved=true;break
   }
   if(!saved)for(let attempt=0;attempt<3;attempt++){
    try{
     const res=await fetch(path(e.url),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(60000)})
     if(!res.ok)throw Error('Download failed')
     const data=await res.arrayBuffer()
-    if(data.byteLength!==e.size||await digest(data)!==e.sum)throw Error('Integrity check failed')
+    if(!await valid(data,e))throw Error('Integrity check failed')
     await cache.put(path(e.name),new Response(data,{headers:{'Content-Type':res.headers.get('Content-Type')||'application/octet-stream','X-PE-SHA':e.sum}}))
     break
    }catch(err){
@@ -39,8 +45,21 @@ async function install(){
 self.oninstall=e=>e.waitUntil(install())
 self.onactivate=e=>e.waitUntil((async()=>{
  await self.clients.claim()
- const old=(await caches.keys()).filter(k=>k.startsWith(prefix)&&k!==key)
- for(const k of old.slice(0,-1))await caches.delete(k)
+ // Cache creation order includes interrupted installs and reused builds.
+ // Record activation separately. On the first upgrade from a legacy worker
+ // we cannot identify its cache, so defer cleanup for one activation.
+ const marker='pocketecho-active:'+home
+ try{
+  const state=await caches.open(marker)
+  const previous=await (await state.match(home))?.text()
+  await state.put(home,new Response(key))
+  const names=await caches.keys()
+  if(!previous?.startsWith(prefix)||previous===key||!names.includes(previous))return
+  for(const k of names)if(k.startsWith(prefix)&&k!==key&&k!==previous)await caches.delete(k)
+ }catch{
+  // Avoid trusting a stale marker after a failed write. Cleanup is optional.
+  await caches.delete(marker).catch(()=>{})
+ }
 })())
 self.onmessage=e=>{
  if(e.data==='activate')e.waitUntil(self.skipWaiting())
