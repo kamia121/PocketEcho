@@ -82,6 +82,16 @@
     ]
   },
   {
+    "issue": 36,
+    "owner": "Codex",
+    "title": "Check PSAX level and suggest editable LV phase outlines",
+    "files": [
+      "public/motion.js",
+      "tests/psax.test.mjs"
+    ],
+    "after": [6]
+  },
+  {
     "issue": 7,
     "owner": "Device tester",
     "title": "Verify the release candidate on an iPhone",
@@ -144,8 +154,18 @@
       "tests/phone.test.mjs",
       "tests/review.cjs"
     ],
+    "after": [24]
+  },
+  {
+    "issue": 34,
+    "owner": "Codex",
+    "title": "Guide camera framing and steadiness during preview",
+    "files": [
+      "public/app.js",
+      "tests/acquisition.test.mjs"
+    ],
     "after": [
-      24
+      28
     ]
   },
   {
