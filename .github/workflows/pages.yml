@@ -2,13 +2,38 @@ name: PocketEcho Pages
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pocket-echo-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  coordination:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --test tools/*.test.mjs
+      - name: Check changed paths against the base task map
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Bootstrap only on a base that predates both coordination files.
+          if ! git cat-file -e "$BASE_SHA:tools/tasks.json" 2>/dev/null && ! git cat-file -e "$BASE_SHA:tools/scope.mjs" 2>/dev/null; then
+            echo 'Installing initial task map'
+            exit 0
+          fi
+          git show "$BASE_SHA:tools/scope.mjs" > "$RUNNER_TEMP/scope.mjs"
+          node "$RUNNER_TEMP/scope.mjs"
   build:
     runs-on: ubuntu-latest
     steps:
@@ -42,11 +67,15 @@ jobs:
           if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
           node --experimental-vm-modules tests/rv.cjs
           node --experimental-vm-modules tests/multiview.cjs
+      - run: node --test tests/*.test.mjs
+        if: hashFiles('tests/*.test.mjs') != ''
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: dist
   deploy:
-    needs: [build, inference]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [coordination, build, inference]
     permissions:
       pages: write
       id-token: write
