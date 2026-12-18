@@ -29,6 +29,7 @@ function clearStudy(){
 }
 function choose(key){
  if(busy||!url)return
+ resetZoom()
  stopFollow();saxMarks=null;v.pause();active='';drag=null;scaling=false;chamber=key;lv=key==='lv'&&plane==='a4c';traces=study[key]
  $('loupe').hidden=true;drawing=false;anchor=null;$('crop').textContent='Crop sector'
  if(picking)clearQuad()
@@ -85,7 +86,7 @@ function magnify(p){
  g.strokeStyle='#74ffe0';g.lineWidth=3;g.beginPath();g.moveTo(72,96);g.lineTo(120,96);g.moveTo(96,72);g.lineTo(96,120);g.stroke()
 }
 function startTouch(e){
- if(busy||v.seeking||!v.paused||!e.isPrimary||!url)return
+ if(viewer.wide||busy||v.seeking||!v.paused||!e.isPrimary||!url)return
  const p=handlePoint(e);if(!inside(p))return
  if(saxMarks)return markSax(p)
  if(picking)return addCorner(p.x,p.y)

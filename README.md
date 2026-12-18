@@ -1,4 +1,4 @@
-# PocketEcho 0.16.0
+# PocketEcho 0.16.1
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
@@ -9,6 +9,14 @@
 3. Record a centered view or open a short loop. Choose the matching view after recording. Live EF remains A4C only. Review the phase pairs and contours. Discard before applying a downloaded update.
 
 A and B comparisons use the original full frame and the selected corrections. The camera records a display. It does not acquire ultrasound. Single-plane raw median EF includes flagged estimates. A blank clip can yield a plausible number. The colors indicate heuristic checks of tracing geometry and agreement, never clinical accuracy. Repeated loops can falsely agree. RV FAC has an automated draft and a manual option.
+
+## Phone viewer
+
+After analysis, PocketEcho frames the selected chamber using the available contours. Recorded LV motion uses one framing box across the scan, including estimated hinges when present. RV and atrial drafts also support automatic focus. Live wall uses the current LV region and returns to the camera view when the border is withheld. Without an outline, the player starts at the full frame.
+
+Tap **Full frame** to see the original field, or **Focus LV** to center the chamber again. **Full screen** fills the browser viewport. Pinch or use the side buttons to zoom, then drag to pan. Tap **Hide** for an unobstructed comparison. Use the bottom row to play, pause, scrub or step 20 ms. Close with the top corner button or Escape. Editing is available in the regular player. Crop, perspective corners and ruler placement use the full field.
+
+Video, overlay and touch coordinates share the same native image rectangle. Viewer zoom never changes model inputs, scale calibration or EF. Focusing on a misplaced prediction can obscure context. Verify each contour in the full frame.
 
 ## Live A4C wall preview
 

@@ -12,6 +12,7 @@ const pair=(ef,flag)=>({ed:2,es:20,ef,flag,drawable:true,pointsED:Array(84).fill
 sandbox.output={ef:60,grade:'red',reason:'Review ED',passed:2,screened:59,first:1,beats:[pair(83,true),pair(58,false),pair(60,false)]}
 vm.runInContext(fs.readFileSync('dist/motion.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/chambers.js','utf8'),sandbox)
+vm.runInContext(fs.readFileSync('dist/viewer.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/app.js','utf8'),sandbox)
 vm.runInContext("load(new Blob([]));moveTo=async t=>{v.currentTime=t};job=async()=>output",sandbox)
 el.v.duration=1;el.bar.max=1
@@ -101,6 +102,49 @@ el.v.duration=1;el.bar.max=1
  sandbox.output.beats.pop()
  assert.equal(el.segName0.textContent,'14 Apical septal')
  assert.equal(el.segName5.textContent,'6 Basal anterolateral')
+ // Mimic a phone fitting a native clip inside a smaller player. The
+ // screen mapping must round-trip into the same source pixel at any zoom.
+ {
+  const vp=el.viewport,plane=el.mediaPlane
+  const original=el.c.getBoundingClientRect
+  vp.clientWidth=346;vp.clientHeight=310
+  el.c.style={};plane.style={}
+  el.c.getBoundingClientRect=()=>({
+   left:parseFloat(plane.style.left)+7,top:parseFloat(plane.style.top)+15,
+   width:parseFloat(plane.style.width),height:parseFloat(plane.style.height)
+  })
+  const verify=()=>{
+   const b=vmCall('viewer.box')
+   assert.ok(Math.abs(b.width/b.height-624/480)<1e-8)
+   const p=sandbox.handlePoint({clientX:7+b.left+321*b.scale,clientY:15+b.top+231*b.scale})
+   assert.ok(Math.abs(p.x-321)<1e-6&&Math.abs(p.y-231)<1e-6)
+   return b
+  }
+  const before=vmCall('JSON.stringify(track.frames[2].path)')
+  sandbox.render()
+  assert.ok(verify().zoom>1)
+  el.focusView.onclick()
+  assert.equal(verify().zoom,1)
+  el.focusView.onclick();el.expandView.onclick()
+  assert.equal(vmCall('viewer.wide'),true)
+  const firstZoom=verify().zoom
+  vp.onpointerdown({pointerId:1,clientX:110,clientY:155})
+  vp.onpointerdown({pointerId:2,clientX:210,clientY:155})
+  vp.onpointermove({pointerId:2,clientX:250,clientY:155})
+  assert.ok(verify().zoom>firstZoom)
+  vp.onpointerup({pointerId:2})
+  vp.onpointermove({pointerId:1,clientX:100,clientY:155})
+  vp.onpointerup({pointerId:1})
+  vp.clientWidth=618;vp.clientHeight=292;sandbox.render();verify()
+  el.railBorder.onclick();assert.equal(el.c.style.visibility,'hidden')
+  el.expandView.onclick();assert.equal(el.c.style.visibility,'')
+  assert.equal(vmCall('JSON.stringify(track.frames[2].path)'),before)
+  assert.equal(vmCall('viewer.wide'),false)
+  vmCall('scaling=true');sandbox.render();assert.equal(verify().zoom,1)
+  vmCall('scaling=false')
+  el.c.getBoundingClientRect=original;delete plane.style
+ }
+ console.log('Shared image geometry, zoom, pan, rotation and native touch coordinates passed')
  el.toggleHinges.onclick()
  assert.equal(vmCall('track.hinges'),true)
  el.bullseye.getContext=el.c.getContext

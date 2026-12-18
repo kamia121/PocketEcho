@@ -424,11 +424,12 @@ function paintSegments(frame,j,k){
    const [x,y]=piece[Math.floor(piece.length/2)]
    const [cx,cy]=frame.center
    const len=Math.hypot(x-cx,y-cy)||1
-   const u=Math.max(10*k,Math.min(c.width-10*k,x+14*k*(x-cx)/len))
-   const w=Math.max(10*k,Math.min(c.height-10*k,y+14*k*(y-cy)/len))
-   ctx.fillStyle='#092432';ctx.beginPath();ctx.arc(u,w,8*k,0,2*Math.PI);ctx.fill()
+   const radius=viewer.wide?11:8
+   const u=Math.max((radius+2)*k,Math.min(c.width-(radius+2)*k,x+(radius+6)*k*(x-cx)/len))
+   const w=Math.max((radius+2)*k,Math.min(c.height-(radius+2)*k,y+(radius+6)*k*(y-cy)/len))
+   ctx.fillStyle='#092432';ctx.beginPath();ctx.arc(u,w,radius*k,0,2*Math.PI);ctx.fill()
    ctx.fillStyle=valid?motionColors[i]:'#dee5ea';ctx.textAlign='center';ctx.textBaseline='middle'
-   ctx.font='bold '+(10*k)+'px sans-serif'
+   ctx.font='bold '+((radius+2)*k)+'px sans-serif'
    ctx.fillText(String(m.ids[track.flip?(i^1):i]),u,w)
   }
  })
