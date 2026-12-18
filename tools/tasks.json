@@ -50,6 +50,17 @@
     "after": []
   },
   {
+    "issue": 15,
+    "owner": "Codex",
+    "title": "Keep the LV playback status on one line",
+    "files": [
+      "public/style.css",
+      "public/index.html",
+      "tests/playback-status.test.mjs"
+    ],
+    "after": []
+  },
+  {
     "issue": 6,
     "owner": "Integrator",
     "title": "Integrate the reviewed changes and run cross-feature regressions",
@@ -66,7 +77,8 @@
       2,
       3,
       4,
-      5
+      5,
+      15
     ]
   },
   {
