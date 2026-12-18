@@ -398,6 +398,46 @@ async function startModels(special){
   return m
  }catch(e){for(const session of Object.values(m))await session.release();throw e}
 }
+// Only the live border request pads future slots with copies of the current
+// frame. Inspect the real history backwards and stop at the last discontinuity.
+function liveHistoryStart(data,now){
+ const size=112*112
+ let moving=false,start=now
+ for(let t=now;t>=0;t--){
+  const base=t*size
+  let sum=0,squares=0,change=0,jumps=0,glare=false
+  // Sample every other pixel in 144 tiles of 8 by 8 pixels.
+  // Ignore the outer margin where fixed labels can survive a signal dropout.
+  for(let y=8;y<104;y+=8)for(let x=8;x<104;x+=8){
+   let value=0,newer=0,hot=0
+   for(let row=0;row<8;row+=2){
+    const k=base+(y+row)*112+x
+    for(let i=k;i<k+8;i+=2){
+     const a=data[i]
+     value+=a
+     if(a>=245)hot++
+     if(t<now){
+      const b=data[i+size]
+      change+=a>b?a-b:b-a;newer+=b
+     }
+    }
+   }
+   if(hot>=8)glare=true
+   if(t<now&&Math.abs(value-newer)>16*36)jumps++
+   sum+=value;squares+=value*value
+  }
+  // Block means suppress isolated speckle. These thresholds are preview
+  // heuristics, not a clinical quality score.
+  if(glare||squares/144-(sum/144)**2<(16*4)**2)break
+  if(t<now){
+   if(jumps>=36||change>48*48*30)break
+   if(change>48*48*.5)moving=true
+   if(now-t>=3&&!moving)return -1
+  }
+  start=t
+ }
+ return moving?start:-1
+}
 let models
 self.onmessage=async({data:d})=>{
  try{
@@ -410,7 +450,17 @@ self.onmessage=async({data:d})=>{
   if(d.type==='border'){
    const offsets=config.frametracer_offsets
    if(data.length!==offsets.length*12544)throw Error('Incomplete wall preview.')
-   const x=Float32Array.from(data,v=>v/255),session=models.frametracer
+   const now=offsets.indexOf(0),start=liveHistoryStart(data,now)
+   if(start<0){
+    const points=new Float32Array(84)
+    self.postMessage({type:'border',seq,points,depth:0},[points.buffer])
+    return
+   }
+   // Replicate the earliest supported sample instead of feeding a prior scene
+   // to FrameTracer. No history is retained between requests or camera resets.
+   const x=new Float32Array(data.length),session=models.frametracer
+   for(let i=start*12544;i<x.length;i++)x[i]=data[i]/255
+   for(let i=0;i<start;i++)x.copyWithin(i*12544,start*12544,(start+1)*12544)
    const out=await session.run({[session.inputNames[0]]:new ort.Tensor('float32',x,[1,offsets.length,112,112])})
    const points=out.points.data.slice(),depth=wallGeometry(points)
    self.postMessage({type:'border',seq,points,depth},[points.buffer])
