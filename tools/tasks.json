@@ -144,8 +144,18 @@
       "tests/phone.test.mjs",
       "tests/review.cjs"
     ],
+    "after": [24]
+  },
+  {
+    "issue": 34,
+    "owner": "Codex",
+    "title": "Guide camera framing and steadiness during preview",
+    "files": [
+      "public/app.js",
+      "tests/acquisition.test.mjs"
+    ],
     "after": [
-      24
+      28
     ]
   }
 ]
