@@ -2,6 +2,14 @@
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
+[Help improve PocketEcho](CONTRIBUTING.md) with reproducible feedback and code. Do not submit patient data.
+
+## Full-screen measurement review
+
+Open a recorded loop, analyze it and choose **Full screen**. The EF number carries the original quality flag. Green means consistency, yellow means limited agreement and red means unreliable. This does not establish clinical accuracy. Manual measurements have no automatic reliability grade. Use **Stats** to hide the readouts. Use **Hide** for the original image.
+
+Available calibrated LV volumes are shown for the current beat or the labeled selected beat. Recorded EF is the interval median unless manually traced. RV FAC and atrial areas appear when available. Segment identifiers follow the moving contour during supported contraction intervals. The legend reports displacement relative to the end-diastolic long axis (A4C) or equivalent diameter (SAX). A dash indicates a gap. The asterisk marks partial basal support. Turn off the separate edge check for the segment display. No wall-motion diagnosis, strain measurement or clinical recommendation is provided.
+
 ## One address for all versions
 
 Bookmark [the PocketEcho homepage](https://kamia121.github.io/PocketEcho/). Choose **Fellows · RC 1** for the full candidate, **Teaching** for POCUS practice, or **Blinded study** for paired rehearsal. The original camera and clip controls remain below. Close the camera or discard the clip to see the shortcuts again. Open each viewer online once and check it offline before use. If an older installation still shows the original home screen, finish any active review and tap **Update available · Reload**.
@@ -52,13 +60,19 @@ RV and PLAX downloads show progress per part, reject mismatched files and retry 
 
 ## EF after tracing
 
-The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 waits for both phases and uses its existing quality checks. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.
+The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 shows the raw EF percentage even when checks fail. **Unreliable** flags a value for teaching review. This does not relax the checks for stroke volume. Blank, frozen or unusable inputs with no valid result remain unavailable. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.
 
 ## Live A4C EF
 
-In the original viewer or RC 1, choose **Camera → Live A4C EF**. After the first complete three-second window is processed, the camera shows the raw estimate and time since that window ended, including in full screen. **Updating** means a new window is processing. **Reacquiring** means the frame stream was interrupted and the buffer restarted. Neither resets the age of the displayed result. **Limited** indicates limited agreement. **Check view** replaces the camera number on unreliable results. Inspect the detailed warnings below the camera.
+In the original viewer or RC 1, choose **Camera → Live A4C EF**. After the first complete three-second window is processed, the camera shows the raw estimate and time since that window ended, including in full screen. **Updating** means a new window is processing. **Reacquiring** means the frame stream was interrupted and the buffer restarted. Neither resets the age of the displayed result. **Limited** indicates limited agreement. **Unreliable · Raw** accompanies a flagged estimate. It cannot carry over beyond the live expiry. Inspect the detailed warnings below the camera.
 
 The live estimate expires 15 seconds after the end of its source window. If processing is slow, a previously displayed green or yellow result can remain labeled **Previous · Not live** during the immediately following analysis, for at most 15 seconds from receipt. Its age always refers to the original camera window. A delayed result arriving over 15 seconds after its own window is rejected. Changing scenes or camera dimensions, a pause over half a second, failed processing or stopping Live EF clears the camera estimate. The readout is for teaching only. It does not calculate EF from individual camera frames. No changes to recorded analysis, models or study capture.
+
+## Fast LV area preview
+
+**Camera → Live wall** uses the existing FrameTracer preview. A dashed line closes the two supported wall ends. The number compares the current two-dimensional area to the largest recent matched area, using up to 1.5 seconds of accepted frames. The same depth indices are used for every outline in the comparison. Tracking loss or an interruption clears the reference. The first values use a shorter history and can miss true maximal filling. The midpoint mark is a visual guide only, without a diagnostic cutoff.
+
+In full-screen recorded playback, the area change is relative to the identified end-diastolic frame during each supported contraction. Both area displays depend on the available wall arc and on camera position. Neither is a volume measurement or a replacement for EF. Use **Live A4C EF** or the recorded trace for the separate single-plane Simpson estimate.
 
 ## Live A4C wall preview
 

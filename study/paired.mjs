@@ -231,7 +231,7 @@ async function processInput(sampled,base){
  try{
   const res=await request({type:'recorded',T:sampled.T,data:sampled.data})
   const outcome=summarize(res.result,sampled.glare,model,build)
-  const preview=outcome.status==='scored'&&outcome.reportable?snapshot(res.result,sampled):null
+  const preview=outcome.status==='scored'?snapshot(res.result,sampled,outcome.reportable):null
   sampled.data.fill(0)
   const framing=base.source==='fixed'?'prepared':monitor.checked?'monitor':'square'
   await finish({...base,framing,sampledFrames:sampled.T,...outcome},preview)

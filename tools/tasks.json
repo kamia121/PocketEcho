@@ -333,5 +333,38 @@
     "after": [
       56
     ]
+  },
+  {
+    "issue": 59,
+    "owner": "Integrator",
+    "title": "Display graded EF, available full-screen values and segment motion",
+    "files": [
+      "public/app.js",
+      "public/chambers.js",
+      "public/depth.js",
+      "README.md",
+      "rc/README.md",
+      "rc/rc.mjs",
+      "study/README.md",
+      "study/index.html",
+      "study/paired.mjs",
+      "study/review.mjs",
+      "study/style.css",
+      "study/visual.mjs",
+      "tests/live-ef.test.mjs",
+      "tests/depth.test.mjs",
+      "tools/build-rc.mjs",
+      "tools/build-study.mjs",
+      "public/style.css",
+      "public/index.html",
+      "public/viewer.js",
+      "public/motion.js",
+      "CONTRIBUTING.md",
+      "tests/wide-values.test.mjs"
+    ],
+    "after": [
+      36,
+      57
+    ]
   }
 ]

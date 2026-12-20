@@ -15,13 +15,19 @@ export function captureFrame(ctx,video,monitor){
 
 // Only retain a representative pair of small frames in the current tab.
 // Never include images or unsealed metrics in an export or in browser storage.
-export function snapshot(r,sampled){
+export function snapshot(r,sampled,reportable=true){
+ const text=PocketDepth.efText(r)
+ if(!text||r.T!==sampled.T||!Array.isArray(r.beats))return null
  const beats=usable(r,sampled.glare)
- if(!beats.length||beats.length!==r.beats.length||r.T!==sampled.T)return null
- const chosen=beats[r.first]||beats[0]
+ const ok=reportable&&beats.length>0&&beats.length===r.beats.length
+ const displayable=ok?beats:r.beats.filter(b=>b?.drawable&&Number.isInteger(b.ed)&&Number.isInteger(b.es)&&
+   b.ed>=0&&b.ed<b.es&&b.es<r.T&&[b.pointsED,b.pointsES].every(p=>p?.length===84&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=112)))
+ const chosen=displayable.includes(r.beats[r.first])?r.beats[r.first]:displayable[0]
+ if(!chosen)return {text,ok:false,displayable:[]}
+
  const take=i=>sampled.data.slice(12544*i,12544*(i+1))
  const {ef,grade,T,passed}=r
- return {summary:{ef,grade,T,passed,beats},chosen,ED:take(chosen.ed),ES:take(chosen.es)}
+ return {text,ok,displayable,summary:{ef,grade,T,passed,beats},chosen,ED:take(chosen.ed),ES:take(chosen.es)}
 }
 export function pairReady(records,build,code,session){
  return ['file','cam'].every(arm=>records.some(({meta:m})=>m.build===build&&m.code===code&&
@@ -89,6 +95,10 @@ export function showArm(box,title,item){
  box.append(section)
  section.append(el('h2',title))
  if(!item){section.append(el('p','Unavailable · Check acquisition or tracing quality.'));return}
+ const label=el('p',item.text+(item.ok?' · Single-plane median · '+item.summary.grade:' · Unreliable. Raw estimate only.'))
+ label.className=item.ok?item.summary.grade:'unreliable'
+ section.append(label)
+ if(!item.chosen)return
  const panels=el('div'),left=el('canvas'),right=el('canvas')
  panels.className='panels'
  const edge=el('button','Check edges'),borders=el('button','Hide lines')
@@ -107,8 +117,8 @@ export function showArm(box,title,item){
  }
  edge.onclick=()=>{edges=!edges;show=true;redraw()}
  borders.onclick=()=>{show=!show;redraw()}
- section.append(el('p','EF '+item.summary.ef.toFixed(1)+'% · Single-plane median · '+item.summary.grade),panels,borders,edge,
+ section.append(panels,borders,edge,
   el('small','Teal circles indicate local edges. Orange squares are uncertain. Check the original image.'))
  redraw()
- addDepth(section,item)
+ if(item.ok)addDepth(section,item)
 }

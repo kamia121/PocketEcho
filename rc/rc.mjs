@@ -87,20 +87,17 @@ function draw(){
   get('rcLines').textContent=overlay?'Hide lines':'Show lines'
 }
 function showEstimate(){
-  if(!current?.ok||!current.ED||!current.ES)return
+  if(!current?.text||!current.ED||!current.ES)return
   const calibrated=!get('beatVolumes').hidden
   get('rcVolumes').hidden=!calibrated
   get('rcVolumes').textContent=calibrated?get('beatRows').textContent:''
-  get('rcEstimate').textContent='EF '+current.r.ef.toFixed(1)+'% · Single-plane Simpson median across '+current.r.beats.length+' beats. Teaching estimate only.'
+  get('rcEstimate').className=current.ok?current.r.grade:'red'
+  get('rcEstimate').textContent=current.text+(current.ok?'':' · Unreliable')+' · Single-plane Simpson median across '+current.r.beats.length+' beats. Teaching estimate only.'
   get('rcEstimate').hidden=false
   get('showEstimate').textContent='Hide EF'
 }
 window.rcReview={
   clear,
-  estimate(pair){
-    if(!current?.ok||!current.ED||!current.ES||current.beat.ed!==pair.ed||current.beat.es!==pair.es)return ''
-    return 'EF '+current.r.ef.toFixed(1)+'%'
-  },
   begin(r,beat,glare,buf){
     hideEstimate()
     result.hidden=true
@@ -118,8 +115,10 @@ window.rcReview={
       const j=beat[phase.toLowerCase()]
       edges[phase]=PocketEdges.classify(beat['points'+phase],buf.subarray(j*12544,(j+1)*12544))
     }
-    current={r,beat,ok,edges}
-    get('rcQuality').textContent=ok?'Check the wall against the original loop.':'Check the view and borders. Automatic measurements withheld.'
+    const text=PocketDepth.efText(r)
+    current={r,beat,ok,edges,text}
+    get('rcQuality').className=ok?r.grade:'red'
+    get('rcQuality').textContent=ok?'Check the wall against the original loop.':text?text+' · Unreliable. Check the view and borders.':'EF unavailable. Check the source video.'
     result.hidden=false
     if(!beat.drawable&&panel.open)panel.close()
   },
@@ -137,9 +136,10 @@ window.rcReview={
     get('rcLines').disabled=get('rcZoom').disabled=false
     get('rcNext').disabled=false
     get('rcNext').hidden=r.beats.filter(b=>b.drawable).length<2
-    get('beatInfo').textContent='Beat '+n+' of '+r.beats.length+(ok?' · Check both borders.':' · Check tracing. Widths and EF withheld.')
+    get('beatInfo').textContent='Beat '+n+' of '+r.beats.length+(ok?' · Check both borders.':' · Unreliable tracing. Check both borders.')
     get('rcWidths').replaceChildren()
-    get('measureNote').hidden=get('showEstimate').hidden=!ok
+    get('measureNote').hidden=!ok
+    get('showEstimate').hidden=!current.text
     if(ok){
       compareWidths(beat).forEach(({name,percent},i)=>{
         const cell=document.createElement('div'),number=document.createElement('b')

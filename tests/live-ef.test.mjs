@@ -83,8 +83,18 @@ test('a scene cut, resize, sustained pause, expiration or stop clears the value'
   if(event!=='expiry'){finish(81);assert($('liveReadout').hidden,event)}
  }
 })
-test('unreliable, failed and delayed results cannot keep or promote an earlier value',()=>{
- for(const reply of [{grade:'red'},{pair:null},{ef:NaN},{reason:'failed'},{end:-16000}]){
+test('flagged live estimates show the new raw number with a warning and expire on time',()=>{
+ for(const reply of [{grade:'red'},{pair:null}]){
+  const {advance,finish,$}=camera()
+  advance(61);finish(55);advance(24);finish(46,reply)
+  assert.equal($('liveNumber').textContent,'EF 46.0%')
+  assert.match($('liveLabel').textContent,/Unreliable/)
+  advance(301)
+  assert($('liveReadout').hidden)
+ }
+})
+test('blank, failed and delayed results clear the estimate',()=>{
+ for(const reply of [{detail:'Possible blank or frozen input'},{ef:NaN},{reason:'failed'},{end:-16000}]){
   const {advance,finish,$}=camera()
   advance(61);finish(55);advance(24);finish(46,reply)
   assert(!/\d/.test($('liveNumber').textContent))

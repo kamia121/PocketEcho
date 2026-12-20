@@ -128,6 +128,7 @@ function layoutViewer(){
 }
 function syncRail(){
  if(!viewer.wide)return
+ if(typeof syncMeasurements==='function')syncMeasurements()
  const camera=!!stream,wall=chamber==='lv'&&track?.count,canHide=!!(wall||atrialCine()||active)
  const trace=editableTrace()
  const startArea=!camera&&!active&&v.paused&&(chamber==='ra'||chamber==='la')&&
@@ -158,6 +159,8 @@ function syncRail(){
  $('viewInfo').textContent=info+'   /   '+(viewer.box?.zoom||1).toFixed(1)+'x'
 }
 function cinema(on){
+ viewer.readings=true
+ $('wideSummary').hidden=$('wideSegments').hidden=true
  viewer.wide=on;viewer.overlay=true;viewer.manual=null;viewer.moveOnly=false;endGesture()
  $('screen').classList.toggle('cinema',on)
  $('expandView').setAttribute?.('aria-label',on?'Close full screen':'Full screen')
@@ -229,6 +232,10 @@ function initViewer(){
  $('railBar').oninput=()=>seek(+$('railBar').value)
  $('railPrev').onclick=()=>$('prev').onclick()
  $('railNext').onclick=()=>$('next').onclick()
+ $('railStats').onclick=()=>{
+  viewer.readings=viewer.readings===false
+  syncRail()
+ }
  $('railSpeed').onclick=()=>{$('wallSpeed').onclick();syncRail()}
  $('railBorder').onclick=()=>{
   endGesture();viewer.overlay=!viewer.overlay

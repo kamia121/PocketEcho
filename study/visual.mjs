@@ -2,7 +2,7 @@ import {captureFrame,addDepth,snapshot} from './review.mjs'
 import {assets} from './runtime.mjs'
 import {sample} from './analysis.mjs'
 import {fixed} from './fixed.mjs'
-import {point,compareWidths,usable,levels} from './motion.mjs'
+import {point,compareWidths,levels} from './motion.mjs'
 const $=id=>document.getElementById(id),video=$('video')
 const temp=document.createElement('canvas');temp.width=temp.height=112
 const ctx=temp.getContext('2d',{willReadFrequently:true})
@@ -97,19 +97,20 @@ function record(camera){
 async function process(ticket,prepared){
  if(ticket!==task)return
  release();buttons('score')
- if(prepared.status!=='ok'||prepared.glare){
-   clean();msg('Measurement unavailable. '+(prepared.glare?'Avoid glare.':prepared.status==='too_short'?'Use at least one second.':'Check motion, duration and framing.'),true);return
+ if(prepared.status!=='ok'){
+   clean();msg('Measurement unavailable. '+(prepared.status==='too_short'?'Use at least one second.':'Check motion, duration and framing.'),true);return
  }
  msg('Tracing the ventricular walls locally…')
  try{
   const {result:r}=await request({type:'recorded',T:prepared.T,data:prepared.data})
   if(ticket!==task)return
-  const beats=usable(r,prepared.glare)
-  if(!beats.length||beats.length!==r.beats.length||r.T!==prepared.T){
-    clean();msg('Measurement unavailable. The beat or border checks failed. Try a clearer loop.',true);return
+  const item=snapshot(r,prepared)
+  if(!item?.chosen){
+    clean();msg(item?item.text+' · Unreliable. No drawable contour.':'Measurement unavailable. Check motion and framing.',true);return
   }
-  current={r,beats,frames:prepared.data,edges:false}
-  addDepth($('calibration'),snapshot(r,prepared))
+  const beats=item.displayable
+  current={r,beats,frames:prepared.data,edges:false,ok:item.ok}
+  if(item.ok)addDepth($('calibration'),item)
   $('beat').replaceChildren(...beats.map((b,i)=>new Option('Beat '+(i+1),i)))
   $('beat').value=String(Math.max(0,beats.indexOf(r.beats[r.first])))
   $('capture').hidden=true;$('review').hidden=false;lines=true;zoom=true
@@ -181,7 +182,7 @@ function paint(id,t,p){
  if(current.edges){
   const frame=current.frames.subarray(t*12544,(t+1)*12544)
   PocketEdges.draw(g,PocketEdges.classify(p,frame),i=>{const [u,v]=point(p,i);return [(u-x)*scale,(v-y)*scale]},7)
- }else levels.forEach(({disk},j)=>{stroke([disk,41-disk],'#0009',9);stroke([disk,41-disk],colors[j],5)})
+ }else if(current.ok)levels.forEach(({disk},j)=>{stroke([disk,41-disk],'#0009',9);stroke([disk,41-disk],colors[j],5)})
 }
 const selected=()=>current.beats[+$('beat').value]
 function pause(){
@@ -196,7 +197,12 @@ function draw(){
 }
 function redraw(){
  pause();draw()
- $('number').hidden=false;$('number').textContent='EF '+current.r.ef.toFixed(1)+'% · Single-plane median across '+current.beats.length+' beats. Teaching only.';$('more').textContent='Hide EF'
+ $('number').hidden=false
+ $('number').className=current.ok?current.r.grade:'unreliable'
+ $('number').textContent=PocketDepth.efText(current.r)+(current.ok?' · Single-plane median across '+current.r.beats.length+' beats. Teaching only.':' · Unreliable. Raw estimate only. Check the tracing.')
+ $('more').textContent='Hide EF'
+ $('motion').hidden=$('widthNote').hidden=!current.ok
+ if(!current.ok)return
  const ms=compareWidths(selected())
  const h=ms.map(({name,ed,es,delta,percent},i)=>'<tr><td><i class="'+['apical','mid','basal'][i]+'"></i>'+name+'</td><td>'+ed.toFixed(1)+'</td><td>'+es.toFixed(1)+'</td><td>'+delta.toFixed(1)+'</td><td>'+percent.toFixed(0)+'%</td></tr>').join('')
  $('motion').innerHTML='<table><tr><th>LV level</th><th>ED</th><th>ES</th><th>Δ px</th><th>Narrowing</th></tr>'+h+'</table>'

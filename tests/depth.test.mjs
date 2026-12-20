@@ -81,3 +81,18 @@ test('manual depth controls both atrial areas in native coordinates and resets o
  assert.equal(run("valueFor('ra')"),(6400).toLocaleString()+' px²')
  assert.equal(run("valueFor('la')"),(10000).toLocaleString()+' px²')
 })
+
+test('flagged EF is reviewable without promoting it to a usable stroke volume',async()=>{
+ const {snapshot}=await import('../study/review.mjs')
+ const sampled={T:100,glare:false,data:new Uint8Array(100*12544)}
+ for(const change of [{grade:'red'},{passed:0},{beats:[{...b,drawable:false}]}]){
+  const item=snapshot({...r,...change},sampled)
+  assert.equal(item.text,'EF 58.0%')
+  assert.equal(item.ok,false)
+ }
+ assert.equal(snapshot(r,sampled,false).ok,false)
+ assert.equal(snapshot(r,{...sampled,glare:true}).ok,false)
+ for(const invalid of [{reason:'Possible blank or frozen input'},{ef:NaN},{ef:Infinity},{ef:-5},{ef:101}]){
+  assert.equal(snapshot({...r,...invalid},sampled),null)
+ }
+})
