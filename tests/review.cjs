@@ -196,6 +196,7 @@ el.v.duration=1;el.bar.max=1
  el.view.selectedIndex=1
  const fake={size:150,x:20,y:40,points:[[14,20],[14,35],[14,50],[28,50],[42,50],[42,35],[42,20]].map(([x,y])=>({x,y}))}
  sandbox.segments=[fake]
+ el.rvModel.value='rv';el.rvModel.onchange()
  vm.runInContext('rvReady=true;rvBytes=async()=>new Uint8Array(1);job=async()=>({masks:segments})',sandbox)
  el.ed.onclick()
  await el.rvSuggest.onclick()

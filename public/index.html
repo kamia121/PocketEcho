@@ -75,7 +75,13 @@
 <div id=atrial class=row hidden><button id=useTiming hidden>Go to LV ES</button><button class=primary id=area>Trace here</button><button id=atrialSource hidden>Model only</button></div>
 <div class=row id=editRow><button id=rvSuggest hidden>Suggest border</button><button id=addPoint aria-pressed=false>Add point</button><button id=undo>Undo</button><button id=reset>Clear phase</button></div>
 <div id=runBox><button class=primary id=analyze>Analyze LV EF</button><progress hidden class=analysis max=100 id=stateBar aria-label="Recorded EF analysis"></progress><small id=state role=status></small></div>
-<div id=rvAction hidden><button class=primary id=rvRun>Analyze RV FAC</button>
+<div id=rvAction hidden>
+<div id=rvChoice>
+<select id=rvModel aria-label="RV model for next analysis" autocomplete=off><option value=compactRV selected>Compact</option><option value=rv>EchoNet-RV</option></select>
+<button class=primary id=rvRun>Analyze RV FAC</button>
+<output id=rvDraft hidden></output>
+</div>
+<button id=rvSame hidden>Same frames</button>
 <small id=rvSize></small>
 <progress class=analysis id=rvProgress max=100 aria-label="RV analysis" hidden></progress><small role=status id=rvStatus></small></div>
 <div id=autoAction hidden><div class=row><button class=primary id=autoRun></button><button id=autoHere>This frame</button></div>
@@ -167,6 +173,7 @@
 <label><input id=mirror type=checkbox> RV appears on the right</label></details>
 
 </div>
+<button id=rvSource hidden>Model only</button>
 <button id=rvClear hidden>Clear both RV phases</button>
 </div>
 
@@ -189,7 +196,7 @@
 </div></div>
 </section><aside><details id=modelSetup open><summary>Offline models <span id=setupState role=status>Checking...</span></summary>
 <div id=setup><div><small role=status id=offline>Preparing offline copy...</small><progress id=saveBar aria-label="Offline installation" max=100></progress><div id=meter></div></div><button id=verify disabled>Verify LV</button></div>
-<div id=downloads><small id=atriaSetup>A4C atrial models included · 1.95 MB</small><div id=rvSetup><div><small id=rvLabel>RV contour model</small><small id=rvMeter role=status>Optional · 79 MB</small></div><button id=saveRV disabled>Save RV offline</button></div>
+<div id=downloads><small id=atriaSetup>Atria + Compact RV included · 1.95 MB</small><div id=rvSetup><div><small id=rvLabel>EchoNet-RV</small><small id=rvMeter role=status>Optional · 79 MB</small></div><button id=saveRV disabled>Save RV offline</button></div>
 <progress id=rvBar max=100 hidden aria-label="Saving RV model"></progress>
 <div id=plaxSetup><div><small>PLAX EF model</small><small id=plaxMeter role=status>Optional · 63 MB</small></div><button id=savePlax disabled>Save PLAX offline</button></div>
 <progress id=plaxBar max=100 hidden aria-label="Saving PLAX model"></progress>
@@ -201,7 +208,7 @@
 <p><b>Live wall</b><br>Center a deidentified A4C on the camera and tap Live wall. The model draws each contour on its own slightly delayed frame. Amber indicates a partial border. Reposition for glare or missing walls. Stop wall returns to the full camera feed. Live EF runs separately.</p>
 <p><b>LV segment motion</b><br>Tap a name to isolate that region. A4C clips the ends of the wall near the mitral valve. Tap Show hinges to check the estimated mitral attachments. A star marks partial basal measurements. Verify both ends. The EF thumbnails use the original contours. Compare beats overlays other included, unflagged pairs when available. Each curve spans its own ED to ES interval. Values show the net inward change at ES relative to ED long-axis length (A4C) or equivalent diameter (SAX). Negative means outward. Missing data leave gaps. These estimates cannot measure myocardial thickening, strain or diagnose RWMA.</p>
 <p><b>Orientation</b><br>For A4C verify the RV side. For SAX keep the same level, trace both phases, select the level and tap Orient &amp; track. Mark the anterior RV insertion, or the middle of the anterior wall at the apex. Then tap the septal wall center. Check all labels. A rotating or oblique view can mix segments.</p>
-<p><b>RV FAC</b><br>Prefer an RV-focused apical view. Inspect both outlines including the apex and free wall. Automated drafts use EchoNet-RV segmentation and sampled frames, not its regression model.</p>
+<p><b>RV FAC</b><br>Compact uses the included A4C model. Choose EchoNet-RV for the original model (79 MB). The browser remembers the selection for future runs. Switching alone keeps the current result. Tap Reanalyze to replace an untouched pair. Clear both phases before replacing edits. Inspect both borders and timing in an RV-focused apical view. Both models are experimental and may disagree.</p>
 <p><b>LA and RA area</b><br>Use Analyze LA + RA for two draft outlines, or This frame for the selected chamber. Play loops the scan. White dots show estimated hinges. Tap the area curve or peak button to preview a frame. Dots on the curve mark candidate peaks. Gaps mean no usable outline. Use frame replaces the selected chamber's unedited draft. Review both borders. Pause at ventricular end-systole before the valve opens. Trace the inner border from one hinge to the other. Use the ruler for cm².</p>
 <p>PLAX uses a separate video model. SC4 and PSAX require phase selection and landmarks. No view is verified automatically. Traces are temporary. Discard or reload clears the study.</p></details>
 </aside></main>
