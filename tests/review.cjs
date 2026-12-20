@@ -29,7 +29,7 @@ el.v.duration=1;el.bar.max=1
  assert.match(el.pairNote.textContent,/Review ED/)
  el.includePair.onclick()
  assert.match(el.selection.textContent,/71.5%/)
- assert.equal(el.median.textContent,'Raw LV EF 60.0%')
+ assert.equal(el.median.textContent,'EF 60.0%')
  el.c.width=624;el.c.height=480;el.loupe.getContext=el.c.getContext;el.loupe.style={}
  const tap=(x,y)=>{el.c.onpointerdown({isPrimary:true,clientX:x,clientY:y,pointerId:1});el.c.onpointerup()}
  function rectangle(width){
@@ -183,7 +183,7 @@ el.v.duration=1;el.bar.max=1
  el.rv.onclick();el.ed.onclick();rectangle(100);el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
  assert.equal(el.result.textContent,'RV FAC 40.0%')
  el.lv.onclick()
- assert.equal(el.median.textContent,'Raw LV EF 60.0%')
+ assert.equal(el.median.textContent,'EF 60.0%')
  el.la.onclick();assert.equal(el.result.textContent,'LA area 25.0 cm²')
  el.rv.onclick();el.rvClear.onclick()
  el.view.selectedIndex=2;el.view.onchange()
@@ -191,7 +191,8 @@ el.v.duration=1;el.bar.max=1
  el.view.selectedIndex=1;el.view.onchange()
  el.lv.onclick();el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
  el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
- assert.match(el.result.textContent,/Manual LV EF/)
+ assert.match(el.result.textContent,/Manual EF/)
+ assert.match(el.lvValue.textContent,/^EF [0-9.]+%$/)
  el.rv.onclick()
  el.view.selectedIndex=1
  const fake={size:150,x:20,y:40,points:[[14,20],[14,35],[14,50],[28,50],[42,50],[42,35],[42,20]].map(([x,y])=>({x,y}))}
@@ -256,7 +257,7 @@ el.v.duration=1;el.bar.max=1
  switchView('sc4')
  el.bar.value=0;el.bar.oninput();el.ed.onclick();rectangle(100)
  el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
- assert.match(el.result.textContent,/SC4 LV EF/)
+ assert.match(el.result.textContent,/SC4 EF/)
  assert.ok(el.aiTools.hidden)
  switchView('plax')
  assert.ok(el.chambers.hidden&&el.traceTools.hidden)

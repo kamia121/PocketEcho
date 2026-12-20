@@ -47,7 +47,7 @@ let current=null,overlay=true,zoom=true
 function hideEstimate(){
   get('rcEstimate').textContent=''
   get('rcEstimate').hidden=true
-  get('showEstimate').textContent='Show Simpson EF'
+  get('showEstimate').textContent='Show EF'
 }
 function clear(){
   panel.close()
@@ -84,8 +84,18 @@ function draw(){
   }
   get('rcLines').textContent=overlay?'Hide lines':'Show lines'
 }
+function showEstimate(){
+  if(!current?.ok||!current.ED||!current.ES)return
+  get('rcEstimate').textContent='EF '+current.r.ef.toFixed(1)+'% · Single-plane Simpson median across '+current.r.beats.length+' beats. Teaching estimate only.'
+  get('rcEstimate').hidden=false
+  get('showEstimate').textContent='Hide EF'
+}
 window.rcReview={
   clear,
+  estimate(pair){
+    if(!current?.ok||!current.ED||!current.ES||current.beat.ed!==pair.ed||current.beat.es!==pair.es)return ''
+    return 'EF '+current.r.ef.toFixed(1)+'%'
+  },
   begin(r,beat,glare){
     hideEstimate()
     result.hidden=true
@@ -127,13 +137,13 @@ window.rcReview={
         get('rcWidths').append(cell)
       })
     }
-    overlay=zoom=true;draw()
+    overlay=zoom=true;draw();showEstimate()
   }
 }
 get('phasesOpen').onclick=()=>{
   if(!current?.ED||!current.ES||busy)return
   get('v').pause()
-  hideEstimate()
+  showEstimate()
   panel.showModal()
 }
 get('closePhase').onclick=()=>panel.close()
@@ -153,9 +163,6 @@ get('rcNext').onclick=()=>{
   }
 }
 get('showEstimate').onclick=()=>{
-  if(!current?.ok)return
-  if(!get('rcEstimate').hidden)return hideEstimate()
-  get('rcEstimate').textContent='Single-plane Simpson EF · '+current.r.ef.toFixed(0)+'% median across '+current.r.beats.length+' beats. An unvalidated estimate.'
-  get('rcEstimate').hidden=false
-  get('showEstimate').textContent='Hide Simpson EF'
+  if(get('rcEstimate').hidden)showEstimate()
+  else hideEstimate()
 }

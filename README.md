@@ -36,6 +36,16 @@ Tap **Full frame** to see the original field, or **Focus LV** to center the cham
 
 Video, overlay and touch coordinates share the same native image rectangle. Viewer zoom never changes model inputs, scale calibration or EF. Focusing on a misplaced prediction can obscure context. Verify each contour in the full frame.
 
+## EF after tracing
+
+The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 waits for both phases and uses its existing quality checks. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.
+
+## Live A4C EF
+
+In the original viewer or RC 1, choose **Camera → Live A4C EF**. After the first complete three-second window is processed, the camera shows the raw estimate and time since that window ended, including in full screen. **Updating** means a new window is processing. **Reacquiring** means the frame stream was interrupted and the buffer restarted. Neither resets the age of the displayed result. **Limited** indicates limited agreement. **Check view** replaces the camera number on unreliable results. Inspect the detailed warnings below the camera.
+
+The live estimate expires 15 seconds after the end of its source window. If processing is slow, a previously displayed green or yellow result can remain labeled **Previous · Not live** during the immediately following analysis, for at most 15 seconds from receipt. Its age always refers to the original camera window. A delayed result arriving over 15 seconds after its own window is rejected. Changing scenes or camera dimensions, a pause over half a second, failed processing or stopping Live EF clears the camera estimate. The readout is for teaching only. It does not calculate EF from individual camera frames. No changes to recorded analysis, models or study capture.
+
 ## Live A4C wall preview
 
 Tap **Camera**, center the entire A4C sector and tap **Live wall**. A separate worker loads only FrameTracer. Once about 350 ms of moving video is available, it uses a rolling history (six past samples at 80 ms intervals and the current sample). Future positions are padded with the latest frame, as at a recorded clip boundary. This may increase errors during rapid changes. No recording or EF calculation is required. Stop wall returns to the camera. Live EF and recording are separate modes.
@@ -44,7 +54,7 @@ The overlay shows the exact submitted frame with a short delay. The reported tim
 
 ## Review the LV border
 
-Open or record an A4C clip, select **LV**, and tap **Analyze LV EF**. Press **Play** to follow the estimated endocardial border during the selected ED to ES interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Collapse **LV segment motion** to loop the full scan. Toggle looping off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
+Open or record an A4C clip, select **LV**, and tap **Analyze EF**. Press **Play** to follow the estimated endocardial border during the selected ED to ES interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Collapse **LV segment motion** to loop the full scan. Toggle looping off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
 
 With the segment panel closed, the open line follows the two visible LV walls. Amber indicates a partial trace or a red analysis warning. A partial trace may stop early on either side of the base. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
 
