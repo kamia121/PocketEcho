@@ -16,20 +16,24 @@ globalThis.PocketDepth=(()=>{
   return Math.PI/4*sum*distance(0,41)/20
  }
  function beats(r,scale){
-  if(!r||!['green','yellow'].includes(r.grade)||!Number.isFinite(r.ef)||r.ef<=0||r.ef>=100||
-     !Array.isArray(r.beats)||r.beats.length<2||r.passed!==r.beats.length||!(scale>0))return []
+  if(!efText(r)||!Array.isArray(r.beats)||!r.beats.length||!Number.isFinite(scale)||scale<=0||
+     /glare|could not be stabilized/i.test(r.reason||''))return []
+  const limited=r.grade==='red'||r.beats.length<2||r.passed!==r.beats.length
+  if(limited&&!r.beats.some(b=>Number.isInteger(b.nextEd)))return []
   return r.beats.map((beat,i)=>{
+   if(limited&&(!Number.isInteger(beat.nextEd)||beat.nextEd>=r.T-1||beat.nextEd<=beat.es||
+     beat.traceDepth?.ED!==20||beat.traceDepth?.ES!==20))return null
    if(!beat.drawable||beat.flag||beat.fallback||!Number.isInteger(beat.ed)||!Number.isInteger(beat.es)||
       beat.ed<0||beat.ed>=beat.es||beat.es>=r.T||!Number.isFinite(beat.ef)||beat.ef<=0||beat.ef>=100)return null
    const ed=volume(beat.pointsED,scale),es=volume(beat.pointsES,scale)
    if(!(ed>es&&es>0&&Number.isFinite(ed)))return null
-   return {number:i+1,ed,es,sv:ed-es}
+   return {number:i+1,ed,es,sv:ed-es,limited}
   })
  }
  function display(rows){
   if(!rows.some(Boolean))return 'Stroke volume withheld. Check the tracing and scale.'
   return rows.map((row,i)=>row?
-    'Beat '+row.number+' · SV '+row.sv.toFixed(1)+' mL  (EDV '+row.ed.toFixed(1)+' − ESV '+row.es.toFixed(1)+')':
+    'Beat '+row.number+(row.limited?' · Low confidence':'')+' · Estimated SV '+row.sv.toFixed(1)+' mL  (EDV '+row.ed.toFixed(1)+' − ESV '+row.es.toFixed(1)+')':
     'Beat '+(i+1)+' · Withheld').join('\n')
  }
  // A quality flag is a warning, not a missing model result. An empty or
@@ -59,7 +63,7 @@ PocketDepth.edit=function({source,width,height,marks=[],cm='',save}){
  const el=s=>dialog.querySelector(s),btn=k=>el('[data-do="'+k+'"]')
  const canvas=el('canvas'),ctx=canvas.getContext('2d'),input=el('input')
  const rows=marks.slice(0,2),initial=rows.slice(),touches=new Map()
- let selected=rows.length===1?1:0,zoom=1,cx=width/2,cy=height/2,box,drag,pinch
+ let selected=rows.length===1?1:0,zoom=1,cx=width/2,cy=height/2,box,drag,pinch,lensX=null
  input.value=cm
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
  const valid=()=>PocketDepth.vertical(rows[0],rows[1],Number(input.value),height)
@@ -91,6 +95,20 @@ PocketDepth.edit=function({source,width,height,marks=[],cm='',save}){
    ctx.fillStyle='#062331';ctx.textBaseline='middle';ctx.font='bold 13px system-ui'
    ctx.fillText(i?'Bottom':'Top',7,top+13)
   }
+  // The loupe always uses the unmarked source, then draws its own crosshair.
+  if(Number.isFinite(rows[selected])&&Number.isFinite(lensX)&&h>=94){
+   const at=y+k*rows[selected],toRight=x+k*lensX<w/2
+   const lw=Math.min(156,w*.46),lh=Math.min(105,h*.43)
+   const tx=toRight?w-lw-7:7,ty=at<h/2?h-lh-7:7
+   ctx.save();ctx.translate(tx,ty);ctx.beginPath();ctx.rect(0,0,lw,lh);ctx.clip()
+   ctx.fillStyle='#000';ctx.fillRect(0,0,lw,lh)
+   ctx.drawImage(source,lw/2-lensX*k*3,lh/2-rows[selected]*k*3,width*k*3,height*k*3)
+   ctx.strokeStyle='#5fffe2';ctx.lineWidth=1.5;ctx.beginPath()
+   ctx.moveTo(0,lh/2);ctx.lineTo(lw,lh/2);ctx.moveTo(lw/2,lh/2-8);ctx.lineTo(lw/2,lh/2+8);ctx.stroke()
+   ctx.strokeRect(1,1,lw-2,lh-2)
+   ctx.fillStyle='#051e2b';ctx.fillRect(2,2,32,18);ctx.fillStyle='white';ctx.font='bold 12px system-ui';ctx.fillText('3×',8,12)
+   ctx.restore()
+  }
   btn('top').setAttribute('aria-pressed',String(selected===0))
   btn('bottom').setAttribute('aria-pressed',String(selected===1))
   btn('apply').disabled=!valid()
@@ -109,6 +127,7 @@ PocketDepth.edit=function({source,width,height,marks=[],cm='',save}){
  }
  function choose(i){
   selected=i
+  if(!Number.isFinite(lensX))lensX=cx
   if(Number.isFinite(rows[i]))cy=rows[i]
   draw()
  }
@@ -136,6 +155,7 @@ PocketDepth.edit=function({source,width,height,marks=[],cm='',save}){
   const pan=hit<0&&zoom>1&&Number.isFinite(rows[selected])
   if(!pan&&hit<0&&(y<0||y>height)){touches.clear();return}
   drag={before:rows.slice(),old:selected,p,cx,cy,pan,offset:0,placing:hit<0&&!pan&&!Number.isFinite(rows[selected])}
+  if(!pan)lensX=clamp((p.x-box.x)/box.k,0,width)
   if(hit>=0){selected=hit;drag.offset=rows[hit]-y}
   else if(!pan)shift(y)
   draw()
@@ -151,7 +171,7 @@ PocketDepth.edit=function({source,width,height,marks=[],cm='',save}){
    cx=pinch.x+(box.w/2-d.x)/k;cy=pinch.y+(box.h/2-d.y)/k
   }else if(drag?.pan){
    cx=drag.cx-(p.x-drag.p.x)/box.k;cy=drag.cy-(p.y-drag.p.y)/box.k
-  }else if(drag)shift((p.y-box.y)/box.k+drag.offset)
+  }else if(drag){lensX=clamp((p.x-box.x)/box.k,0,width);shift((p.y-box.y)/box.k+drag.offset)}
   draw()
  }
  canvas.onpointerup=e=>{

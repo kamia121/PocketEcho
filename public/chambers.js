@@ -79,6 +79,9 @@ function areaText(area,scale){
  if(!area)return ''
  return scale>0&&Number.isFinite(scale)?(area/(scale*scale)).toFixed(1)+' cm²':Math.round(area).toLocaleString()+' px²'
 }
+function rvLimited(){
+ return !!(study.rv?.ed?.limited||study.rv?.es?.limited)
+}
 function valueFor(name){
  const record=study[name]
  if((name==='la'||name==='ra')&&record.area?.points&&!withinDepth(record.area.points))return ''
@@ -223,8 +226,8 @@ function renderStudy(){
   const manual=valueFor(name),showEF=name==='lv'&&!short
   const automatic=showEF&&apical&&!manual&&rawLV
   const warn=automatic&&(rawLV.grade==='red'||!pair||pair.flag)
-  $(name+'Value').className=automatic?(warn?'red':rawLV.grade):''
-  $(name+'Value').textContent=manual?(showEF?'EF '+manual:manual):
+  $(name+'Value').className=name==='rv'&&rvLimited()?'red':automatic?(warn?'red':rawLV.grade):''
+  $(name+'Value').textContent=manual?(showEF?'EF '+manual:name==='rv'&&rvLimited()?manual+' · Low confidence':manual):
    automatic?rawLV.text+(warn?' · Unreliable':''):({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name]
  }
  $('runBox').hidden=!lv
@@ -246,15 +249,18 @@ function renderStudy(){
  $('useTiming').hidden=!pair||lv||rv
  $('useTiming').disabled=!!traces.area
  $('useTiming').textContent='Go to LV ES'+(pair?.flag?' (flagged)':'')
- $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length||!rvReady
+ $('rvSuggest').hidden=!apical||!rv||sub||!t||!!t.points.length
  $('rvRun').hidden=!!traces.ed?.points.length||!!traces.es?.points.length
  $('rvRun').disabled=busy||rvSaving||sub||$('rvRun').hidden||!!terminateJob
+ $('rvAssist').disabled=$('rvRun').disabled
+ $('rvAssist').hidden=$('rvRun').hidden
  $('rvRun').textContent=rvReady?'Analyze RV FAC':'Download & analyze RV'
- $('rvSize').hidden=rvReady||$('rvRun').hidden
- $('rvSize').textContent='First use downloads 79 MB over the internet.'
+ $('rvSize').hidden=$('rvRun').hidden
+ $('rvSize').textContent=(rvReady?'':'Full model · 79 MB. ')+'Quick draft uses the built-in model · Low confidence.'
  $('rvClear').hidden=!traces.ed&&!traces.es
  $('rvClear').disabled=busy
  $('view').disabled=busy||!!study.rv.ed||!!study.rv.es
+ $('rvStatus').className=rvLimited()?'red':''
  $('rvStatus').textContent=rvNotice
  $('autoScale').disabled=scaling||!!pxPerCm
  const radial=t?.ruler?.radial&&usableRuler(t.ruler)&&autoScale&&!pxPerCm&&!scaling?t.ruler:null
@@ -300,7 +306,8 @@ function renderStudy(){
   atrial?'Pause at maximum '+chamber.toUpperCase()+' size before '+(chamber==='la'?'mitral':'tricuspid')+' opening. Exclude '+(chamber==='la'?'pulmonary veins and appendage.':'caval veins and appendage.'):
   'Set ED first, then scrub to ES in the same beat. Trace from one '+(lv?'mitral':'tricuspid')+' hinge around the apex to the other.'
  const ruler=traces.area?.ruler,value=valueFor(chamber),label=short?'PSAX '+chamber.toUpperCase()+' FAC':plane==='sc4'&&!rv?'SC4 EF · exploratory':atrial?chamber.toUpperCase()+' area':lv?'Manual EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
- $('result').textContent=value?label+' '+value:''
+ $('result').className=rv&&rvLimited()?'red':''
+ $('result').textContent=value?label+' '+value+(rv&&rvLimited()?' · Low confidence':''):''
  const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
  $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
   atrial&&t?.points&&!withinDepth(t.points)?'Trace outside the marked depth. Adjust the line or depth.':
@@ -442,7 +449,8 @@ function initStudy(){
  $('spanCm').oninput=render
  $('view').onchange=render
  $('rvRun').onclick=()=>analyzeRV()
- $('rvSuggest').onclick=()=>analyzeRV(active)
+ $('rvSuggest').onclick=()=>analyzeRV(active,!rvReady)
+ $('rvAssist').onclick=()=>analyzeRV(null,true)
  $('saveRV').onclick=()=>saveVideoModel('rv')
  $('savePlax').onclick=()=>saveVideoModel('plax')
  $('rvClear').onclick=()=>{study.rv=traces={};active='';rvNotice='';render()}
@@ -556,9 +564,9 @@ async function rvBytes(check,progress,model='rv'){
  rvReady=true;$('rvMeter').textContent='Saved on device';$('saveRV').textContent='Verify RV'
  return out
 }
-function pickRV(masks,fps){
+function pickRV(masks,fps,assisted=false){
  // Look for a local maximum followed by the next minimum within one contraction.
- const valid=m=>m&&!m.cut&&!m.split&&m.x<43&&m.y<85
+ const valid=m=>m&&!m.cut&&!m.split&&m.x<(assisted?56:43)&&m.y<85
  const smooth=masks.map((m,i)=>valid(m)?(2*m.size+(valid(masks[i-1])?masks[i-1].size:m.size)+(valid(masks[i+1])?masks[i+1].size:m.size))/4:null)
  const candidates=[]
  for(let i=1;i<masks.length-2;i++){
@@ -610,7 +618,7 @@ async function saveVideoModel(name){
  }catch(e){meter.textContent=e.message;$(plax?'savePlax':'saveRV').textContent='Resume '+name.toUpperCase();$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
-async function analyzeRV(single){
+async function analyzeRV(single,assist=false){
  if(rvSaving||busy||terminateJob||!url||plane!=='a4c'||chamber!=='rv'||view.selectedIndex===2)return
  const id=runId,check=()=>{if(id!==runId)throw Error('Stopped')}
  const progress=(value,title)=>{
@@ -623,14 +631,18 @@ async function analyzeRV(single){
  try{
   if(!single&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
   checkpoint('preparing RV');progress(0,'Preparing RV model')
-  const model=await rvBytes(check,(f,part)=>progress(28*f,'RV · '+part))
+  let model
+  if(!assist){
+   try{model=await rvBytes(check,(f,part)=>progress(28*f,'RV · '+part))}
+   catch{check();assist=true}
+  }
   check()
   const temp=document.createElement('canvas');temp.width=temp.height=112
   if(!single)await moveTo(start)
   check()
   const rulers=[]
   const autoBox=v.videoHeight>v.videoWidth*1.2&&$('rvBox').value==='auto'
-  const g=temp.getContext('2d',{willReadFrequently:true}),box=autoBox?readSector().box:rvCrop(),data=new Uint8Array(T*12544)
+  const g=temp.getContext('2d',{willReadFrequently:true}),box=autoBox?readSector().box:rvCrop(),data=new Uint8Array(T*12544),raw=new Uint8Array(T*12544)
   if(flipped){g.translate(112,0);g.scale(-1,1)}
   let hot=0,motion=0
   checkpoint('reading RV frames')
@@ -642,6 +654,7 @@ async function analyzeRV(single){
    g.drawImage(v,box.x,box.y,box.side,box.side,0,0,112,112)
    const rgba=g.getImageData(0,0,112,112).data,px=gray(rgba)
    if(hotspots(rgba).length)hot++
+   raw.set(px,i*12544)
    for(let j=0;j<12544;j++){
     const x=j%112,y=Math.floor(j/112)
     if(x+y<=67||x-y>=67)px[j]=0
@@ -652,27 +665,51 @@ async function analyzeRV(single){
   }
   if(!single&&motion<T*40)throw Error('Too little motion. Check for a frozen loop.')
   checkpoint('tracing RV');progress(40,'Starting RV model')
-  const {masks}=await job(data,(_,f,k,n)=>progress(40+58*f,'Tracing RV '+k+' / '+n),model)
-  check()
   const mapMask=m=>m.points.map(({x,y})=>({x:box.x+(flipped?112-x:x)*box.side/112,y:box.y+y*box.side/112}))
+  async function getMasks(){
+   const weights=assist?await Promise.all([atrialBytes(),atrialBytes('atria2.bin')]):model
+   check()
+   const {masks}=await job(assist?raw:data,(_,f,k,n)=>progress(40+58*f,(assist?'Quick draft ':'Tracing RV ')+k+' / '+n),weights,assist?'rvAssist':'rv')
+   check()
+   return masks.map((m,i)=>{
+    if(!m||m.cut||m.split||!m.points?.length)return null
+    const pts=mapMask(m)
+    if(!pts.every(inside)||!withinDepth(pts)||!measure(pts,false))return null
+    if(assist&&!atrialSupport(m.points,raw.subarray(i*12544,(i+1)*12544)))return null
+    return m
+   })
+  }
+  let pair,masks=await getMasks()
+  try{
+   if(single){
+    if(!masks[0]||masks[0].x>=(assist?56:43)||masks[0].y>=85)throw Error('No supported border.')
+   }else pair=pickRV(masks,fps,assist)
+  }catch(error){
+   check()
+   if(assist)throw error
+   assist=true
+   progress(40,'Trying built-in RV draft')
+   masks=await getMasks()
+   if(!single)pair=pickRV(masks,fps,true)
+  }
   if(single){
    const m=masks[0]
-   if(!m||m.cut||m.split||m.x>=43||m.y>=85||!mapMask(m).every(inside)||!measure(mapMask(m),false))throw Error('No usable RV border. Tap to trace manually.')
+   if(!m||m.cut||m.split||m.x>=(assist?56:43)||m.y>=85||!mapMask(m).every(inside)||!measure(mapMask(m),false))throw Error('No usable RV border. Tap to trace manually.')
    const t=traces[single]
-   recordEdit(t);t.points=mapMask(m);t.auto=true
-   rvNotice='Draft '+single.toUpperCase()+' border. Inspect and adjust before use.'
+   recordEdit(t);t.points=mapMask(m);t.auto=true;t.limited=assist
+   rvNotice=(assist?'Low confidence · Four-chamber model. ':'')+'Draft '+single.toUpperCase()+' border. Inspect and adjust before use.'
    return
   }
-  const pair=pickRV(masks,fps)
   const next={}
   for(const [key,index] of [['ed',pair.i],['es',pair.j]]){
    const points=mapMask(masks[index])
    if(!points.every(inside)||!measure(points,false))throw Error('Unusable RV boundary. Trace the two phases manually.')
-   next[key]={time:start+index/fps,ruler:rulers[index],points,auto:true,undo:[]}
+   next[key]={time:start+index/fps,ruler:rulers[index],points,auto:true,limited:assist||hot>=3||pair.wide,undo:[]}
   }
+  if(measure(next.es.points,false)>=measure(next.ed.points,false))throw Error('Check RV timing. Choose ED and ES and trace both borders manually.')
   await moveTo(next.ed.time);check()
   study.rv=traces=next;active='ed'
-  rvNotice=(hot>=3?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'. Check ED and ES. Clear a phase to redraw it.'
+  rvNotice=(assist?'Low confidence · Four-chamber model. ':'')+(hot>=3?'Possible glare. ':'')+(pair.wide?'Wide variation. ':'')+'Draft from '+pair.count+' candidate '+(pair.count===1?'pair':'pairs')+'. Check ED and ES. Clear a phase to redraw it.'
  }catch(e){if(id===runId)rvNotice=e.message}
  finally{if(id===runId){checkpoint('');$('rvProgress').hidden=true;lock(false);render()}}
 }

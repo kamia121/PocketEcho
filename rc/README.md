@@ -23,6 +23,10 @@ Set framing first. For wide recordings, **Center 4:3** is an optional crop. Mark
 
 Use **Depth** to place, magnify or fine-tune both scale lines. The original marks remain available when you reopen the editor. **Beats** shows the selected beat with its moving trace and inclusion control. **Trace full clip** creates a visual preview beyond the analyzed range without extending the EF measurement. Save separate non-overlapping intervals under **Choose beats & intervals**. See [the phone controls and limits](../README.md).
 
+## Comfort and confidence
+
+Review now starts at half speed. The loop includes refilling, and a partial trailing contraction contributes nothing to the median. Use **Compare phases → Set depth for estimated SV** when a supported beat is available. A magnifier follows the active line. **Quick RV draft** uses the local four-chamber model and is always labeled low confidence. See [the viewer guide](../README.md) for exclusions and optional filtering.
+
 ## How the time window works
 
 The LV model samples up to four seconds at 50 samples per second. One second is the technical lower bound for processing and does not guarantee a usable result. For clips longer than four seconds the default is the first four seconds. The rest remains available for review. Selecting a later range changes the input. A longer recording does not increase the model's frame budget.

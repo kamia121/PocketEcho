@@ -12,7 +12,7 @@ Open the page online once and wait for offline verification. The study scope is 
 
 Use a separate operator and a different set of public clips from practice. Keep the practice screen closed during blinded collection. The operator selects the coordinator's local setup file at the start of each tab. Research coefficients, keys used for decryption, records and clinical material are not distributed in this repository. The setup file is matched by its fingerprint and processed in memory. Collect the prepared digital arm and the display camera arm under one code. Neither arm asks the operator to estimate EF. Keep failed attempts and do not substitute another clip. Export both devices and verify receipt before clearing storage. Acquisition does not start until explicitly requested. The four-second collector is separate from the long-form monitor validation in issue #10.
 
-### Review after both saves · 4.3-rc.9
+### Review after both saves · 4.3-rc.10
 
 The two-arm workflow conceals results until both methods for the same code and build have been successfully scored and saved in this tab. One method, incomplete writes, interruptions or different codes cannot trigger review. Quality flags appear beside raw EF after both saves. Widths and calibrated stroke volumes still require acceptable quality. The blinded score and eligibility in encrypted records do not change. Small representative images stay in tab memory for review and clear on code change or leaving. The encrypted records contain no image. Review-only depth and stroke volume are transient. They do not change stored endpoints. If the tab was reloaded or two devices collected separately, use the coordinator's offline merge of both encrypted exports. Do not repeat a failed attempt to reveal a result. Earlier build records have separate export controls. Keep releases separate.
 
@@ -21,6 +21,8 @@ RC 1 and the study share LV weights, worker, edge check and disk volume calculat
 The shared LV worker now reports the continuous extent of each phase wall. A partial or missing outline is flagged before review. A solid teal guide joins complete ends. Dashed amber joins a shortened arc at the last accepted level and does not imply a measured valve position. No missing wall segment is interpolated, and raw EF remains subject to the same red warning. Earlier rehearsals retain their own version and must be exported separately.
 
 Use **Full-screen depth** for a larger calibration view after both arms are saved. Drag either line or select it and use the arrows, then apply. Reopen the same arm to adjust the current marks. This does not add detail to the model grid. Changes are transient. The RC beat picker and longer playback do not change study collection.
+
+The shared LV worker now requires an interior ED → ES → next ED cycle. Partial or ambiguous beats are excluded, and an acquisition with no complete cycle remains an unsuccessful attempt. This changes the measured population and needs separate validation. Do not pool releases. The study does not apply the optional viewer noise filter or retune the screening score. Practice replay runs at half speed and depth placement includes a magnifier. Calibrated review may show a low-confidence SV for an individually supported complete beat. Neither raw EF visibility nor SV review changes the two-save gate.
 
 ### Data boundary
 

@@ -230,6 +230,11 @@ async function processInput(sampled,base){
  text('Processing locally. Keep this page open.')
  try{
   const res=await request({type:'recorded',T:sampled.T,data:sampled.data})
+  if(res.incomplete){
+   sampled.data.fill(0)
+   await finish({...base,status:'uninterpretable',reason:'no_complete_cycle'})
+   return
+  }
   const outcome=summarize(res.result,sampled.glare,model,build)
   const preview=outcome.status==='scored'?snapshot(res.result,sampled,outcome.reportable):null
   sampled.data.fill(0)

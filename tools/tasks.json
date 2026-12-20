@@ -470,5 +470,50 @@
     "after": [
       66
     ]
+  },
+  {
+    "issue": 69,
+    "owner": "Integrator",
+    "title": "Exclude clipped beats and steady LV review and calibration",
+    "files": [
+      "public/app.js",
+      "public/worker.js",
+      "public/index.html",
+      "public/style.css",
+      "public/depth.js",
+      "README.md",
+      "rc/README.md",
+      "rc/rc.mjs",
+      "rc/panels.html",
+      "study/README.md",
+      "study/paired.mjs",
+      "study/review.mjs",
+      "study/visual.mjs",
+      "tools/build-study.mjs",
+      "tests/model.cjs",
+      "tests/review.cjs",
+      "tests/steady-beats.test.mjs",
+      "public/motion.js"
+    ],
+    "after": [
+      67
+    ]
+  },
+  {
+    "issue": 70,
+    "owner": "Integrator",
+    "title": "Offer a clearly labeled low-confidence RV draft",
+    "files": [
+      "public/app.js",
+      "public/chambers.js",
+      "public/index.html",
+      "public/style.css",
+      "public/worker.js",
+      "README.md",
+      "tests/steady-beats.test.mjs"
+    ],
+    "after": [
+      69
+    ]
   }
 ]

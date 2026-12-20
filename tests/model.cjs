@@ -44,6 +44,10 @@ async function send(input){context.input=input;await vm.runInContext('onmessage(
  assert.equal(preview.ef,undefined)
  for(const input of [frames,Buffer.alloc(50*12544)]){
   const {result,reason}=await send({type:'recorded',T:input.length/12544,data:input})
+  if(input!==frames&&!result){
+   assert.match(reason,/No complete beat/)
+   continue
+  }
   assert.ok(result&&Number.isFinite(result.ef),reason)
   console.log(result.ef,result.grade,result.reason)
   if(input!==frames){

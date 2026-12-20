@@ -89,6 +89,23 @@ function smoothFrame(a){
  }
  return out
 }
+// Estimate fine-scale noise from a subsample of non-clipped image blocks.
+ // Median diagonal differences limit the influence of sparse bright edges.
+function noisyWindow(data,T){
+ let noisy=0,sampled=0
+ for(let t=0;t<T;t+=Math.max(1,Math.floor(T/8))){
+  let n=0,high=0
+  for(let y=8;y<104;y+=2)for(let x=8;x<104;x+=2){
+   const i=t*12544+y*112+x,a=data[i],b=data[i+1],c=data[i+112],d=data[i+113]
+   const sum=a+b+c+d
+   if(sum<80||sum>880)continue
+   n++
+   if(Math.abs(a+d-b-c)>=20)high++
+  }
+  if(n>=180){sampled++;if(high/n>=.59)noisy++}
+ }
+ return sampled>=4&&noisy>=.75*sampled
+}
 // Match textured peripheral patches to the first frame, never to the previous beat.
 function landmarks(a){
  const list=[]
@@ -170,7 +187,7 @@ async function sendAssets(w,rv,special){
   if(sum!==e.sum)throw Error('File check failed for '+e.name)
   parts[e.name]=new Uint8Array(data)
  }
- if(special==='atria'){parts['atria.onnx']=rv[0];parts['atriav2.onnx']=rv[1]}
+ if(special==='atria'||special==='rvAssist'){parts['atria.onnx']=rv[0];parts['atriav2.onnx']=rv[1]}
  else if(rv)parts[special+'.onnx']=rv
  w.postMessage({type:'boot',pack:parts,special},Object.values(parts).map(a=>a.buffer))
 }
@@ -320,7 +337,7 @@ function drawReview(id,p,index,beat){
 }
 function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
  for(const id of ['monitorCrop','suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
- $('segmentMap').inert=b;renderMap()
+ $('autoClean').disabled=b;$('segmentMap').inert=b;renderMap()
  $('quick').inert=b;$('screen').inert=b;$('manual').inert=b;tools()
 }
 document.getElementById('analyze').onclick=async()=>{
@@ -360,7 +377,9 @@ document.getElementById('analyze').onclick=async()=>{
    if(hot>=5)glare=true
    const raw=gray(px);buf.set(pipe.filter?smoothFrame(raw):raw,i*12544)
   }
-  if(pipe.filter||quad||region||$('stabilize').checked)showCompare(original,buf,pipe,T,id,blocked)
+  const cleaned=!pipe.filter&&$('autoClean').checked&&!glare&&noisyWindow(buf,T)
+  if(cleaned)for(let i=0;i<T;i++)buf.set(smoothFrame(buf.subarray(i*12544,(i+1)*12544)),i*12544)
+  if(cleaned||pipe.filter||quad||region||$('stabilize').checked)showCompare(original,buf,pipe,T,id,blocked)
   checkpoint('loading models');meterFor('state',20,'Loading models locally...')
   await new Promise(ok=>setTimeout(ok,30));check()
   const t1=performance.now()
@@ -427,7 +446,7 @@ document.getElementById('analyze').onclick=async()=>{
   $('median').textContent=text||'EF unavailable'
   $('median').className=r.grade;$('report').hidden=false
   const first=r.first;$('beats').value=String(first);await review(first)
-  check();meterFor('state',100,'Complete · '+T+' frames · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
+  check();meterFor('state',100,'Complete · '+T+' frames'+(cleaned?' · Auto denoise':'')+(r.skipped?' · '+r.skipped+' incomplete or ambiguous skipped':'')+' · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
  }catch(e){if(id===runId){meterFor('state',null,'');lightFor('state','red','No EF. '+e.message);$('report').hidden=true}}
  finally{if(id===runId){checkpoint('');lock(false)}}
 }
@@ -804,7 +823,7 @@ function wallControls(){
  $('edgeBox').hidden=!!track.sax||!track.count
  $('edgeHint').hidden=$('edgeBox').hidden||!$('edgeToggle').checked||!on
  motionPanel()
- $('wallLoop').textContent=track.motion&&$('motionPanel').open?'Loop pair':'Loop scan'
+ $('wallLoop').textContent=(track.motion||track.bounds?.[track.review]?.nextEd)&&$('motionPanel').open?(track.sax?'Loop pair':'Loop beat'):'Loop scan'
  $('walls').textContent=on?'Hide border':'Show border'
  $('wallButtons').hidden=!track.count
  $('wallLoop').disabled=$('wallSpeed').disabled=!on
@@ -894,7 +913,7 @@ function syncMeasurements(){
  if(a4||plane==='psax')for(const name of modes){
   if($(name).hidden||name==='lv'&&a4)continue
   const value=valueFor(name)
-  if(value)other.push(name.toUpperCase()+(isAreaName(name)?' ':' FAC ')+value)
+  if(value)other.push(name.toUpperCase()+(isAreaName(name)?' ':' FAC ')+value+(name==='rv'&&rvLimited()?' · Low confidence':''))
  }
  function isAreaName(name){return name==='la'||name==='ra'}
  $('wideOther').textContent=other.join(' · ')
@@ -914,13 +933,13 @@ function syncMeasurements(){
    const ed=measure(study.lv.ed.points,true)/pxPerCm**3,es=measure(study.lv.es.points,true)/pxPerCm**3
    volumes=formatVolume({ed,es,sv:ed-es},'Manual')
   }else if(measuredLV&&volumeKey?.source===measuredLV&&volumeKey.scale===pxPerCm){
-   const i=Number.isInteger(sample)?measuredLV.r.beats.findIndex((b,k,list)=>sample>=b.ed&&sample<(list[k+1]?.ed??b.es+1)):-1
+   const i=Number.isInteger(sample)?measuredLV.r.beats.findIndex((b,k,list)=>sample>=b.ed&&sample<(b.nextEd??list[k+1]?.ed??b.es+1)):-1
    const row=volumeKey.rows[i<0?track?.review:i]
    if(row)volumes=formatVolume(row,(i<0||reference?'Selected beat ':held?'Last beat ':'Beat ')+row.number)
   }
  }
  function formatVolume(r,title){
-  return title+' · SV '+r.sv.toFixed(1)+' mL · EDV '+r.ed.toFixed(1)+' · ESV '+r.es.toFixed(1)+' mL'
+  return title+(r.limited?' · Low confidence':'')+' · SV '+r.sv.toFixed(1)+' mL · EDV '+r.ed.toFixed(1)+' · ESV '+r.es.toFixed(1)+' mL'
  }
  $('wideVolume').textContent=volumes
  const area=held?saved.area:track?.areaChange
@@ -943,8 +962,8 @@ function syncMeasurements(){
 function checkLoop(){
  if(busy||v.paused||v.seeking||stream)return
  if(track?.previewBeat&&lv&&track.on){
-  const {ed,es}=track.previewBeat
-  const from=motionTime(ed),to=motionTime(es+1)
+  const {ed,es,nextEd}=track.previewBeat
+  const from=motionTime(ed),to=motionTime(nextEd??es+1)
   if(v.currentTime<from-.001||v.currentTime>=to){mediaTime=null;v.currentTime=from}
   return
  }
@@ -955,8 +974,8 @@ function checkLoop(){
  }
  if(isAtrium())return atrialLoop()
  if(!track?.on||!track.loop)return
- const m=$('motionPanel').open&&track.motion
- const start=m?motionTime(m.ed):track.start,end=m?motionTime(m.es+1):track.end
+ const m=$('motionPanel').open&&(track.motion||track.bounds?.[track.review])
+ const start=m?motionTime(m.ed):track.start,end=m?motionTime(m.nextEd??track.bounds?.[track.review]?.nextEd??m.es+1):track.end
  if(v.currentTime<start-.001||v.currentTime>=end){
   mediaTime=null;v.currentTime=start
  }
@@ -1007,6 +1026,9 @@ function keepTrace(r,glare=false,images){
   frames[j]={path,center,ends,landmarks,hinges,edges,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
  }
  track=study.cine={previewBox:analysis.previewBox,step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:!clipRanges.has('lv'),rate:1}
+ track.bounds=r.beats.map(({ed,es,nextEd})=>({ed,es,nextEd}))
+ track.rate=.5
+ if(track.on)v.playbackRate=track.rate
  track.pairs=r.beats.map(b=>apicalMotion(track,b))
  track.included=r.beats.map(b=>!b.flag)
  wallControls()
@@ -1016,7 +1038,8 @@ $('walls').onclick=()=>{
  if(!track?.count||busy)return
  track.on=!track.on
  if(track.on){active='';scaling=false}
- else{stopFollow();v.playbackRate=track.rate=1}
+ else{stopFollow();v.playbackRate=1}
+ if(track.on)v.playbackRate=track.rate
  wallControls();render();follow()
 }
 $('wallLoop').onclick=()=>{
@@ -1425,7 +1448,9 @@ function previewContour(p,depth,image,z,w,h,prev){
   if(!(x+z.x>=0&&x+z.x<w&&y+z.y>=0&&y+z.y<h))return null
   path.push([x+z.x,y+z.y])
  }
- // Require visible dark-to-bright transitions along both wall candidates.
+ // Weak but bilateral image support can produce a warning-only preview.
+ // Invalid geometry, missing walls and frozen or saturated feeds still stop it.
+ const evidence=[]
  for(const side of [0,1]){
   let supported=0
   for(let k=4;k<=14;k++){
@@ -1437,25 +1462,27 @@ function previewContour(p,depth,image,z,w,h,prev){
    }
    if((at(2)+at(3)-at(-2)-at(-3))/2>7)supported++
   }
-  if(supported<3)return null
+  evidence.push(supported)
  }
- return {path,ends,landmarks,partial:Math.min(...ends)<17||depth===19}
+ if(Math.min(...evidence)<1||evidence[0]+evidence[1]<4)return null
+ const weak=Math.min(...evidence)<3
+ return {path,ends,landmarks,weak,partial:weak||Math.min(...ends)<17||depth===19}
 }
 let borderLive=false
 function beginBorder(){
  if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
  const w=worker=new Worker('./worker.js')
  borderLive=true
- const cavity=liveCavity()
+ const cavity=liveCavity(),readout=areaReadout()
  const canvas=$('liveView'),status=$('borderStatus')
  const tmp=document.createElement('canvas'),source=document.createElement('canvas')
  tmp.width=tmp.height=112
  const input=tmp.getContext('2d',{willReadFrequently:true}),capture=source.getContext('2d')
  const g=canvas.getContext('2d')
- let ready=false,job=null,history=[],stamp=-1,seq=0,prior=null,shown=-Infinity,last=-Infinity
- let z,W,H,fps=0,next=0,frozen=0,recheck=0
+ let ready=false,job=null,history=[],stamp=-1,seq=0,prior=null,shown=-Infinity
+ let z,W,H,next=0,frozen=0,recheck=0,lastNotice='',limitedUntil=0
  function clear(reason){
-  cavity.reset();clearLiveReadout()
+  cavity.reset();readout.reset();clearLiveReadout();lastNotice='';limitedUntil=0
   canvas.hidden=true;prior=null;status.textContent=reason;liveRegion(null);layoutViewer()
  }
  function reset(reason){
@@ -1474,7 +1501,18 @@ function beginBorder(){
   if(d.seq!==seq||d.seq!==current.seq||document.hidden||!stream)return
   if(lag>400||W!==v.videoWidth||H!==v.videoHeight){clear('Preview delayed. Try recording.');return}
   const result=previewContour(d.points,d.depth,current.a,z,W,H,prior)
-  if(!result){clear('Border withheld. Center both LV walls.');return}
+  if(!result){
+   // Bridge a single brief dropout with the previous matched snapshot,
+   // never by painting its line on a different camera frame.
+   if(!canvas.hidden&&now-shown<280&&d.depth){
+    $('liveLabel').textContent='Last frame · Low confidence'
+    $('liveReadout').className='area warning'
+    status.textContent='Last frame · Checking LV border'
+    lastNotice='';limitedUntil=now+600
+    return
+   }
+   clear('No supported border. Center both LV walls.');return
+  }
   prior=result.landmarks
   if(canvas.width!==source.width||canvas.height!==source.height){canvas.width=source.width;canvas.height=source.height}
   // The inference source and border are presented together, never on a
@@ -1484,24 +1522,31 @@ function beginBorder(){
   g.beginPath()
   for(const [x,y] of result.path)g.lineTo(x*s,y*source.height/H)
   g.lineJoin=g.lineCap='round'
-  g.strokeStyle=result.partial?'#ffca75':'#50ffcf'
+  if(result.partial)limitedUntil=now+600
+  const limited=now<limitedUntil
+  g.setLineDash(result.weak?[5,4]:[])
+  g.strokeStyle=limited?'#ffca75':'#50ffcf'
   g.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)/175);g.stroke()
+  g.setLineDash([])
   const change=cavity.add(result,current.t)
   drawBase(g,result,change?.base,s,source.height/H,Math.max(1.5,canvas.width/280))
   if(change){
-   $('liveReadout').className='area'
-   $('liveLabel').textContent='LV area change'
-   $('liveNumber').textContent=change.percent.toFixed(0)+'%'
-   $('liveAge').textContent='Recent peak · Not EF'
+   $('liveReadout').className=limited?'area warning':'area'
+   $('liveLabel').textContent=limited?'LV area · Low confidence':'LV area change'
+   // Pace the headline while the bar still follows each supported frame.
+   $('liveNumber').textContent=readout.update(change.percent,current.t).toFixed(0)+'%'
+   $('liveAge').textContent='Recent peak change · Not EF'
    $('areaMeter').hidden=false
    $('areaFill').style.width=change.percent+'%'
    $('waitingBadge').hidden=true;$('liveReadout').hidden=false
-  }else clearLiveReadout()
+  }else{
+   readout.reset();clearLiveReadout()
+   $('waitingBadge').textContent=limited?'Low confidence · Check wall':'Tracking wall…'
+  }
   canvas.hidden=false
-  if(now>last&&now-last<500)fps=fps ? .8*fps+.2*1000/(now-last) : 1000/(now-last)
-  else fps=0
-  last=now;shown=current.t;liveRegion(result.path)
-  status.textContent=(result.partial?'Partial LV border':'A4C wall')+' · '+(fps?fps.toFixed(1)+' fps · ':'')+Math.round(lag)+' ms delay · Research only'
+  shown=current.t;liveRegion(result.path)
+  const message=limited?'Low confidence · Check both walls':'Tracking LV wall · Teaching only'
+  if(lastNotice!==message){status.textContent=message;lastNotice=message}
   layoutViewer()
  }
  function collect(){
@@ -1594,6 +1639,11 @@ function beginLive(){
   checkGap(performance.now())
   running=false;meterFor('progress',100,d.reason?'Window checked · EF unavailable':'Window complete')
   if(d.seq!==seq){meterFor('progress',0,'Collecting fresh frames');return}
+  if(d.incomplete&&finished!==null&&performance.now()-finished<=windowExpiry){
+   recovering=true;age()
+   meterFor('progress',0,'Waiting for a complete beat')
+   return
+  }
   if(d.reason){invalidate(d.reason);return}
   if(!Number.isFinite(d.ef)||d.ef<=0||d.ef>=100||!Number.isFinite(d.end)||/blank|frozen/i.test(d.detail||'')){
    invalidate('Invalid live estimate.');return
@@ -1764,7 +1814,7 @@ $('align').onclick=async()=>{
  $('proc').textContent='On the first frame tap top left, top right, bottom right, then bottom left of the rectangular image. Use its true width / height.'
  render()}catch(e){$('proc').textContent=e.message}
 }
-for(const name of ['stabilize','denoise','aspect','phoneCrop'])$(name).onchange=invalidateOptions
+for(const name of ['stabilize','denoise','autoClean','aspect','phoneCrop'])$(name).onchange=invalidateOptions
 function pipeline(z){
  const stabilize=$('stabilize').checked,filter=$('denoise').checked
  const plan=perspectivePlane(z,quad,+$('aspect').value)

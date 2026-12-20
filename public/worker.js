@@ -88,17 +88,11 @@
     hed.push(0); hes.push(0);
     const ed = findPeaks(hed, cfg.peak_prominence).map(function (p) { return p - 1; });
     const es = findPeaks(hes, cfg.peak_prominence).map(function (p) { return p - 1; });
-    let beats = [];
-    for (let i = 0; i < ed.length; i++) {
-      const nxt = i + 1 < ed.length ? ed[i + 1] : 1e9, c = es.filter(function (v) { return v > ed[i] && v < nxt; });
-      if (c.length) beats.push({ ed: ed[i], es: c[0] });
-    }
-    if (!beats.length) {                        // no ED -> ES pair: the frames of largest and smallest FrameTracer volume
-      let a = 0, b = 0;
-      for (let t = 1; t < T; t++) { if (vol[t] > vol[a]) a = t; if (vol[t] < vol[b]) b = t; }
-      beats = [{ ed: a, es: b, fallback: true }];
-    }
-    return { T: T, points: P, volume: Array.from(vol), beats: beats, edFrames: ed, esFrames: es,
+    // A boundary peak can be created by the zero padding used above.
+    // Never replace a missing contraction with global volume extrema.
+    const {beats, skipped}=completeCycles(ed,es,T)
+    if(!beats.length)throw Error('No complete beat. Select a longer interval with filling, contraction and the next filling peak.')
+    return { T: T, points: P, volume: Array.from(vol), beats: beats, skipped, edFrames: ed, esFrames: es,
              efBeatFinder: q[0], q05: Math.min(q[1], q[2]), q95: Math.max(q[1], q[2]) };
   }
 
@@ -146,6 +140,22 @@
 
   return { analyse: analyse, analyseBiplane: analyseBiplane, findPeaks: findPeaks, chords: chords, volume: volume, S: S };
 });
+
+// Pair each observed filling peak with a contraction and the next observed
+// filling peak. A complete cycle does not have to fill a four-second clip.
+function completeCycles(ed,es,T){
+ const beats=[]
+ let skipped=0
+ for(let i=0;i<ed.length;i++){
+  const start=ed[i],next=ed[i+1]
+  const ends=es.filter(j=>j>start&&j<(next??T))
+  if(!ends.length)continue
+  if(start<=0||!Number.isInteger(next)||next>=T-1||ends.length!==1||
+     ends[0]-start<3||next-ends[0]<2){skipped++;continue}
+  beats.push({ed:start,es:ends[0],nextEd:next})
+ }
+ return {beats,skipped}
+}
 
 const config={
  "frametracer_offsets": [
@@ -460,7 +470,7 @@ self.onmessage=async({data:d})=>{
  try{
   if(d.type==='boot'){
    pack=d.pack
-   models=await startModels(d.special||(d.rv?'rv':null))
+   models=await startModels(d.special==='rvAssist'?'atria':d.special||(d.rv?'rv':null))
    self.postMessage({type:'ready'});return
   }
   const {data,end,seq}=d
@@ -483,7 +493,7 @@ self.onmessage=async({data:d})=>{
    self.postMessage({type:'border',seq,points,depth},[points.buffer])
    return
   }
-  if(d.type==='atria'){self.postMessage({result:await segmentAtria(data,d.T,d.seriesLength)});return}
+  if(d.type==='atria'||d.type==='rvAssist'){self.postMessage({result:await segmentAtria(data,d.T,d.seriesLength,d.type==='rvAssist')});return}
   if(d.type==='plax'){
    const rgb=new ort.Tensor('uint8',new Uint8Array(data),[1,64,112,112,3])
    const {ef}=await models.plax.run({rgb})
@@ -494,7 +504,7 @@ self.onmessage=async({data:d})=>{
   if(d.type==='rv'){self.postMessage({result:await segmentRV(data,d.T)});return}
   let r
   try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
-  catch(e){self.postMessage({seq,reason:e.message});return}
+  catch(e){self.postMessage({seq,reason:e.message,incomplete:/^No complete beat/.test(e.message)});return}
   let low=255,high=0,moving=false
   for(let i=0;i<data.length;i+=5){
    low=Math.min(low,data[i]);high=Math.max(high,data[i])
@@ -505,6 +515,7 @@ self.onmessage=async({data:d})=>{
    r.grade='red'
    r.reason='Possible blank or frozen input. No interpretable measurement. '+r.reason
   }
+  if(r.skipped)r.reason+=' · '+r.skipped+' incomplete or ambiguous pairs skipped'
   if(d.type==='recorded'){
    if(moving&&high-low>12)r.wall=wallTrack(data,r)
    self.postMessage({result:r});return
@@ -728,7 +739,7 @@ function followAtria(masks,data,length){
   return result
  })
 }
-async function segmentAtria(data,T,seriesLength=T){
+async function segmentAtria(data,T,seriesLength=T,rvOnly=false){
  const masks=[]
  for(let i=0;i<T;i++){
   const x=new Float32Array(data.subarray(i*12544,(i+1)*12544))
@@ -765,12 +776,18 @@ async function segmentAtria(data,T,seriesLength=T){
    const points=valveHinges(a,b,x,a===ra?1:-1)
    return {...a,points:points||a.points,hinges:!!points,original:a.points}
   }
-  masks.push({la:draft(la,lv),ra:draft(ra,support)})
+  if(rvOnly){
+   // Use the built-in four-chamber segmentation as an independent draft.
+   // Require the right ventricle to be bounded and on the correct side.
+   const ok=oriented&&!support.cut&&!support.split&&support.x<56&&support.y<85&&
+    support.x+3<lv.x&&support.y+3<ra.y&&!ra.cut&&!!draft(ra,support)
+   masks.push(ok?support:null)
+  }else masks.push({la:draft(la,lv),ra:draft(ra,support)})
   input.dispose?.();logits.dispose?.()
   self.postMessage({type:'progress',stage:'atria',f:.92*(i+1)/T,count:i+1,total:T})
  }
  self.postMessage({type:'progress',stage:'tracking',f:.94,count:T,total:T})
- return {masks:followAtria(masks,data,seriesLength)}
+ return {masks:rvOnly?masks:followAtria(masks,data,seriesLength)}
 }
 
 // Look for a bright boundary between the valve-facing atrial edge and

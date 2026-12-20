@@ -27,7 +27,9 @@ export function snapshot(r,sampled,reportable=true){
 
  const take=i=>sampled.data.slice(12544*i,12544*(i+1))
  const {ef,grade,T,passed}=r
- return {text,ok,displayable,summary:{ef,grade,T,passed,beats},chosen,ED:take(chosen.ed),ES:take(chosen.es)}
+ const summary={ef,grade,T,passed,beats:r.beats,reason:r.reason}
+ const canCalibrate=!sampled.glare&&PocketDepth.beats(summary,1).some(Boolean)
+ return {text,ok,displayable,summary,canCalibrate,chosen,ED:take(chosen.ed),ES:take(chosen.es)}
 }
 export function pairReady(records,build,code,session){
  return ['file','cam'].every(arm=>records.some(({meta:m})=>m.build===build&&m.code===code&&
@@ -132,5 +134,5 @@ export function showArm(box,title,item){
  section.append(panels,borders,edge,
   el('small','The teal line joins the wall ends. Teal circles indicate local edges. Orange squares are uncertain. Check the original image.'))
  redraw()
- if(item.ok)addDepth(section,item)
+ if(item.canCalibrate)addDepth(section,item)
 }

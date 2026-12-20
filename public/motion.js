@@ -454,6 +454,20 @@ function drawBase(g,frame,matched,scaleX,scaleY,width){
  const scaled=base.map(([x,y])=>[x*scaleX,y*scaleY])
  PocketEdges.drawGuide(g,scaled,width,frame.partial||Math.min(...frame.ends)<17)
 }
+function areaReadout(){
+ let current=null,peak=0,at=-Infinity,last=-Infinity
+ function reset(){current=null;peak=0;at=last=-Infinity}
+ function update(value,time){
+  if(time<=last||time-last>400)reset()
+  last=time
+  peak=Math.max(peak,value)
+  if(current===null||time-at>=500){
+   current=peak;peak=0;at=time
+  }
+  return current
+ }
+ return {reset,update}
+}
 function liveCavity(){
  let recent=[]
  function reset(){recent=[]}
