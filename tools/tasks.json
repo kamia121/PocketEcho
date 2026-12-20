@@ -250,5 +250,21 @@
     "after": [
       48
     ]
+  },
+  {
+    "issue": 52,
+    "owner": "Integrator",
+    "title": "Link the fellows, teaching and blinded workflows from home",
+    "files": [
+      "public/index.html",
+      "public/style.css",
+      "tools/build-rc.mjs",
+      "README.md",
+      "tests/home.test.mjs"
+    ],
+    "after": [
+      37,
+      50
+    ]
   }
 ]
