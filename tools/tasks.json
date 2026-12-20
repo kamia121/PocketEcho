@@ -183,5 +183,33 @@
     "after": [
       28
     ]
+  },
+  {
+    "issue": 46,
+    "owner": "Integrator",
+    "title": "Publish separate POCUS practice and study rehearsal",
+    "files": [
+      "build.mjs",
+      "tools/build-study.mjs",
+      "tests/study.test.mjs",
+      "study/README.md",
+      "study/analysis.mjs",
+      "study/fixed.mjs",
+      "study/glare.js",
+      "study/index.html",
+      "study/manifest.webmanifest",
+      "study/mark.svg",
+      "study/motion.mjs",
+      "study/paired.html",
+      "study/paired.mjs",
+      "study/pocket33.mjs",
+      "study/pocket40.mjs",
+      "study/runtime.mjs",
+      "study/store.mjs",
+      "study/style.css",
+      "study/sw.js",
+      "study/visual.mjs"
+    ],
+    "after": []
   }
 ]

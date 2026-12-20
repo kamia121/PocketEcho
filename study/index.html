@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; connect-src 'self' blob: https://raw.githubusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+<meta name="theme-color" content="#0b2b3a"><title>PocketEcho | POCUS wall motion</title>
+<link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="mark.svg">
+<script defer src="glare.js"></script><script type="module" src="visual.mjs"></script></head>
+<body><header><div class="wrap top"><div class="brand"><img src="mark.svg" width="38" height="38" alt=""><div>PocketEcho<small>POCUS PRACTICE</small></div></div><span class="tag">Research only</span></div></header>
+<main class="wrap">
+<div class="bar"><b id="ready">Installing the offline model…</b><span id="version"></span></div>
+<h1>See how the LV walls move</h1>
+<p class="intro">Compare filling and contraction in an apical four-chamber loop. No visual EF estimate required.</p>
+<section id="capture"><h2>Choose a teaching loop</h2>
+<p class="hint">Only public or synthetic deidentified examples. No PHI or clinical use. Check the entire clip for identifying text. Center the full sector in the square.</p>
+<div id="stage" hidden><video id="video" playsinline muted preload="auto" disablepictureinpicture></video><div class="guide"></div></div>
+<div class="row"><button class="primary" id="camera" disabled>Use camera</button><button id="choose" disabled>Open loop</button><button id="record" class="primary" hidden>Record 4 seconds</button><button id="cancel" hidden>Cancel</button></div>
+<input type="file" id="file" accept="video/mp4,video/webm,video/quicktime,.peclip" hidden>
+<div id="status" role="status">First use downloads the app and public LV model. Wait for verification before going offline.</div></section>
+<section id="review" hidden>
+<div class="row"><h2>Wall comparison</h2><select id="beat" aria-label="Beat"></select></div>
+<div class="panels"><div>End diastole<canvas id="ed" width="672" height="672"></canvas></div><div>End systole<canvas id="es" width="672" height="672"></canvas></div></div>
+<div class="row review-buttons"><button id="zoom">Full frame</button><button id="lines">Hide lines</button><button id="play">Play loop</button><button id="discard">Discard</button></div>
+<p class="hint" id="phase">Both frames use the same zoom. The table compares the selected ED and ES frames. Hide the lines to inspect the borders.</p>
+<div id="motion"></div>
+<p class="hint">Distances use pixels on a 112 × 112 grid. Narrowing is the change in cavity width divided by its width at filling. It is not EF, strain or a wall-motion diagnosis. A moving probe or oblique view can change it.</p>
+<button id="more">Show Simpson EF</button><div id="number" hidden></div>
+</section>
+<section><h2>Paired rehearsal</h2><p class="hint">Use a separate, blinded workflow for the camera and digital arms. Requires the coordinator’s local setup file.</p><a href="paired.html">Open paired study →</a></section>
+<footer>Practice keeps frames in memory until discarded. No clips or results are uploaded. <a href="../">Main app</a> · <a href="MODEL_LICENSE.md">Model terms</a></footer>
+</main></body></html>
