@@ -230,5 +230,25 @@
       24,
       46
     ]
+  },
+  {
+    "issue": 50,
+    "owner": "Integrator",
+    "title": "Publish a separate phone and desktop teaching candidate",
+    "files": [
+      "build.mjs",
+      "tools/build-rc.mjs",
+      "README.md",
+      "tests/rc.test.mjs",
+      "rc/README.md",
+      "rc/capture.mjs",
+      "rc/feedback.mjs",
+      "rc/panels.html",
+      "rc/rc.css",
+      "rc/rc.mjs"
+    ],
+    "after": [
+      48
+    ]
   }
 ]

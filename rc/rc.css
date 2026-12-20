@@ -1,0 +1,64 @@
+/* Keep the existing viewer coordinate system and playback rail. */
+#feedback{font-weight:650;font-size:14px;padding:8px 12px;color:#00655d;min-height:44px}
+header .tag{margin-left:auto;letter-spacing:0}
+#rcNotice{font-size:13px;color:#315466;margin:0 0 10px;text-align:center;font-weight:600}
+#rcSources,#desktopSource{margin:8px 0}
+#lab:has(#empty[hidden]) #rcSources,#lab:has(#cam.stop) #rcSources,#efContent{display:none!important}
+#desktopSource{text-align:center}
+#share{width:100%}
+#fileHint{padding:2px 10px}
+#tips{padding:0 5px;color:var(--muted);font-size:14px}
+#tips summary{color:var(--teal)}
+#tips ol{margin:0;padding:0 0 8px 20px}
+#tips li+li{margin-top:7px}
+label[for=file]:focus-visible{outline:3px solid var(--teal)}
+dialog{border:0;box-shadow:0 10px 55px #071f3440;border-radius:22px;width:min(96vw,670px);max-width:96vw;max-height:90svh;overflow:auto;padding:18px;color:var(--ink);background:#f4f8f9;overscroll-behavior:contain}
+dialog::backdrop{background:#062536b8}
+dialog h2{font-size:21px;margin:0;letter-spacing:-.5px}
+.rcHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+#preview{background:#0b2737;max-height:40svh;border-radius:12px}
+#pairFrames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:9px}
+#pairFrames>div{background:#041c28;border-radius:10px;color:white;text-align:center;font-size:13px;padding-top:7px;overflow:hidden}
+#pairFrames canvas{display:block;position:static;width:100%;height:auto;max-height:44svh;object-fit:contain;margin-top:6px}
+#rcWidths{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#rcWidths div{background:white;border-top:4px solid #67ead4;padding:7px;border-radius:7px;font-size:14px;text-align:center}
+#rcWidths div:nth-child(2){border-color:#ffcf61}
+#rcWidths div:last-child{border-color:#ec97fb}
+#rcWidths b{display:block;font-size:22px}
+#rcEstimate{color:#084847;font-weight:650}
+#survey fieldset{border:0;margin:14px 0;padding:0;min-width:0}
+#survey legend{font-weight:650;padding:0;margin-bottom:5px}
+#survey label{font-size:14px;margin:0 4px 5px 0;padding:8px;min-height:44px}
+#survey label:has(:checked){background:#dcf8f1;border-color:#007267}
+#survey input{accent-color:#007267;width:16px;height:16px;margin:0}
+@media(max-width:760px){
+ body:has(#quick:not([hidden])) #rcNotice{margin:0 0 4px;font-size:12px}
+ body:has(#quick:not([hidden])) header{margin:0}
+ #lab:has(#quick:not([hidden])) #screen:not(.cinema) #viewport{height:clamp(174px,calc(100svh - 384px),55svh)}
+ #feedback{font-size:13px;padding:5px 8px}
+ header strong{font-size:19px}
+ #actions:has(#clearAll[hidden])>*{font-size:15px}
+ dialog{padding:13px}
+}
+@media(max-width:365px){
+ header .tag{display:none}
+ #actions>*{font-size:12px!important;padding:6px 2px}
+}
+#desktopSource label{border:0;padding:0;background:none;color:var(--muted);font-size:14px}
+#desktopSource .rcHead{padding:0 4px}
+#rcRun{display:flex;gap:6px}
+#rcRun button{flex:1 1 auto;width:auto;min-height:44px}
+#rcRun:has(#phasesOpen:not([hidden])) #analyze{background:white;color:var(--teal);border-color:#97bfb9}
+#rcRun #phasesOpen{background:var(--teal);color:white;flex:2 1 auto}
+#rcQuality:empty{display:none}
+#phasePanel .row{gap:5px}
+#phasePanel .row button{padding:7px 4px;font-size:14px;min-height:44px}
+#trim summary{font-size:14px}
+#trim #interval{font-size:12px}
+#rcSources:has(#share[hidden]) #fileHint{margin-top:0}
+#actions label[for=file]{justify-content:center}
+@media(max-width:760px){
+ #lab:has(#quick:not([hidden])):has(#trim[open]) #screen:not(.cinema) #viewport{height:clamp(200px,calc(100svh - 612px),42svh)}
+ #lab:has(#trim[open]) #rangeHint{margin:3px 0}
+ #lab:has(#trim[open]) #clipRange{padding:5px 8px}
+}

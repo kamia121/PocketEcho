@@ -2,7 +2,11 @@
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
-## Compare the interfaces
+## Teaching candidate and study
+
+[Open RC 1 for fellows](https://kamia121.github.io/PocketEcho/rc/) for the full phone camera workflow, local cine import, adjustable LV interval, phase review and feedback. Use public or synthetic teaching examples only. [Read the guide and evaluation plan](rc/README.md). The [blinded paired rehearsal](https://kamia121.github.io/PocketEcho/study/paired.html) remains separate and requires local setup.
+
+## Earlier interface comparison
 
 [Open the phone comparison](https://kamia121.github.io/PocketEcho/compare/) to try [Test 1, the full viewer](https://kamia121.github.io/PocketEcho/) and [Test 2, the study preview](https://kamia121.github.io/PocketEcho/study/). Both open without a study code. For a fair interface comparison, use the same public or synthetic A4C MP4, device and analysis interval. Alternate which interface goes first across testers. Compare usability separately from EF differences. Keep blinded collection and its cases separate.
 

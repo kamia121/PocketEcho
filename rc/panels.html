@@ -1,0 +1,37 @@
+<template id="sources">
+<div id="desktopSource">
+<div class="rcHead"><label for="durationChoice">Recording limit</label>
+<select id="durationChoice"><option value="4">4 seconds</option><option value="12" selected>12 seconds</option><option value="20">20 seconds</option></select></div>
+<button id="share" hidden>Capture a window</button>
+<small id="fileHint">Open a local MP4, MOV or WebM. H.264 MP4 works best. No upload.</small>
+</div>
+<details id="tips"><summary>Try the workflow</summary>
+<ol><li>Open a public or synthetic teaching loop, or tap Camera and record up to the selected limit. Leave identifying text out of the entire source.</li>
+<li>Choose the view. For an apical four-chamber loop, choose LV and check the highlighted interval. Drag its center to move it or its edges to trim. Tap Loop range to preview, then Trace LV.</li>
+<li>Play, hide the border and compare phases. Use Feedback to flag problems. Tap Clip → Discard when done.</li></ol></details>
+</template>
+<dialog id="capturePanel" aria-labelledby="captureTitle">
+<h2 id="captureTitle">Capture a teaching loop</h2>
+<p>Choose only a window or tab playing a public or synthetic video. No patient data, entire screens, notifications or audio. Keep this tab visible.</p>
+<video id="preview" autoplay muted playsinline hidden></video>
+<p id="captureNote" role="status">Check the preview before recording. The recording stays in this tab.</p>
+<div class="row"><button id="abortShare">Cancel</button><button class="primary" id="pickWindow">Choose window</button>
+<button id="recordWindow" class="primary" hidden>Record window</button></div>
+</dialog>
+<dialog id="phasePanel" aria-labelledby="phaseTitle">
+<div class="rcHead"><h2 id="phaseTitle">LV contraction</h2><button id="closePhase">Done</button></div>
+<div id="pairFrames"><div>End diastole<canvas id="rcED"></canvas></div><div>End systole<canvas id="rcES"></canvas></div></div>
+<div class="row"><button id="rcZoom">Full frame</button><button id="rcLines">Hide lines</button><button id="rcNext">Next beat</button></div>
+<p id="beatInfo"></p>
+<div id="rcWidths"></div>
+<p id="measureNote">Narrowing is the change in cavity width at three levels on the model grid. These lines do not track individual tissue or measure strain.</p>
+<button id="showEstimate">Show Simpson EF</button><p id="rcEstimate" hidden></p>
+<small>Check the selected beat and both outlines. Teaching only. Do not use to guide care.</small>
+</dialog>
+<dialog id="survey" aria-labelledby="surveyTitle">
+<div class="rcHead"><h2 id="surveyTitle">Give feedback</h2><button id="closeSurvey">Done</button></div>
+<p>Select what worked and what got in the way. No case details or images are collected.</p>
+<div id="questions"></div>
+<p id="saveNote" role="status">Answers stay in memory. Save a text file to give to the instructor. Nothing is sent automatically.</p>
+<div class="row"><button id="resetSurvey">Clear</button><button id="saveSurvey" class="primary" disabled>Save feedback</button></div>
+</dialog>

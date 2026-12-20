@@ -51,3 +51,7 @@ for(const file of ['compare.mjs','index.html','ratings.mjs','style.css']){
 const assets=JSON.stringify(comparison)
 const worker=read('compare/sw.js','utf8')
 write('dist/compare/sw.js','const assets='+assets+',revision="'+hash(assets+worker)+'";\n'+worker)
+
+// Build the fellows' app from the same audited viewer assets in a separate scope.
+const {buildCandidate}=await import('./tools/build-rc.mjs')
+buildCandidate(entries,sw)
