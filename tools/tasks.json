@@ -366,5 +366,26 @@
       36,
       57
     ]
+  },
+  {
+    "issue": 61,
+    "owner": "Integrator",
+    "title": "Reject discontinuous LV phase outlines across all viewers",
+    "files": [
+      "public/worker.js",
+      "public/app.js",
+      "public/edges.js",
+      "rc/rc.mjs",
+      "study/README.md",
+      "study/review.mjs",
+      "study/visual.mjs",
+      "tools/build-study.mjs",
+      "tests/check.mjs",
+      "tests/contour-guard.test.mjs",
+      "README.md"
+    ],
+    "after": [
+      59
+    ]
   }
 ]

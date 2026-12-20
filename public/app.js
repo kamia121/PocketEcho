@@ -302,13 +302,18 @@ function moveTo(sec){
   v.addEventListener('seeked',ready);v.currentTime=sec
  })
 }
-function drawReview(id,p,index){
+function drawReview(id,p,index,beat){
  const canvas=$(id),w=v.videoWidth,h=v.videoHeight
  canvas.width=Math.round(w*Math.min(1,720/Math.max(w,h)));canvas.height=Math.round(h*canvas.width/w)
  const g=canvas.getContext('2d'),pt=i=>analysis.plan.point(p,i,analysis.shifts[index])
  g.scale(canvas.width/w,canvas.height/h);g.drawImage(v,0,0,w,h)
  g.lineWidth=1.8*w/canvas.width;g.strokeStyle=id==='ED'?'#65dfc9':'#ffba62'
- g.beginPath();for(let i=0;i<41;i++)g.lineTo(...pt(i));g.closePath();g.stroke()
+ const arc=PocketEdges.arc(beat,id)
+ if(!arc.length)return
+ g.beginPath();for(const i of arc)g.lineTo(...pt(i))
+ if(beat.traceDepth[id]===20)g.closePath()
+ g.stroke()
+ if(PocketEdges.note(beat))return
  g.globalAlpha=.6;g.lineWidth*=.6;g.beginPath()
  for(let i=0;i<=20;i++){g.moveTo(...pt(i));g.lineTo(...pt(41-i))}
  g.stroke()
@@ -399,9 +404,9 @@ document.getElementById('analyze').onclick=async()=>{
     for(const key of ['ED','ES'])$(key).width=1
     if(!beat.drawable)throw Error('Contours unavailable for this pair.')
     for(const phase of ['ES','ED']){
-     check();await moveTo(start+beat[phase.toLowerCase()]/50);check();drawReview(phase,beat['points'+phase],beat[phase.toLowerCase()])
+     check();await moveTo(start+beat[phase.toLowerCase()]/50);check();drawReview(phase,beat['points'+phase],beat[phase.toLowerCase()],beat)
     }
-    if(Number.isFinite(beat.ef))$('includePair').onclick=()=>{
+    if(Number.isFinite(beat.ef)&&(!beat.traceDepth||!PocketEdges.note(beat)))$('includePair').onclick=()=>{
      if(busy||id!==runId)return
      if(included.has(beat))included.delete(beat);else included.add(beat)
      edited=true;summary()
@@ -1356,8 +1361,11 @@ function liveStill(a,b,pair){
   for(let i=0;i<frame.length;i++){const t=frame[i];img.data.set([t,t,t,255],4*i)}
   const t=document.createElement('canvas');t.width=t.height=112;t.getContext('2d').putImageData(img,0,0)
   g.drawImage(t,side,0,224,224);g.strokeStyle=color;g.lineWidth=1.5;g.beginPath()
-  for(let i=0;i<41;i++)g.lineTo(side+2*(p[2*i]-.5),2*(112.5-p[2*i+1]))
-  g.closePath();g.stroke();g.fillStyle=color;g.font='14px system-ui';g.fillText(side?'ES':'ED',side+7,18)
+  const phase=side?'ES':'ED',arc=PocketEdges.arc(pair,phase)
+  for(const i of arc)g.lineTo(side+2*(p[2*i]-.5),2*(112.5-p[2*i+1]))
+  if(pair.traceDepth?.[phase]===20)g.closePath()
+  g.stroke();g.fillStyle=color;g.font='14px system-ui'
+  g.fillText(phase+(arc.length===41?'':arc.length?' · partial':' · no line'),side+7,18)
  }
 }
 // FrameTracer normally reads +/-480 ms at 80 ms intervals. At the live

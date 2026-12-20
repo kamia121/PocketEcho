@@ -33,7 +33,7 @@ export function pairReady(records,build,code,session){
  return ['file','cam'].every(arm=>records.some(({meta:m})=>m.build===build&&m.code===code&&
    m.arm===arm&&m.state==='complete'&&session.get(arm)?.id===m.id))
 }
-function paint(canvas,frame,points,edges,marks=[]){
+function paint(canvas,frame,points,edges,marks=[],beat,phase){
  const g=canvas.getContext('2d'),small=document.createElement('canvas')
  small.width=small.height=112
  const c=small.getContext('2d'),img=c.createImageData(112,112)
@@ -44,9 +44,9 @@ function paint(canvas,frame,points,edges,marks=[]){
  if(points){
   const map=i=>point(points,i).map(v=>v*k)
   g.beginPath()
-  for(let i=18;i>=-18;i--)g.lineTo(...map(i<0?41+i:i))
+  for(const i of PocketEdges.arc(beat,phase,18))g.lineTo(...map(i))
   g.strokeStyle='#fff';g.lineWidth=2.5;g.stroke()
-  if(edges)PocketEdges.draw(g,PocketEdges.classify(points,frame),map,5)
+  if(edges)PocketEdges.draw(g,PocketEdges.classify(points,frame,beat.traceDepth?.[phase]||0),map,5)
  }
  g.strokeStyle='#ffe271';g.lineWidth=3
  for(const y of marks){g.beginPath();g.moveTo(0,y*k);g.lineTo(canvas.width,y*k);g.stroke()}
@@ -99,6 +99,7 @@ export function showArm(box,title,item){
  label.className=item.ok?item.summary.grade:'unreliable'
  section.append(label)
  if(!item.chosen)return
+ if(PocketEdges.note(item.chosen))section.append(el('p',PocketEdges.note(item.chosen)))
  const panels=el('div'),left=el('canvas'),right=el('canvas')
  panels.className='panels'
  const edge=el('button','Check edges'),borders=el('button','Hide lines')
@@ -107,7 +108,7 @@ export function showArm(box,title,item){
   for(const [i,phase] of ['ED','ES'].entries()){
    const canvas=i?right:left
    canvas.width=canvas.height=448
-   paint(canvas,item[phase],show?item.chosen['points'+phase]:null,edges)
+   paint(canvas,item[phase],show?item.chosen['points'+phase]:null,edges,[],item.chosen,phase)
   }
   edge.textContent=edges?'Hide edges':'Check edges'
   borders.textContent=show?'Hide lines':'Show lines'

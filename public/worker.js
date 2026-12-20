@@ -190,13 +190,24 @@ function square(w,h){
  const k=112/Math.max(w,h),dx=(112-w*k)/2,dy=(112-h*k)/2
  return {k,dx,dy,map:(p,i)=>[(p[i*2]-.5-dx)/k,(112.5-p[i*2+1]-dy)/k]}
 }
-function suspect(p){
- const dist=(a,b)=>Math.hypot(p[2*a]-p[2*b],p[2*a+1]-p[2*b+1])
- const L=dist(0,41)
- if(!Number.isFinite(L)||L<5||p.some(x=>x<1.5||x>111))return true
- for(let i=0;i<40;i++)if(i!==20&&dist(i,i+1)>.30*L)return true
- for(let i=1;i<=20;i++)if(dist(i,41-i)>1.15*L)return true
- return false
+// A finite BeatTracer coordinate can be a distant outlier. Keep only
+// consecutive, paired levels from the apex. Never bridge a rejected level
+// or invent an endpoint. This is a display limit, not a new volume contour.
+function phaseDepth(p){
+ if(p?.length!==84||!p.every(Number.isFinite))return 0
+ const dx=p[82]-p[0],dy=p[83]-p[1],L=Math.hypot(dx,dy)
+ if(L<5)return 0
+ const axial=i=>((p[2*i]-p[0])*dx+(p[2*i+1]-p[1])*dy)/(L*L)
+ let end=20
+ for(let i=1;i<=20;i++){
+  const j=41-i,prev=i===1?0:j+1
+  if(axial(i)<axial(i-1)-.05||axial(j)<axial(prev)-.05||
+     Math.abs(axial(i)-axial(j))>.15){end=i-1;break}
+ }
+ // Test both walls together. A fold can also involve a nonadjacent point.
+ // If the defect reaches the middle of the chamber, omit the whole line.
+ for(let depth=end;depth>=13;depth--)if(wallGeometry(p,depth))return depth
+ return 0
 }
 // Compare BeatTracer to the coordinate-wise median of FrameTracer in +/-40 ms.
 // Use the reference long axis so a stray apex cannot inflate the denominator.
@@ -234,8 +245,12 @@ function assess(r,frames){
   if(!Number.isFinite(b.ef)||b.ef<=0||b.ef>=100)why.push('EF outside expected bounds')
   b.drawable=[b.ed,b.es].every(i=>Number.isInteger(i)&&i>=0&&i<frames)&&
    [b.pointsED,b.pointsES].every(a=>a?.length===84&&a.every(Number.isFinite))
-  if(!b.drawable||suspect(b.pointsED)||suspect(b.pointsES))why.push('Check contour geometry')
+  b.traceDepth={ED:0,ES:0}
+  if(!b.drawable)why.push('Check contour geometry')
   if(b.drawable)for(const phase of ['ED','ES']){
+   const depth=phaseDepth(b['points'+phase])
+   b.traceDepth[phase]=depth
+   if(depth<20)why.push(phase+(depth?' partial wall · unsafe base omitted':' wall omitted · check geometry'))
    if(drift(r.points,b[phase.toLowerCase()],b['points'+phase]))why.push(phase+' contour disagrees with nearby frames')
   }
   b.issues=why
@@ -251,7 +266,9 @@ function assess(r,frames){
  const center=middle(passing.map(b=>b.ef))
  r.screened=passing.length>=2&&passing.length>r.beats.length/2&&
   Math.max(...passing.map(b=>b.ef))-Math.min(...passing.map(b=>b.ef))<=10?center:null
- const choices=passing.length?passing:r.beats.filter(b=>b.drawable&&Number.isFinite(b.ef))
+ const available=r.beats.filter(b=>b.drawable&&Number.isFinite(b.ef))
+ const intact=available.filter(b=>b.traceDepth.ED===20&&b.traceDepth.ES===20)
+ const choices=passing.length?passing:intact.length?intact:available
  const target=center??r.ef
  const selected=choices.sort((a,b)=>Math.abs(a.ef-target)-Math.abs(b.ef-target))[0]
  r.first=selected?r.beats.indexOf(selected):0
@@ -807,18 +824,20 @@ function wallFlow(from,to,x,y){
  const back=wallPatch(to,from,x+d[0],y+d[1])
  return back&&Math.hypot(d[0]+back[0],d[1]+back[1])<=1?d:null
 }
-function wallGeometry(p){
+function wallGeometry(p,limit){
  if(p.length!==84||!p.every(Number.isFinite)||p.some(x=>x<1.5||x>111))return 0
  // The apex is 0. Point 41 is the axis reference, outside the wall sequence.
  const dx=p[82]-p[0],dy=p[83]-p[1],length=Math.hypot(dx,dy)
  if(length<5)return 0
  const step=(i,j)=>Math.hypot(p[i*2]-p[j*2],p[i*2+1]-p[j*2+1])
  // If the only discontinuity is the last basal step, leave both ends open.
- const depth=step(19,20)>.30*length||step(21,22)>.30*length?19:20
+ const depth=limit??(step(19,20)>.30*length||step(21,22)>.30*length?19:20)
  let width=0
  for(let i=1;i<=depth;i++){
   const a=i*2,b=(41-i)*2
-  if(step(i-1,i)>.30*length||step(i===1?0:42-i,41-i)>.30*length||step(i,41-i)>1.15*length)return 0
+  // Allow the wider turn at the apex. Guard against lateral jumps lower down.
+  const maxStep=(i<=4 ? .30 : .22)*length
+  if(step(i-1,i)>maxStep||step(i===1?0:42-i,41-i)>maxStep||step(i,41-i)>1.15*length)return 0
   const w=((p[b+1]-p[a+1])*dx-(p[b]-p[a])*dy)/length
   if(w<=0)return 0
   width+=w
@@ -828,7 +847,7 @@ function wallGeometry(p){
  const cross=(i,j,k)=>(p[j]-p[i])*(p[k+1]-p[i+1])-(p[j+1]-p[i+1])*(p[k]-p[i])
  const next=a=>a===depth*2?(41-depth)*2:(a+2)%82
  for(let a=0;a<82;a+=2)for(let c=a+2;c<82;c+=2){
-  if(depth===19&&(a===40||a===42||c===40||c===42))continue
+  if((a>depth*2&&a<(41-depth)*2)||(c>depth*2&&c<(41-depth)*2))continue
   const b=next(a),d=next(c)
   if(a===d||b===c)continue
   if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0
