@@ -44,7 +44,7 @@ export function buildCandidate(base,sw){
   // Explicit extension points fail the build if the viewer changes underneath us.
   let app=text('dist/app.js')
   app=replace(app,'function resetAI(){','function resetAI(){window.rcReview?.clear();')
-  app=replace(app,'const beat=r.beats[i]\n    track.review','const beat=r.beats[i]\n    window.rcReview?.begin(r,beat,glare)\n    track.review')
+  app=replace(app,'const beat=r.beats[i]\n    track.review','const beat=r.beats[i]\n    window.rcReview?.begin(r,beat,glare,buf)\n    track.review')
   app=replace(app,'g.scale(canvas.width/w,canvas.height/h);g.drawImage(v,0,0,w,h)',
     'window.rcReview?.frame(id,v,canvas,pt)\n g.scale(canvas.width/w,canvas.height/h);g.drawImage(v,0,0,w,h)')
   app=replace(app,'const recordingSeconds=10','let recordingSeconds=12')

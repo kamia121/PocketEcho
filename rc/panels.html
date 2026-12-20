@@ -22,10 +22,12 @@
 <div class="rcHead"><h2 id="phaseTitle">LV contraction</h2><button id="closePhase">Done</button></div>
 <div id="pairFrames"><div>End diastole<canvas id="rcED"></canvas></div><div>End systole<canvas id="rcES"></canvas></div></div>
 <div class="row"><button id="rcZoom">Full frame</button><button id="rcLines">Hide lines</button><button id="rcNext">Next beat</button></div>
+<label><input id="rcEdges" type="checkbox"> Check edges</label>
+<small id="rcEdgeHint" hidden>Teal dots show a local edge. Orange squares are uncertain. Valve tissue or glare can create misleading edges.</small>
 <p id="beatInfo"></p>
 <div id="rcWidths"></div>
 <p id="measureNote">Narrowing is the change in cavity width at three levels on the model grid. These lines do not track individual tissue or measure strain.</p>
-<p id="rcEstimate" hidden></p><button id="showEstimate">Show EF</button>
+<div id="rcVolumes" hidden></div><p id="rcEstimate" hidden></p><button id="showEstimate">Show EF</button>
 <small>Check the selected beat and both outlines. Teaching only. Do not use to guide care.</small>
 </dialog>
 <dialog id="survey" aria-labelledby="surveyTitle">

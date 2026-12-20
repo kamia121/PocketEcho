@@ -13,6 +13,7 @@ function changeView(){
  $('boxSize').value=study.box
  choose('lv')
 }
+let verticalScale=false,scaleCommitted=false,measuredLV=null,volumeKey=null
 let chamber='lv',study={},scaleMarks=[],scaling=false,pxPerCm=0,drag=null,lvPair=null,rvNotice='',rvReady=false
 const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
@@ -22,7 +23,7 @@ function clearStudy(){
  plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
  $('flipAtria').checked=false;$('boxSize').value='1';$('autoProgress').hidden=true
  chamber='lv';traces=study.lv;lv=true;active='';lvPair=null
- scaleMarks=[];scaling=false;pxPerCm=0;drag=null;rvNotice=''
+ scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;measuredLV=null;pxPerCm=0;drag=null;rvNotice=''
  $('rvStatus').textContent='';$('rvProgress').hidden=true
  $('view').selectedIndex=0;$('mirror').checked=false;$('spanCm').value='5';$('rvBox').value='auto'
  $('loupe').hidden=true;addNext=false
@@ -61,12 +62,16 @@ function checkScaleGeometry(){
  const key=JSON.stringify([v.videoWidth,v.videoHeight,region,quad,quad&&$('aspect').value,studies.a4c?.box,studies.a4c?.guided])
  if(key===scaleGeometry)return
  scaleGeometry=key;scaleRevision++
- acceptedRuler=null;scaleMarks=[];pxPerCm=0
+ acceptedRuler=null;scaleMarks=[];pxPerCm=0;verticalScale=scaleCommitted=false
  if(drag?.ruler)drag=null
 }
 function scaleValue(){
  const d=Number($('spanCm').value)
  if(scaleMarks.length!==2||!(d>0&&d<=100))return 0
+ if(verticalScale){
+  if(!scaleCommitted&&!scaling)return 0
+  return PocketDepth.vertical(scaleMarks[0].y,scaleMarks[1].y,d,v.videoHeight)
+ }
  const [a,b]=scaleMarks,n=Math.hypot(a.x-b.x,a.y-b.y)
  return n>=12&&Number.isFinite(n/d)?n/d:0
 }
@@ -177,7 +182,9 @@ function paintTrace(){
  if(!points.length)return
  ctx.save();ctx.strokeStyle=scaling?'#ffdf89':active==='es'||chamber==='ra'?'#ffbc70':'#51ffda'
  ctx.lineWidth=2*factor;ctx.lineJoin='round';ctx.beginPath()
- points.forEach(p=>ctx.lineTo(p.x,p.y))
+ if(scaling&&verticalScale){
+  for(const p of points){ctx.moveTo(0,p.y);ctx.lineTo(v.videoWidth,p.y)}
+ }else points.forEach(p=>ctx.lineTo(p.x,p.y))
  if(!scaling&&points.length>=3){ctx.closePath();ctx.fillStyle=chamber==='ra'?'rgba(255,188,112,.1)':'rgba(80,230,215,.1)';ctx.fill()}
  ctx.stroke()
  for(const p of points){
@@ -185,6 +192,18 @@ function paintTrace(){
  }
  if(!scaling&&t.hinges)paintHinges(points,factor)
  ctx.restore()
+}
+function renderVolumes(){
+ const show=plane==='a4c'&&chamber==='lv'&&!scaling&&scaleCommitted&&pxPerCm>0&&!quad&&measuredLV
+ if(!show){
+  $('beatVolumes').hidden=true;$('beatRows').textContent='';volumeKey=null
+  return
+ }
+ if(volumeKey?.source===measuredLV&&volumeKey.scale===pxPerCm)return
+ volumeKey={source:measuredLV,scale:pxPerCm}
+ const rows=PocketDepth.beats(measuredLV.r,pxPerCm*measuredLV.k)
+ $('beatRows').textContent=PocketDepth.display(rows)
+ $('beatVolumes').hidden=false
 }
 function renderStudy(){
  const atrial=isAtrium(),rv=chamber==='rv',t=traces[active],apical=plane==='a4c',short=plane==='psax',sub=plane==='sc4'||(apical&&view.selectedIndex===2)
@@ -205,7 +224,8 @@ function renderStudy(){
  $('rvPane').hidden=!rv||!apical
  $('rvAI').hidden=sub
  $('subNote').hidden=!sub
- $('rulerBox').hidden=volume
+ $('rulerBox').hidden=volume&&!apical
+ renderVolumes()
  $('atrial').hidden=!atrial
  $('atrialSource').hidden=!atrial||!t?.alternate||scaling
  $('atrialSource').disabled=busy||v.seeking||!!t?.undo?.length
@@ -234,9 +254,18 @@ function renderStudy(){
  if(radial)$('confirmDepth').textContent=acceptsDepth(radial)?'Remove '+radial.depth+' cm scale':'Confirm '+radial.depth+' cm depth'
  $('depthNote').hidden=!radial
  if(radial)$('depthNote').textContent=acceptsDepth(radial)?'Diagonal ruler · '+radial.step.toFixed(1)+' px/cm.':'Check the printed depth and yellow scale. Confirm only if the full depth is '+radial.depth+' cm and each interval is 1 cm.'
- $('scaleStart').textContent=scaling?'Finish scale':pxPerCm?'Replace scale':'Set scale'
+ $('scaleStart').textContent=scaling?'Apply scale':'Two ruler marks'
+ $('scaleStart').disabled=busy||!!stream||scaling&&!pxPerCm
+ $('depthStart').hidden=scaling
+ $('depthStart').disabled=busy||!!stream
+ $('cancelScale').hidden=!scaling
+ $('distanceLabel').textContent=verticalScale?'Depth (cm)':'Distance (cm)'
  $('scaleClear').hidden=!scaleMarks.length
- $('scaleHelp').textContent=scaling?(scaleMarks.length<2?'Tap two ruler marks on the video. Enter their separation in cm.':'')+(pxPerCm?'Scale: '+pxPerCm.toFixed(1)+' pixels/cm. Tap Finish scale.':scaleMarks.length===2?'Use marks further apart and a positive distance. Tap again to restart.':''):pxPerCm?pxPerCm.toFixed(1)+' pixels/cm for this clip.':'A manual scale applies to the whole clip. Set it only at fixed zoom.'
+ $('scaleHelp').textContent=scaling?(scaleMarks.length<2?'Tap two ruler marks on the video. Enter their separation in cm.':'')+(pxPerCm?'Scale: '+pxPerCm.toFixed(1)+' pixels/cm. Tap Apply scale.':scaleMarks.length===2?'Use marks further apart and a positive distance. Tap again to restart.':''):pxPerCm?pxPerCm.toFixed(1)+' pixels/cm for this clip.':'A manual scale applies to the whole clip. Set it only at fixed zoom.'
+ if(verticalScale&&scaling)$('scaleHelp').textContent=scaleMarks.length<2?
+  'Enter depth in cm, then tap the top and bottom of the sector in that order.':
+  pxPerCm?'Vertical scale '+pxPerCm.toFixed(1)+' px/cm. Confirm both marks, then apply.':'Check the depth and tap top then bottom, well apart.'
+ if(verticalScale&&scaleCommitted&&pxPerCm)$('scaleHelp').textContent=$('spanCm').value+' cm depth · '+pxPerCm.toFixed(1)+' px/cm · Shared across this clip.'
  $('scaleInput').hidden=!scaling
  $('rulerBox').open=scaling||$('rulerBox').open
  for(const k of ['ed','es','area']){
@@ -252,7 +281,7 @@ function renderStudy(){
  $('addPoint').textContent=addNext?'Cancel add':'Add point'
  $('undo').disabled=!t?.undo?.length
  $('hint').hidden=!scaling&&!active
- $('hint').textContent=scaling?'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+t.points.length+' points':''
+ $('hint').textContent=scaling?verticalScale?['Tap sector top','Tap sector bottom','Check marks and apply'][scaleMarks.length]:'Scale · '+scaleMarks.length+'/2 marks':active?chamber.toUpperCase()+' · '+(atrial?'Area':active.toUpperCase())+' · '+t.points.length+' points':''
  $('help').textContent=scaling?'Use a straight-on image at fixed zoom. Calibration assumes equal horizontal and vertical scale.':
   !apical?guidedHelp(t):
   t?(t.auto?'Review the suggested outline. Drag a point to adjust or tap a missing edge.':'Tap at least 6 points from hinge to hinge around the inner border. Drag to adjust.'):
@@ -353,12 +382,24 @@ function initStudy(){
  for(const k of ['ed','es','area'])$(k).onclick=()=>setPhase(k)
  $('addPoint').onclick=()=>{addNext=!addNext;render()}
  $('useTiming').onclick=()=>{if(lvPair)seek((lvPair.start||0)+lvPair.es/50)}
- $('scaleStart').onclick=()=>{
-  saxMarks=null;v.pause();active='';scaling=!scaling
-  if(scaling){scaleMarks=[];acceptedRuler=null}
+ function startScale(vertical){
+  if(busy||stream)return
+  saxMarks=null;v.pause();active='';scaling=true;drawing=picking=false
+  verticalScale=vertical;scaleCommitted=false;scaleMarks=[];acceptedRuler=null
+  $('spanCm').value=vertical?'':'5'
+  $('spanCm').placeholder=vertical?'e.g. 15':'cm'
+  if(vertical)$('autoScale').checked=autoScale=false
   render()
  }
- $('scaleClear').onclick=()=>{scaleMarks=[];scaling=false;render()}
+ $('depthStart').onclick=()=>startScale(true)
+ $('scaleStart').onclick=()=>{
+  if(!scaling){startScale(false);return}
+  if(!scaleValue())return
+  scaleCommitted=true;scaling=false;render()
+ }
+ $('cancelScale').onclick=$('scaleClear').onclick=()=>{
+  scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;render()
+ }
  $('spanCm').oninput=render
  $('view').onchange=render
  $('rvRun').onclick=()=>analyzeRV()
@@ -400,26 +441,77 @@ async function checkRV(model='rv'){
   rvReady=true;$('rvMeter').textContent='Saved on device';$('saveRV').textContent='Verify RV';render()
  }catch{}
 }
+// Read a bounded part at a time. A failed transfer never replaces a verified part.
+async function modelPart(e,report,attempt){
+ const controller=new AbortController()
+ let timer
+ function arm(){
+  clearTimeout(timer)
+  timer=setTimeout(()=>controller.abort(),30000)
+ }
+ try{
+  arm()
+  const url=new URL(rvKey(e))
+  if(attempt===1)url.search=''
+  const res=await fetch(url.href,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal})
+  if(!res.ok)throw Error('HTTP '+res.status)
+  if(!res.body?.getReader)return await res.arrayBuffer()
+  const reader=res.body.getReader(),bytes=new Uint8Array(e.size)
+  let n=0
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   if(n+value.length>bytes.length)throw Error('Unexpected file size')
+   bytes.set(value,n);n+=value.length
+   report(n);arm()
+  }
+  if(n!==e.size)throw Error('Incomplete transfer')
+  return bytes.buffer
+ }finally{clearTimeout(timer);controller.abort()}
+}
 async function rvBytes(check,progress,model='rv'){
  const entries=await rvManifest(model),cache=await caches.open(rvCacheName)
  const out=new Uint8Array(entries.reduce((a,b)=>a+b.size,0))
  let offset=0
- for(const e of entries){
+ for(const [i,e] of entries.entries()){
+  const key=rvKey(e),part='Part '+(i+1)+'/'+entries.length
+  const valid=async data=>data.byteLength===e.size&&Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')===e.sum
   check()
-  let ok=false
-  for(let attempt=0;attempt<2;attempt++){
-   const hit=await cache.match(rvKey(e))
-   const res=hit||await fetch(rvKey(e),{cache:'no-store',signal:AbortSignal.timeout(90000)})
-   if(!res.ok)throw Error('Model download interrupted. Reconnect and retry.')
-   const data=await res.arrayBuffer()
-   check()
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')
-   if(data.byteLength!==e.size||digest!==e.sum){await cache.delete(rvKey(e));if(model==='plax')plaxReady=false;else rvReady=false;continue}
-   if(!hit)await cache.put(rvKey(e),new Response(data))
-   out.set(new Uint8Array(data),offset);offset+=data.byteLength
-   progress(offset/out.length);ok=true;break
+  let data=null
+  const hit=await cache.match(key)
+  if(hit){
+   try{data=await hit.arrayBuffer()}catch{}
+   if(!data||!await valid(data)){await cache.delete(key);data=null}
   }
-  if(!ok)throw Error('Model file check failed. Retry online.')
+  if(!data){
+   if(model==='plax')plaxReady=false
+   else rvReady=false
+   for(let attempt=0;attempt<3;attempt++){
+    check()
+    const label=part+(attempt?' · Retry '+attempt+'/2':'')
+    let last=-1
+    const report=n=>{
+     const percent=Math.floor((offset+n)*100/out.length)
+     if(percent!==last){last=percent;progress((offset+n)/out.length,label)}
+    }
+    report(0)
+    try{
+     const buffer=await modelPart(e,report,attempt)
+     if(!await valid(buffer))throw Error('File check failed')
+     data=buffer;break
+    }catch(error){
+     check()
+     if(attempt===2)throw Error(part+' interrupted. Reconnect and tap Resume. Verified parts are kept.')
+     await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)))
+    }
+   }
+   check()
+   try{await cache.put(key,new Response(data))}
+   catch{throw Error('Could not save '+part+'. Check free device storage and resume.')}
+  }
+  check()
+  out.set(new Uint8Array(data),offset);offset+=data.byteLength
+  progress(offset/out.length,part)
  }
  if(model==='plax'){markPlax();return out}
  rvReady=true;$('rvMeter').textContent='Saved on device';$('saveRV').textContent='Verify RV'
@@ -472,11 +564,11 @@ async function saveVideoModel(name){
  const meter=$(name+'Meter'),bar=$(name+'Bar')
  bar.hidden=false;bar.value=0;meter.textContent='Checking files...'
  try{
-  const model=await rvBytes(()=>{},f=>{bar.value=Math.round(100*f);meter.textContent=bar.value+'% · '+size},name)
+  const model=await rvBytes(()=>{},(f,part)=>{bar.value=Math.floor(100*f);meter.textContent=bar.value+'% · '+part},name)
   meter.textContent='Verifying model...'
   await job(null,null,model,name)
   meter.textContent='Verified · '+size+' on device'
- }catch(e){meter.textContent=e.message;$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
+ }catch(e){meter.textContent=e.message;$(plax?'savePlax':'saveRV').textContent='Resume '+name.toUpperCase();$('modelSetup').open=true;$('setupState').textContent='Check '+name.toUpperCase()}
  finally{rvSaving=false;bar.hidden=true;render()}
 }
 async function analyzeRV(single){
@@ -492,7 +584,7 @@ async function analyzeRV(single){
  try{
   if(!single&&(!Number.isFinite(v.duration)||T<12))throw Error('Use a clip of at least one second.')
   checkpoint('preparing RV');progress(0,'Preparing RV model')
-  const model=await rvBytes(check,f=>progress(28*f,'Checking RV files'))
+  const model=await rvBytes(check,(f,part)=>progress(28*f,'RV · '+part))
   check()
   const temp=document.createElement('canvas');temp.width=temp.height=112
   if(!single)await moveTo(start)
@@ -840,7 +932,7 @@ async function analyzePlane(single){
   if(!single&&(!Number.isFinite(v.duration)||T<(plax?30:12)))throw Error('Use a longer loop, at least '+(plax?2:1)+' seconds.')
   checkpoint(plax?'preparing PLAX':'preparing atria')
   progress(0,'Preparing model')
-  const weights=plax?await rvBytes(check,f=>progress(30*f,'Checking PLAX files'),'plax'):await Promise.all([atrialBytes(),atrialBytes('atria2.bin')])
+  const weights=plax?await rvBytes(check,(f,part)=>progress(30*f,'PLAX · '+part),'plax'):await Promise.all([atrialBytes(),atrialBytes('atria2.bin')])
   check()
   const tmp=document.createElement('canvas');tmp.width=tmp.height=112
   // Wide screen exports can contain graphics that look like a second RV.

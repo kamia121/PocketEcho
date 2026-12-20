@@ -313,3 +313,7 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema):has(#hint:not([hidden])) #expandView span{display:none}
  #lab:has(#quick:not([hidden])) #screen:not(.cinema) #hint{bottom:9px;left:5px}
 }
+#beatVolumes,#rcVolumes{margin:12px 0;padding:12px;border:1px solid #c5e4dd;border-radius:14px;background:#eefaf7;color:#103b44}
+#beatRows,#rcVolumes{white-space:pre-line;font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums}
+#scaleInput input{min-width:0;width:7rem;font-size:16px}
+#rulerBox .row button{font-size:14px;padding:9px 8px}
