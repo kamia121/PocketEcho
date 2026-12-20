@@ -12,6 +12,20 @@ Use the full-screen ED or ES button to return to a manual ventricular phase. Use
 
 The atrial draft checks inspect unannotated source texture on both sides of each boundary and the lower wall for both crop choices and both atria. A confirmed full vertical depth provides an additional bound. Dark panel margins and screen text can look like a cavity. When the image evidence fails, reframe or trace manually. The checks can reject genuinely low-contrast atria and cannot prove the view or anatomic location.
 
+## Complete beats and steadier review
+
+Automatic LV analysis requires a detected filling peak (ED), a single interior contraction peak (ES) and the next filling peak, all inside the recording. Edge peaks, ambiguous pairs and the final unconfirmed contraction are excluded before calculating EF or stroke volume and cannot be added through the beat picker. An interval with no complete beat needs repositioning or a longer source. Timing is model-estimated and can still be wrong. A cycle can end well before the four-second limit and still count. Changing the starting frame can alter predictions because the model uses neighboring frames.
+
+Recorded LV review defaults to ½ speed and plays through refilling before looping. Tap the speed control to cycle through ¼, 1 and ½. Playback never changes the sampling clock. The depth editor adds a 3× loupe over the source pixels opposite the selected mark. For an estimated SV in mL, confirm a known scale first. Individual geometrically supported beats can have volumes with a low-confidence warning even when the interval grade is red. Missing scale, a clipped phase, a failed contour or a nonpositive volume difference cannot supply SV. These estimates are not forward-flow measurements.
+
+**Auto denoise** in the recorded viewer applies the existing edge-preserving filter to the model input only when fine-scale noise is widespread. Disable it under **Crop and image corrections** to compare with the source. No EF-based filter selection. The unfiltered source video stays visible. The study collector retains its original input processing.
+
+**Live wall** can display a dashed amber outline with low confidence when edge support is weak but bilateral. A momentary dropout can hold the exact last paired frame for up to 280 ms with a label. Blank, frozen, unstable or unsupported input clears the trace. This visual preview cannot calculate calibrated stroke volume.
+
+## Quick RV draft
+
+In A4C RV, tap **Quick RV draft** for a local, explicitly low-confidence estimate using the built-in four-chamber segmentation. It also serves as a fallback when the dedicated RV model cannot be downloaded or returns no usable pair. The draft uses the right-ventricular mask with chamber-orientation and image-support checks. No language model is involved. The chosen end-diastolic and end-systolic polygons remain editable. Review each one before interpreting the displayed calculation. When no supported pair exists, use the ED and ES buttons to mark two frames of the same beat. Use Suggest border or trace manually. Missing boundaries, motion, severe clipping and incorrect timing can prevent a numerical result. Research and teaching only.
+
 ## Review one longer recording
 
 After tracing A4C LV, choose **Trace full clip** to fill a separate wall preview outside the measured interval. This runs locally at a target spacing of 80 ms, with limited memory and an independent decoder. The trace may take time to appear. For clips over 120 seconds it follows the playhead. Blue is preview only. A missing or unreliable preview can leave a gap. This pass never adds EF, volume, or segment measurements. Perspective correction and stabilization must be off. During a gap, the last supported statistics are labeled with their original time, or the selected beat's ES is identified. The overlay itself never borrows a contour from a different time.
@@ -92,7 +106,7 @@ The live estimate expires 15 seconds after the end of its source window. If proc
 
 ## Fast LV area preview
 
-**Camera → Live wall** uses the existing FrameTracer preview. A teal line closes the supported arc. Amber dashes indicate a partial arc. The number compares the current two-dimensional area to the largest recent matched area, using up to 1.5 seconds of accepted frames. The same depth indices are used for every outline in the comparison. Tracking loss or an interruption clears the reference. The first values use a shorter history and can miss true maximal filling. The midpoint mark is a visual guide only, without a diagnostic cutoff.
+**Camera → Live wall** uses the existing FrameTracer preview. A teal line closes the supported arc. Amber dashes indicate a partial arc. The number compares the current two-dimensional area to the largest recent matched area, using up to 1.5 seconds of accepted frames. The same depth indices are used for every outline in the comparison. Tracking loss or an interruption clears the reference. The first values use a shorter history and can miss true maximal filling. The bar follows each supported sample. The headline updates at most twice a second during continuous tracking, showing the largest area change observed since the previous update. The midpoint is a visual guide only, without a diagnostic cutoff.
 
 In full-screen recorded playback, the area change is relative to the identified end-diastolic frame during each supported contraction. Both area displays depend on the available wall arc and on camera position. Neither is a volume measurement or a replacement for EF. Use **Live A4C EF** or the recorded trace for the separate single-plane Simpson estimate.
 
@@ -104,7 +118,7 @@ The overlay shows the exact submitted frame with a short delay. The reported tim
 
 ## Review the LV border
 
-Open or record an A4C clip, select **LV**, and tap **Analyze EF**. Press **Play** to follow the estimated endocardial border during the selected ED to ES interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Collapse **LV segment motion** to loop the full scan. Toggle looping off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
+Open or record an A4C clip, select **LV**, and tap **Analyze EF**. Press **Play** to follow the estimated endocardial border through a complete detected beat. Review starts at half speed. Tap the speed button for quarter speed, then normal speed. Collapse **LV segment motion** to loop the full scan. Toggle looping off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
 
 With the segment panel closed, the trace follows both visible LV walls and a separate guide joins the supported ends. Amber indicates a partial trace or a red analysis warning. A partial trace may stop early on either side of the base. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
 

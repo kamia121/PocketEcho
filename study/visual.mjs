@@ -102,15 +102,16 @@ async function process(ticket,prepared){
  }
  msg('Tracing the ventricular walls locally…')
  try{
-  const {result:r}=await request({type:'recorded',T:prepared.T,data:prepared.data})
+  const {result:r,incomplete}=await request({type:'recorded',T:prepared.T,data:prepared.data})
   if(ticket!==task)return
+  if(incomplete){clean();msg('No complete beat. Include two filling peaks with a contraction between them.',true);return}
   const item=snapshot(r,prepared)
   if(!item?.chosen){
     clean();msg(item?item.text+' · Unreliable. No drawable contour.':'Measurement unavailable. Check motion and framing.',true);return
   }
   const beats=item.displayable
   current={r,beats,frames:prepared.data,edges:false,ok:item.ok}
-  if(item.ok)addDepth($('calibration'),item)
+  if(item.canCalibrate)addDepth($('calibration'),item)
   $('beat').replaceChildren(...beats.map((b,i)=>new Option('Beat '+(i+1),i)))
   $('beat').value=String(Math.max(0,beats.indexOf(r.beats[r.first])))
   $('capture').hidden=true;$('review').hidden=false;lines=true;zoom=true
@@ -220,10 +221,13 @@ $('lines').onclick=()=>{lines=!lines;draw()}
 $('play').onclick=()=>{
  if(loop){pause();draw();return}
  const t0=performance.now(),start=selected().ed
- $('play').textContent='Pause';$('es').parentElement.firstChild.textContent='Loop · raw'
+ $('play').textContent='Pause';$('es').parentElement.firstChild.textContent='Beat · ½ speed'
  const tick=now=>{
    if(!current)return
-   paint('es',(start+Math.floor((now-t0)/20))%current.r.T,null)
+   const end=selected().nextEd??selected().es+1
+   const duration=Math.max(1,end-start)
+   const offset=Math.floor((now-t0)/40)%duration
+   paint('es',start+offset,null)
    loop=requestAnimationFrame(tick)
  }
  loop=requestAnimationFrame(tick)

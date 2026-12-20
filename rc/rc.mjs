@@ -93,10 +93,11 @@ function draw(){
 function showEstimate(){
   if(!current?.text||!current.ED||!current.ES)return
   const calibrated=!get('beatVolumes').hidden
+  get('rcDepth').hidden=calibrated||!measuredLV||!PocketDepth.beats(current.r,1).some(Boolean)
   get('rcVolumes').hidden=!calibrated
   get('rcVolumes').textContent=calibrated?get('beatRows').textContent:''
   get('rcEstimate').className=current.ok?current.r.grade:'red'
-  get('rcEstimate').textContent=current.text+(current.ok?'':' · Unreliable')+' · Single-plane Simpson median across '+current.r.beats.length+' beats. Teaching estimate only.'
+  get('rcEstimate').textContent=current.text+(current.ok?'':' · Unreliable')+' · Single-plane Simpson median across '+current.r.beats.length+(current.r.beats.length===1?' complete beat.':' complete beats.')+' Teaching estimate only.'
   get('rcEstimate').hidden=false
   get('showEstimate').textContent='Hide EF'
 }
@@ -107,7 +108,7 @@ window.rcReview={
     result.hidden=true
     for(const phase of ['ED','ES'])get('rc'+phase).width=1
     get('rcWidths').replaceChildren()
-    get('rcVolumes').hidden=true;get('rcVolumes').textContent=''
+    get('rcDepth').hidden=true;get('rcVolumes').hidden=true;get('rcVolumes').textContent=''
     get('beatInfo').textContent='Loading pair…'
     get('showEstimate').hidden=true
     get('rcLines').disabled=get('rcZoom').disabled=true
@@ -162,6 +163,12 @@ get('phasesOpen').onclick=()=>{
   panel.showModal()
 }
 get('closePhase').onclick=()=>panel.close()
+get('rcDepth').onclick=()=>{
+  get('fullDepth').onclick()
+  document.querySelector('.depthEditor[open]')?.addEventListener('close',()=>{
+    if(panel.open&&current)showEstimate()
+  },{once:true})
+}
 get('rcEdges').onchange=()=>{
   get('rcEdgeHint').hidden=!get('rcEdges').checked
   overlay=true
