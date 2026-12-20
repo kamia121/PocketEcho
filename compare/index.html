@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#073342">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>PocketEcho | Compare interfaces</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="compare.mjs"></script>
+</head>
+<body>
+<header><div class="wrap">
+<svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#73ecce"/><path d="M5 19h7l4-10 4 18 3-8h8" fill="none" stroke="#073342" stroke-width="2.7" stroke-linejoin="round"/></svg>
+<strong>PocketEcho</strong><small>Interface test</small></div></header>
+<main class="wrap">
+<h1>Compare the two views</h1>
+<p>Try the same public or synthetic four-chamber (A4C) video in both. Find the LV border, replay a beat and check the tracing.</p>
+<nav aria-label="Interface tests">
+<a href="../" target="_blank" rel="noopener noreferrer">
+<svg viewBox="0 0 104 86" aria-hidden="true">
+<rect width="104" height="86" rx="10" fill="#092633"/>
+<path d="M52 7 11 53Q52 83 93 53Z" fill="#16414e" stroke="#306271"/>
+<path d="M40 51C28 21 60 4 62 35Q65 47 60 55" stroke="#64efd1" stroke-width="2" fill="none"/>
+<path d="m40 51 20 4" stroke="#94babb" stroke-dasharray="3 2"/>
+<path d="M12 76h80" stroke="#669193" stroke-width="2"/><path d="M12 76h35" stroke="#64efd1" stroke-width="2"/><circle cx="47" cy="76" r="3" fill="#64efd1"/>
+</svg>
+<span><b>Test 1</b><strong>Full viewer</strong><span>Live wall, clip controls and multiple views</span></span>
+<span class="arrow" aria-hidden="true">↗</span></a>
+<a href="../study/" target="_blank" rel="noopener noreferrer">
+<svg viewBox="0 0 104 86" aria-hidden="true">
+<rect width="104" height="86" rx="10" fill="#092633"/>
+<path d="M52 9v68" stroke="#326370"/>
+<g fill="#16414e" stroke="#e5f6f5" stroke-width="1.5">
+<path d="M10 67C7 39 11 11 25 11S46 44 41 67"/>
+<path d="M68 63C66 39 68 16 77 16S91 41 87 63"/></g>
+<g stroke-width="2.5"><path d="M14 27h22M70 31h14" stroke="#64efd1"/><path d="M10 42h31M68 44h19" stroke="#ffce61"/><path d="M10 57h32M68 56h20" stroke="#ee9bea"/></g>
+</svg>
+<span><b>Test 2</b><strong>Study preview</strong><span>Side-by-side frames, LV widths and optional EF</span></span>
+<span class="arrow" aria-hidden="true">↗</span></a>
+</nav>
+<p class="note">Each test opens in a new tab. Return here to rate the interface. Neither test requires a study code.</p>
+<details>
+<summary>First use and offline setup</summary>
+<ol>
+<li>In one browser, open both tests online. In Test 1, wait for the app to save and expand <strong>Offline models</strong> to tap <strong>Verify LV</strong>. In Test 2, wait for <strong>Verified · offline ready</strong>.</li>
+<li>Switch off connectivity and reload each tab before testing. Use a compatible MP4 in both, or film the same teaching loop twice. Match the analysis interval where possible.</li>
+<li>In Test 1, choose A4C, LV and <strong>Analyze LV EF</strong>. In Test 2, use <strong>Open loop</strong> or the four-second camera. Stay on the practice screen. Discard each clip before closing its tab.</li>
+</ol>
+<p id="offline" role="status">Checking offline access to this comparison page…</p>
+</details>
+<section aria-labelledby="rating">
+<div class="top"><h2 id="rating">Which worked better?</h2><small id="count" role="status"></small></div>
+<p class="note">Judge the controls and display. The two workflows can produce different measurements.</p>
+<div id="ratings"></div>
+<noscript>Enable JavaScript to use the scorecard.</noscript>
+<div class="actions"><button id="save" type="button" disabled>Save ratings (.txt)</button><button id="clear" type="button" disabled>Clear</button></div>
+<p class="note" id="privacy">Ratings stay in this tab unless you save a text file. Nothing is submitted.</p>
+</section>
+<footer>Teaching examples only. No patient information or clinical use. Keep blinded study collection separate.</footer>
+</main>
+</body></html>

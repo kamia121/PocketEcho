@@ -1,4 +1,4 @@
-import {readFileSync as read,writeFileSync as write,cpSync,readdirSync,rmSync} from 'node:fs'
+import {readFileSync as read,writeFileSync as write,cpSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 const hash=data=>createHash('sha256').update(data).digest('hex')
 const checks=JSON.parse(read('checksums.json'))
@@ -39,3 +39,15 @@ console.log('PocketEcho build',id)
 
 // Build the isolated rehearsal only after the homepage cache manifest is finalized.
 await import('./tools/build-study.mjs')
+
+// Keep the comparison separate from both viewer manifests.
+const comparison={}
+mkdirSync('dist/compare')
+for(const file of ['compare.mjs','index.html','ratings.mjs','style.css']){
+ const data=read('compare/'+file)
+ comparison[file]=hash(data)
+ write('dist/compare/'+file,data)
+}
+const assets=JSON.stringify(comparison)
+const worker=read('compare/sw.js','utf8')
+write('dist/compare/sw.js','const assets='+assets+',revision="'+hash(assets+worker)+'";\n'+worker)

@@ -211,5 +211,24 @@
       "study/visual.mjs"
     ],
     "after": []
+  },
+  {
+    "issue": 48,
+    "owner": "Integrator",
+    "title": "Compare the full viewer and the POCUS study preview",
+    "files": [
+      "build.mjs",
+      "README.md",
+      "tests/compare.test.mjs",
+      "compare/compare.mjs",
+      "compare/index.html",
+      "compare/ratings.mjs",
+      "compare/style.css",
+      "compare/sw.js"
+    ],
+    "after": [
+      24,
+      46
+    ]
   }
 ]
