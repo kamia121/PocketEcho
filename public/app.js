@@ -320,7 +320,7 @@ function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('i
 }
 document.getElementById('analyze').onclick=async()=>{
  if(busy||terminateJob||rvSaving)return
- if(stream||!v.src||!lv||!Number.isFinite(v.duration)||!v.videoWidth){$('state').textContent='Load a centered apical four-chamber clip and select LV EF first.';return}
+ if(stream||!v.src||!lv||!Number.isFinite(v.duration)||!v.videoWidth){$('state').textContent='Load a centered apical four-chamber clip and select LV first.';return}
  if(drawing||picking){$('light').textContent='Finish or cancel the crop before analysis.';return}
  v.pause();active='';resetAI();render()
  const id=runId,t0=performance.now(),check=()=>{if(id!==runId)throw Error('Cancelled')}
@@ -414,7 +414,7 @@ document.getElementById('analyze').onclick=async()=>{
   }
   r.beats.forEach((b,i)=>$('beats').appendChild(new Option('Pair '+(i+1)+' / '+((Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':' '))+' / '+(start+b.ed/50).toFixed(2)+' to '+(start+b.es/50).toFixed(2)+' s',i)))
   $('beats').onchange=()=>review(+$('beats').value).catch(e=>{if(id===runId){$('report').hidden=true;status(e.message)}})
-  $('median').textContent='Raw LV EF '+r.ef.toFixed(1)+'%'
+  $('median').textContent='EF '+r.ef.toFixed(1)+'%'
   $('median').className=r.grade;$('report').hidden=false
   const first=r.first;$('beats').value=String(first);await review(first)
   check();meterFor('state',100,'Complete · '+T+' frames · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
@@ -1237,7 +1237,11 @@ function tools(){
  if(localCache)$('verify').disabled=busy||live||rvSaving||!!terminateJob
  $('bar').value=clip?v.currentTime:0
 }
-function stopLive(){meterFor('progress',null,'');
+function clearLiveReadout(){
+ $('liveReadout').hidden=true
+ for(const id of ['liveLabel','liveNumber','liveAge'])$(id).textContent=''
+}
+function stopLive(){clearLiveReadout();meterFor('progress',null,'');
  worker?.terminate();worker=null
  if(borderLive){viewer.live=null;resetZoom()}
  borderLive=false;$('liveView').hidden=true;$('liveView').width=1;$('borderStatus').textContent=''
@@ -1401,12 +1405,32 @@ $('startBorder').onclick=()=>{
 function beginLive(){
  if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
  const w=worker=new Worker('./worker.js')
- let frames=[],running=false,ready=false,finished=0,invalid=0,lastTime=-1,previousEnd=-Infinity,seq=0
+ let frames=[],running=false,ready=false,finished=null,invalid=0,lastTime=-1,previousEnd=-Infinity,seq=0
+ let prior=null,recovering=false,received=null,previousOnly=false
+ const windowExpiry=15000,resetGap=180,pauseLimit=500
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
  const g=tmp.getContext('2d',{willReadFrequently:true})
  $('msg').textContent='';meterFor('progress',null,'Loading local models...')
  function invalidate(reason){
-  if(!frames.length)meterFor('progress',0,'Waiting for a steady view');finished=0;$('liveEF').className='red';$('liveEF').textContent='EF unavailable';lightFor('quality','red',reason);$('still').hidden=true;$('age').textContent=''
+  if(!frames.length)meterFor('progress',0,'Waiting for a steady view')
+  finished=received=null;recovering=previousOnly=false;clearLiveReadout()
+  $('liveEF').className='red';$('liveEF').textContent='EF unavailable'
+  lightFor('quality','red',reason);$('still').hidden=true;$('age').textContent=''
+ }
+ // A dropped frame must not mix two acquisition windows. Keep only the
+ // dated, completed result while the same camera catches up.
+ function checkGap(now){
+  if(!prior||now-prior.t<=resetGap)return
+  if(frames.length){
+   frames=[];seq++;invalid=0
+   recovering=true
+   age()
+   meterFor('progress',0,'Collecting fresh frames')
+  }
+  if(now-prior.t>pauseLimit){
+   prior=null
+   invalidate('Camera paused. Hold still.')
+  }
  }
  w.onerror=e=>{if(worker===w)liveFailure('Live worker unavailable.')}
  w.onmessage=({data:d})=>{
@@ -1414,39 +1438,73 @@ function beginLive(){
   if(d.type==='error'){liveFailure(d.message);return}
   if(d.type==='ready'){ready=true;meterFor('progress',0,'Collecting 3 s of A4C...');return}
   if(d.type==='progress'){if(d.seq===seq)inferMeter('progress',d.stage,d.f,d.count,d.total);return}
+  checkGap(performance.now())
   running=false;meterFor('progress',100,d.reason?'Window checked · EF unavailable':'Window complete')
   if(d.seq!==seq){meterFor('progress',0,'Collecting fresh frames');return}
   if(d.reason){invalidate(d.reason);return}
-  finished=d.end
-  if(performance.now()-finished>15000){invalidate('Processing delay exceeds 15 s. Use recorded review.');return}
-  $('liveEF').textContent='Raw LV EF '+d.ef.toFixed(1)+'%'
+  if(!Number.isFinite(d.ef)||d.ef<=0||d.ef>=100||!Number.isFinite(d.end)){
+   invalidate('Invalid live estimate.');return
+  }
+  if(performance.now()-d.end>windowExpiry){invalidate('Processing delay exceeds 15 s. Use recorded review.');return}
+  finished=d.end;recovering=previousOnly=false;received=null
+  const number=d.ef.toFixed(1)+'%'
+  $('liveEF').textContent='EF '+number
   lightFor('quality',d.grade,d.detail);$('liveEF').className=d.grade
   if(d.pair)liveStill(d.a,d.b,d.pair);else $('still').hidden=true
+  // Never promote an unreliable raw output to the camera overlay.
+  if(d.pair&&['green','yellow'].includes(d.grade)){
+   received=performance.now()
+   $('liveLabel').textContent=d.grade==='yellow'?'Limited agreement':'Research only'
+   $('liveNumber').textContent='EF '+number
+   $('liveReadout').className=d.grade==='yellow'?'limited':''
+  }else{
+   $('liveLabel').textContent='Unreliable'
+   $('liveNumber').textContent='Check view'
+   $('liveReadout').className='warning'
+  }
+  $('liveReadout').hidden=false
   age()
  }
  function age(){
-  if(!finished)return
-  const seconds=(performance.now()-finished)/1000
-  if(seconds>15){invalidate('Estimate expired.');return}
-  $('age').textContent='Window ended '+seconds.toFixed(1)+' s ago'
+  if(worker!==w||finished===null)return
+  const now=performance.now(),elapsed=now-finished
+  // Inference time counts against the live window. Only bridge the immediately
+  // following update, explicitly as history, for at most 15 s after receipt.
+  if(elapsed>windowExpiry){
+   const updating=running&&!recovering&&previousEnd>finished&&now-previousEnd<=windowExpiry
+   if(!updating||received===null||now-received>windowExpiry){invalidate('Estimate expired.');return}
+   if(!previousOnly){
+    previousOnly=true
+    $('liveReadout').className='previous'
+    $('liveLabel').textContent='Previous · Not live'
+    $('liveEF').className='previous'
+    $('liveEF').textContent='Previous '+$('liveNumber').textContent
+    $('still').hidden=true
+   }
+  }
+  const since=(elapsed/1000).toFixed(1)+' s ago'
+  const status=recovering?'Reacquiring':running?'Updating':'Last window'
+  $('age').textContent=(previousOnly?'Not live · ':'')+status+' · Window ended '+since
+  $('liveAge').textContent=status+' · '+since
  }
  ageTick=setInterval(age,250)
  function collect(){
-  if(worker!==w||v.readyState<2||!v.videoWidth)return
+  if(worker!==w)return
   const now=performance.now(),stamp=v.currentTime
-  if(frames.length&&now-frames.at(-1).t>180){frames=[];seq++;invalidate('Camera paused. Hold still.')}
-  if(stamp===lastTime)return
+  checkGap(now)
+  if(v.readyState<2||!v.videoWidth||!v.videoHeight||stamp===lastTime)return
   lastTime=stamp
   const px=frame(g,{x:0,y:0,w:v.videoWidth,h:v.videoHeight})
-  invalid=hotspots(px).length?invalid+1:0
-  
   const a=gray(px)
-  if(frames.length){
-   const before=frames[frames.length-1].a
+  if(prior){
    let change=0
-   for(let i=0;i<a.length;i+=4)change+=Math.abs(a[i]-before[i])
-   if(change>3136*24){frames=[];seq++;invalidate('Scene changed. Hold steady.')}
+   for(let i=0;i<a.length;i+=4)change+=Math.abs(a[i]-prior.a[i])
+   if(change>3136*24||v.videoWidth!==prior.width||v.videoHeight!==prior.height){
+    frames=[];seq++;invalid=0;invalidate('Scene changed. Hold steady.')
+   }
   }
+  prior={t:now,a,width:v.videoWidth,height:v.videoHeight}
+  invalid=hotspots(px).length?invalid+1:0
   frames.push({t:now,a,glare:invalid>=3})
   while(frames.length>1&&frames[1].t<now-3000)frames.shift()
   if(ready&&!running&&now-frames[0].t<2980){
@@ -1461,7 +1519,7 @@ function beginLive(){
    while(j+1<frames.length&&Math.abs(frames[j+1].t-t)<Math.abs(frames[j].t-t))j++
    data.set(frames[j].a,i*12544)
   }
-  running=true;previousEnd=now;meterFor('progress',20,'Tracing frames 0 / 150')
+  running=true;recovering=false;previousEnd=now;age();meterFor('progress',20,'Tracing frames 0 / 150')
   w.postMessage({type:'infer',data,end:now,seq,glare:frames.some(x=>x.glare)},[data.buffer])
  }
  sendAssets(w).catch(e=>{if(worker===w)liveFailure(e.message)})

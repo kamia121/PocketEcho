@@ -174,6 +174,17 @@ footer{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px
 
 /* Video, marks and live snapshot occupy one native-aspect rectangle. */
 #viewport{position:relative;height:min(49svh,580px);overflow:hidden;isolation:isolate;background:#030b10}
+/* Keep the latest completed window anchored to the viewport, outside the zoomed video. */
+#liveReadout{position:absolute;bottom:10px;left:10px;pointer-events:none;padding:7px 10px;border-radius:11px;background:#031822ec;color:#fff;border:1px solid #ffffff47;line-height:1.25;font-size:12px;font-variant-numeric:tabular-nums}
+#liveReadout span,#liveReadout b{display:block}
+#liveNumber{font-size:24px;letter-spacing:-.5px;margin:1px 0}
+#liveLabel{color:#84f1d6;font-weight:650}
+#liveReadout.limited #liveLabel{color:#ffda8b}
+#liveReadout.warning #liveLabel{color:#ffadb5}
+#liveReadout.previous{background:#222b38f2;border-color:#ffcf74}
+#liveReadout.previous #liveLabel{color:#ffcf74}
+#liveEF.previous{color:#655439}
+#liveAge{color:#d3e3eb}
 #mediaPlane{position:absolute;top:0;left:0;width:100%;height:100%}
 #screen #mediaPlane video,#mediaPlane canvas{position:absolute;inset:0;display:block;width:100%;height:100%;max-height:none;object-fit:contain}
 #viewRail{position:absolute;inset:8px 8px auto;display:flex;justify-content:space-between;align-items:center;flex-direction:row-reverse;pointer-events:none}

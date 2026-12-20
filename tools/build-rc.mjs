@@ -31,8 +31,8 @@ export function buildCandidate(base,sw){
     ['Include the entire heart and the depth ruler. Avoid reflections.','Film a teaching display or open a video. Keep the full ultrasound sector in view.'],
     ['<div id=views>','<div id=rcSources hidden></div><div id=views>'],
     ['Open clip<input','Open cine<input'],
-    ['<p><b>LV EF</b><br>Open Range.', '<p><b>LV EF</b><br>Open Choose interval.'],
-    ['Analyze LV EF','Trace LV'],
+    ['<p><b>EF</b><br>Open Range.', '<p><b>EF</b><br>Open Choose interval.'],
+    ['Analyze EF','Trace LV'],
     ['<button class=primary id=analyze>Trace LV</button>','<div id=rcRun><button class=primary id=analyze>Trace LV</button><button id=phasesOpen hidden disabled>Compare phases</button></div><small id=rcQuality></small>'],
     ['<summary>Range <span','<summary>Choose interval <span'],
     ['By default, quick scan uses the last 2 seconds for ventricles and 1.8 seconds for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV.','LV starts with the first four seconds or the available shorter loop. Move the selection to choose a different interval. Find steady range suggests a segment from motion and framing cues. Inspect it before tracing. RV uses up to two seconds and atria up to three.'],
@@ -57,7 +57,8 @@ export function buildCandidate(base,sw){
     "if(reg.active)reg.active.postMessage('status',[channel.port2]);else w?.addEventListener('statechange',()=>{if(w.state==='activated')w.postMessage('status',[channel.port2])})")
   put('app.js',app)
   let chambers=text('dist/chambers.js')
-  chambers=replace(chambers,"'AI '+pair.median.toFixed(1)+'%'","'Trace'")
+  // The candidate only displays an estimate once both source phases pass review checks.
+  chambers=replace(chambers,"'EF '+pair.median.toFixed(1)+'%'","window.rcReview?.estimate(pair)||'Check trace'")
   chambers=replace(chambers,"new URL(e.name+'?hash='","new URL('../'+e.name+'?hash='")
   put('chambers.js',chambers)
   for(const file of ['rc.css','rc.mjs','feedback.mjs','capture.mjs'])put(file,read('rc/'+file))

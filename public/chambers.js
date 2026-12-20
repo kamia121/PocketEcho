@@ -194,8 +194,10 @@ function renderStudy(){
  for(const name of modes){
   $(name).hidden=!apical&&(name==='la'||name==='ra')
   $(name).classList.toggle('on',name===chamber);$(name).disabled=busy
-  $(name+'Value').className=name==='lv'&&pair&&!valueFor('lv')?pair.grade:''
-  $(name+'Value').textContent=valueFor(name)||(name==='lv'&&pair?'AI '+pair.median.toFixed(1)+'%':({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name])
+  const manual=valueFor(name),showEF=name==='lv'&&!short
+  $(name+'Value').className=showEF&&pair&&!manual?pair.grade:''
+  $(name+'Value').textContent=manual?(showEF?'EF '+manual:manual):
+   showEF&&pair?('EF '+pair.median.toFixed(1)+'%'):({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name]
  }
  $('runBox').hidden=!lv
  $('autoAction').hidden=$('autoPane').hidden
@@ -256,7 +258,7 @@ function renderStudy(){
   t?(t.auto?'Review the suggested outline. Drag a point to adjust or tap a missing edge.':'Tap at least 6 points from hinge to hinge around the inner border. Drag to adjust.'):
   atrial?'Pause at maximum '+chamber.toUpperCase()+' size before '+(chamber==='la'?'mitral':'tricuspid')+' opening. Exclude '+(chamber==='la'?'pulmonary veins and appendage.':'caval veins and appendage.'):
   'Set ED first, then scrub to ES in the same beat. Trace from one '+(lv?'mitral':'tricuspid')+' hinge around the apex to the other.'
- const ruler=traces.area?.ruler,value=valueFor(chamber),label=short?'PSAX '+chamber.toUpperCase()+' FAC':plane==='sc4'&&!rv?'SC4 LV EF · exploratory':atrial?chamber.toUpperCase()+' area':lv?'Manual LV EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
+ const ruler=traces.area?.ruler,value=valueFor(chamber),label=short?'PSAX '+chamber.toUpperCase()+' FAC':plane==='sc4'&&!rv?'SC4 EF · exploratory':atrial?chamber.toUpperCase()+' area':lv?'Manual EF':sub?'RV area change':traces.ed?.auto||traces.es?.auto?'Draft RV FAC':'RV FAC'
  $('result').textContent=value?label+' '+value:''
  const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
  $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
@@ -560,14 +562,14 @@ function renderPlane(t){
  const plax=plane==='plax',guided=plane==='sc4'||plane==='psax'
  $('planeNote').hidden=!guided
  $('planeNote').textContent=plane==='psax'?'Exploratory slice FAC. Keep the same level in ED and ES. No global EF or standard RV-focused FAC.':
- 'Exploratory SC4 only. LV EF assumes a visible apex and circular discs. Foreshortening can bias the estimate.'
+ 'Exploratory SC4 only. EF assumes a visible apex and circular discs. Foreshortening can bias the estimate.'
  $('fitWall').hidden=!guided||!t||scaling||t.auto
  $('fitWall').disabled=busy||!t||t.points.length<(volumeMode()?3:4)||v.seeking
  $('fitNote').textContent=guided&&t?.note||''
  $('autoPane').hidden=!plax&&!isAtrium()
  $('autoFrameLabel').hidden=plax
- $('autoTitle').textContent=plax?'PLAX · LV EF':'A4C · Atrial areas'
- $('plaxValue').textContent=plax&&study.ef?'Draft LV EF '+study.ef.toFixed(1)+'%':''
+ $('autoTitle').textContent=plax?'PLAX · EF':'A4C · Atrial areas'
+ $('plaxValue').textContent=plax&&study.ef?'Draft EF '+study.ef.toFixed(1)+'%':''
  $('autoHelp').textContent=plax?'Center the entire PLAX sector. Up to 4.27 s at 15 frames/s. Experimental video estimate without tracing or confidence score.':
   'RV on left. Review both drafts from the selected range.'
  $('autoRun').textContent=plax?(plaxReady?'Analyze PLAX EF':'Download & analyze · 63 MB'):'Analyze LA + RA'

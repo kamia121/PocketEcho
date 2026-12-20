@@ -266,5 +266,27 @@
       37,
       50
     ]
+  },
+  {
+    "issue": 54,
+    "owner": "Integrator",
+    "title": "Keep Live EF visible during refresh and show EF after tracing",
+    "files": [
+      "public/index.html",
+      "public/style.css",
+      "public/app.js",
+      "README.md",
+      "tests/live-ef.test.mjs",
+      "public/chambers.js",
+      "tests/review.cjs",
+      "rc/panels.html",
+      "rc/rc.mjs",
+      "rc/README.md",
+      "tools/build-rc.mjs"
+    ],
+    "after": [
+      34,
+      52
+    ]
   }
 ]
