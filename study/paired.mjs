@@ -1,3 +1,4 @@
+import {captureFrame,showArm,pairReady,snapshot} from './review.mjs'
 import {assets,setup} from './runtime.mjs'
 import {fixed} from './fixed.mjs'
 import {sample,summarize} from './analysis.mjs'
@@ -24,6 +25,27 @@ function request(body,timeout=150000){
   }
   w.postMessage(body)
  })
+}
+const session=new Map()
+const monitor=$('monitor')
+function frameGuide(){
+ $('stage').classList.toggle('monitor',monitor.checked)
+ video.classList.toggle('landscape',video.videoWidth/video.videoHeight>=4/3)
+}
+monitor.onchange=frameGuide
+video.addEventListener('loadedmetadata',frameGuide)
+function forget(){
+ session.clear()
+ $('pairedContent').replaceChildren()
+ $('pairedReview').hidden=true
+}
+function reveal(code){
+ if(!pairReady(localRecords,build.id,code,session))return false
+ const box=$('pairedContent')
+ box.replaceChildren()
+ for(const arm of ['file','cam'])showArm(box,arm==='file'?'Digital loop':'Camera',session.get(arm).preview)
+ $('pairedReview').hidden=false
+ return true
 }
 let local
 async function boot(){
@@ -72,6 +94,7 @@ function refresh(){
   $(k+'arm').setAttribute('aria-pressed',String(mode===k))
  }
  $('choose').disabled=!online||busy||requesting||!$('confirm').checked||!!has(mode)
+ monitor.disabled=busy||requesting
  $('confirm').disabled=busy||requesting;$('repeat').disabled=busy||requesting
  $('new').disabled=$('join').disabled=!online||busy||requesting
  $('work').hidden=!mode||!!has(mode)
@@ -82,15 +105,23 @@ function refresh(){
 }
 async function update(){
  const saved=await all(db)
- if(saved.some(r=>r.meta.build!==build.id))throw Error('previous release data')
- localRecords=saved
- const codes=Array.from(new Set(saved.map(r=>r.meta.code)))
+ localRecords=saved.filter(r=>r.meta.build===build.id)
+ const earlier=Array.from(new Set(saved.map(r=>r.meta.build))).filter(id=>id!==build.id)
+ $('previousExports').replaceChildren()
+ for(const id of earlier){
+  const button=document.createElement('button')
+  button.textContent='Export earlier release '+id.slice(0,8)
+  button.onclick=()=>exportRows(saved.filter(r=>r.meta.build===id),id,'earlier')
+  $('previousExports').append(button)
+ }
+ const codes=Array.from(new Set(localRecords.map(r=>r.meta.code)))
  $('recent').hidden=!codes.length
- $('recent').replaceChildren(new Option('Resume a saved code',''),...codes.map(c=>new Option(c+' · '+saved.filter(r=>r.meta.code===c).length+'/2',c)))
+ $('recent').replaceChildren(new Option('Resume a saved code',''),...codes.map(c=>new Option(c+' · '+localRecords.filter(r=>r.meta.code===c).length+'/2',c)))
  refresh()
 }
 function setCode(s){
  if(!validCode(s)||busy||requesting){text('Use a PocketEcho study code.',true);return}
+ if($('code').value!==s)forget()
  cleanup();mode=null;$('code').value=s;$('joinbox').hidden=true;$('entered').value='';$('confirm').checked=false
  refresh()
 }
@@ -122,7 +153,7 @@ async function begin(){
   return false
  }
 }
-async function finish(result){
+async function finish(result,preview=null){
  const meta=active
  if(!meta)return
  active=null;cleanup();task++
@@ -132,7 +163,10 @@ async function finish(result){
   await write(db,row,true)
   await update()
   if(!localRecords.some(r=>r.meta.id===meta.id&&r.meta.state==='complete'))throw Error('storage')
-  text('Attempt saved. Prediction hidden. Complete the other method or export.')
+  if(result.status==='scored')session.set(meta.arm,{id:meta.id,preview})
+  if(reveal(meta.code))text('Both arms saved. Review is now available below.')
+  else if(localRecords.filter(r=>r.meta.code===meta.code&&r.meta.state==='complete').length===2)text('Both attempts saved. Review unavailable for failed or resumed attempts. Export for the coordinator.')
+  else text('Attempt saved. Results hidden. Complete the other arm in this tab or export for coordinator review.')
  }catch{
   online=false
   text('Could not verify final save. Export the interruption record and notify the coordinator.',true)
@@ -142,14 +176,7 @@ async function finish(result){
   refresh()
  }
 }
-function frame(){
- const w=video.videoWidth,h=video.videoHeight,n=Math.min(w,h)
- if(n<64)throw Error('resolution')
- ctx.drawImage(video,(w-n)/2,(h-n)/2,n,n,0,0,112,112)
- const rgba=ctx.getImageData(0,0,112,112).data,gray=new Uint8Array(12544)
- for(let i=0;i<gray.length;i++)gray[i]=(rgba[4*i]+rgba[4*i+1]+rgba[4*i+2])/3
- return {gray,hot:window.hotspots(rgba).length>0}
-}
+function frame(){return captureFrame(ctx,video,monitor.checked)}
 function collect(camera){
  return new Promise(resolve=>{
   let frames=[],times=[],startTime=null,handler,ended=false,deadline
@@ -203,9 +230,11 @@ async function processInput(sampled,base){
  text('Processing locally. Keep this page open.')
  try{
   const res=await request({type:'recorded',T:sampled.T,data:sampled.data})
-  sampled.data.fill(0)
   const outcome=summarize(res.result,sampled.glare,model,build)
-  await finish({...base,sampledFrames:sampled.T,...outcome})
+  const preview=outcome.status==='scored'&&outcome.reportable?snapshot(res.result,sampled):null
+  sampled.data.fill(0)
+  const framing=base.source==='fixed'?'prepared':monitor.checked?'monitor':'square'
+  await finish({...base,framing,sampledFrames:sampled.T,...outcome},preview)
  }catch{await finish({...base,status:'inference_failed'})}
 }
 async function prepareCamera(){
@@ -252,10 +281,13 @@ async function digital(file){
 async function download(){
  await update()
  if(!localRecords.length)return
- const list=localRecords.map(({slot,...sealed})=>sealed)
- const blob=new Blob([JSON.stringify({schema:1,build:build.id,records:list})],{type:'application/json'})
+ exportRows(localRecords,build.id,build.tag)
+}
+function exportRows(rows,id,tag){
+ const list=rows.map(({slot,...sealed})=>sealed)
+ const blob=new Blob([JSON.stringify({schema:1,build:id,records:list})],{type:'application/json'})
  const a=document.createElement('a')
- a.href=URL.createObjectURL(blob);a.download='PocketEcho-'+build.tag+'-'+crypto.randomUUID().slice(0,8)+'.json'
+ a.href=URL.createObjectURL(blob);a.download='PocketEcho-'+tag+'-'+crypto.randomUUID().slice(0,8)+'.json'
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  text('Export requested. Verify the saved file before leaving. Records are retained here.')
 }
@@ -271,7 +303,7 @@ $('start').onclick=()=>acquire(true)
 $('cancel').onclick=()=>{if(stopCapture)stopCapture();else finish({status:'cancelled'})}
 $('save').onclick=()=>download().catch(()=>text('Export failed. Retain this browser session.',true))
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){if(stopCapture)stopCapture();else if(stream)finish({status:'interrupted'})}})
-window.onpagehide=()=>{task++;active=null;cleanup();worker?.terminate()}
+window.onpagehide=()=>{forget();task++;active=null;cleanup();worker?.terminate()}
 window.onpageshow=e=>{if(e.persisted)location.reload()}
 $('provision').onclick=()=>$('settings').click()
 $('settings').onchange=async()=>{

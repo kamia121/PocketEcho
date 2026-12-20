@@ -288,5 +288,50 @@
       34,
       52
     ]
+  },
+  {
+    "issue": 56,
+    "owner": "Integrator",
+    "title": "Calibrate atrial areas and review eligible LV beats after both saves",
+    "files": [
+      "build.mjs",
+      "public/app.js",
+      "public/index.html",
+      "public/chambers.js",
+      "public/style.css",
+      "public/depth.js",
+      "public/edges.js",
+      "rc/README.md",
+      "rc/panels.html",
+      "rc/rc.mjs",
+      "study/index.html",
+      "study/README.md",
+      "study/paired.html",
+      "study/paired.mjs",
+      "study/review.mjs",
+      "study/style.css",
+      "study/visual.mjs",
+      "tests/review.cjs",
+      "tests/depth.test.mjs",
+      "tools/build-rc.mjs",
+      "tools/build-study.mjs",
+      "README.md"
+    ],
+    "after": [
+      54
+    ]
+  },
+  {
+    "issue": 57,
+    "owner": "Integrator",
+    "title": "Recover interrupted optional model downloads",
+    "files": [
+      "public/chambers.js",
+      "tests/optional-model.test.mjs",
+      "README.md"
+    ],
+    "after": [
+      56
+    ]
   }
 ]

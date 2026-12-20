@@ -113,6 +113,8 @@
 <small id=atrialInfo></small></div>
 <div id=wallReview hidden>
 <div id=wallButtons><button id=walls>Hide border</button><button id=wallLoop aria-pressed=true>Loop scan</button><button id=wallSpeed>1x speed</button></div>
+<label id=edgeBox hidden><input type=checkbox id=edgeToggle> Check LV edges</label>
+<small id=edgeHint hidden>Teal dots show a supported edge. Orange squares show weak or uncertain evidence. Glare and valves can mislead this check. The trace stays unchanged.</small>
 <small id=wallStatus tabindex=0></small>
 <details id=motionPanel open><summary>LV segment motion</summary>
 <div id=motionHead><button id=cyclePair></button><button id=toED>ED</button><button id=toES>ES</button><button id=rvSide>RV on left</button></div>
@@ -138,7 +140,7 @@
 <button id=mapClear hidden>Clear earlier views</button>
 <small>Only use clips from the same exam. Adding a clip keeps the values above and replaces the video. Open clip or Discard starts over.</small>
 </details>
-<div id=options hidden><div id=aiTools><details id=toolsMenu><summary>Crop and image corrections</summary><label><input type=checkbox id=phoneCrop checked>Auto crop portrait clips</label><div class=row><button id=suggest>Suggest crop</button><button id=crop>Crop sector</button><button id=uncrop>Full frame</button></div><small id=trackinfo style="display:block"></small><details id=adjust open><summary>Stabilization, speckle and perspective</summary>
+<div id=options hidden><div id=aiTools><details id=toolsMenu><summary>Crop and image corrections</summary><label><input type=checkbox id=phoneCrop checked>Auto crop portrait clips</label><div class=row><button id=monitorCrop>Center 4:3</button><button id=suggest>Suggest crop</button><button id=crop>Crop sector</button><button id=uncrop>Full frame</button></div><small id=trackinfo style="display:block"></small><details id=adjust open><summary>Stabilization, speckle and perspective</summary>
 <label><input type=checkbox id=stabilize> Stabilize using screen edges</label>
 <label><input type=checkbox id=denoise> Reduce speckle</label>
 <small>For oblique views, choose the actual image rectangle ratio and mark its corners. This replaces cropping. Skip if unknown.</small>
@@ -187,11 +189,14 @@
 <div class=row><select id=saxLevel aria-label="Short-axis level"><option value="">Choose level</option><option value=basal>Basal · MV</option><option value=mid>Mid · papillary</option><option value=apical>Apical</option></select><button class=primary id=saxStart>Orient &amp; track</button></div>
 <progress hidden class=analysis max=100 id=saxBar aria-label="Tracking short-axis segments"></progress>
 <small id=saxHelp role=status></small></div>
-<details id=rulerBox><summary>Scale and calibration</summary><label><input type=checkbox id=autoScale checked>Auto scale · vertical or diagonal</label><small>Check yellow ticks against the depth labels. The vertical scale assumes 0 to 15 cm. Confirm a diagonal depth before using cm². If the marks differ, disable auto scale or set a manual scale.</small>
+<div id=beatVolumes hidden><b>Estimated stroke volume · A4C</b><div id=beatRows></div><small>Single-plane EDV minus ESV. Assumes equal horizontal and vertical scale. Repeated beats may be duplicates. Teaching only.</small></div>
+<details id=rulerBox><summary>Depth &amp; scale</summary>
+<div class=row><button id=depthStart>Set vertical depth</button><button id=scaleStart>Set scale</button></div>
+<small>Mark zero depth and the bottom of the ultrasound sector. If either is cropped, use two known ruler marks instead. Do not use the phone frame.</small><label><input type=checkbox id=autoScale checked>Auto scale · vertical or diagonal</label><small>Check yellow ticks against the depth labels. The vertical scale assumes 0 to 15 cm. Confirm a diagonal depth before using cm². If the marks differ, disable auto scale or set a manual scale.</small>
 <small id=scaleHelp></small>
-<div id=scaleInput hidden><label>Distance (cm) <input id=spanCm type=number inputmode=decimal min="0.01" max="100" step="any" value="5"></label></div>
-<div class=row><button id=scaleStart>Set scale</button><button id=scaleClear>Remove scale</button></div>
-<small>Use the ultrasound ruler at a fixed distance and zoom. Shared across this clip. Oblique camera angles distort area.</small></details>
+<div id=scaleInput hidden><label><span id=distanceLabel>Distance (cm)</span> <input id=spanCm type=number inputmode=decimal min="0.01" max="100" step="any" value="5"></label></div>
+<div class=row><button id=scaleClear>Remove scale</button></div>
+<button id=cancelScale hidden>Cancel calibration</button><small>Use the ultrasound ruler at a fixed distance and zoom. Shared across this clip. Oblique camera angles distort area.</small></details>
 </div></div>
 </section><aside><details id=modelSetup open><summary>Offline models <span id=setupState role=status>Checking...</span></summary>
 <div id=setup><div><small role=status id=offline>Preparing offline copy...</small><progress id=saveBar aria-label="Offline installation" max=100></progress><div id=meter></div></div><button id=verify disabled>Verify LV</button></div>
@@ -213,4 +218,4 @@
 </aside></main>
 <footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span><a href="https://github.com/echonet/RV" rel=noreferrer>EchoNet-RV</a> · <a href="./LICENSE-RV.md">GPL v3</a> · Noncommercial research only</span>
 <span>PLAX by Gao et al. · A4C atria trained with CardiacUDC · <a href="https://github.com/kamia121/PocketEcho/tree/main/models">Model credits and limits</a></span></footer>
-<script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script></html>
+<script src="./edges.js"></script><script src="./depth.js"></script><script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script></html>

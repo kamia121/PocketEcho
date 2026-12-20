@@ -36,6 +36,20 @@ Tap **Full frame** to see the original field, or **Focus LV** to center the cham
 
 Video, overlay and touch coordinates share the same native image rectangle. Viewer zoom never changes model inputs, scale calibration or EF. Focusing on a misplaced prediction can obscure context. Verify each contour in the full frame.
 
+## Depth, contours and beat review
+
+For a wide monitor recording, try **Crop and image corrections → Center 4:3** before tracing. This keeps the vertical field and trims side margins on wider sources. Check that the entire LV fits. Use Full frame to undo. The option changes framing only and must not be chosen based on which EF looks preferable.
+
+After opening a loop, expand **Depth & scale → Set vertical depth**. Enter the actual displayed depth in cm and tap the zero-depth origin and the full-depth bottom of the ultrasound sector, in order. Check both yellow lines and tap **Apply scale**. If the sector is clipped, use **Two ruler marks** with a known separation. Do not assume the video height equals ultrasound depth. The calibration is shared across the clip and is invalidated when source geometry changes.
+
+LA and RA outlines use the squared native scale for area in cm². With an explicit scale, eligible automated A4C LV beats show estimated EDV, ESV and stroke volume in mL. This uses single-plane disk summation and the cube of the model-to-cm scale. It assumes a straight-on, undistorted image, constant zoom, equal pixel spacing and adequate borders. Perspective correction, unreliable traces and missing calibration preclude these automatic volumes. Reproduction of the same beat is not an independent measurement. Stroke volume here means total EDV minus ESV, not a forward-flow measurement. See [ASE chamber imaging](https://www.asecho.org/wp-content/uploads/2019/01/2019_Comprehensive-TTE.pdf) and [ASE stroke volume guidance](https://www.asecho.org/wp-content/uploads/2013/05/Use-of-Echo-in-New-TC-Inter-for-Valv-Heart-Dis.pdf).
+
+**Check LV edges** overlays an experimental local comparison of a two-level intensity step with a flat patch on the unzoomed model image. Teal circles indicate a consistent outward brightness step. Orange squares indicate weak or conflicting evidence. Reflections, valve tissue and noise may mislead the check. It neither changes the trace nor verifies anatomy.
+
+## Optional model recovery
+
+RV and PLAX downloads show progress per part, reject mismatched files and retry interrupted transfers. If a transfer still fails, reconnect, check free storage and tap **Resume** in the same browser. Keep the tab visible until verification finishes. Previously verified parts can be reused while present in the browser cache.
+
 ## EF after tracing
 
 The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 waits for both phases and uses its existing quality checks. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.

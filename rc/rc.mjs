@@ -51,6 +51,7 @@ function hideEstimate(){
 }
 function clear(){
   panel.close()
+  get('rcVolumes').textContent='';get('rcVolumes').hidden=true
   hideEstimate()
   result.hidden=result.disabled=true
   get('rcWidths').replaceChildren()
@@ -80,12 +81,16 @@ function draw(){
     }
     const arc=Array.from({length:20},(_,i)=>20-i).concat(0,Array.from({length:20},(_,i)=>40-i))
     line(arc,'#00192299',3.5);line(arc,'white',1.4)
-    if(current.ok)levels.forEach(({disk},i)=>line([disk,41-disk],colors[i],2.6))
+    if(get('rcEdges').checked)PocketEdges.draw(ctx,current.edges[phase],i=>points[i],(focus?size:image.width)/90)
+    else if(current.ok)levels.forEach(({disk},i)=>line([disk,41-disk],colors[i],2.6))
   }
   get('rcLines').textContent=overlay?'Hide lines':'Show lines'
 }
 function showEstimate(){
   if(!current?.ok||!current.ED||!current.ES)return
+  const calibrated=!get('beatVolumes').hidden
+  get('rcVolumes').hidden=!calibrated
+  get('rcVolumes').textContent=calibrated?get('beatRows').textContent:''
   get('rcEstimate').textContent='EF '+current.r.ef.toFixed(1)+'% · Single-plane Simpson median across '+current.r.beats.length+' beats. Teaching estimate only.'
   get('rcEstimate').hidden=false
   get('showEstimate').textContent='Hide EF'
@@ -96,18 +101,24 @@ window.rcReview={
     if(!current?.ok||!current.ED||!current.ES||current.beat.ed!==pair.ed||current.beat.es!==pair.es)return ''
     return 'EF '+current.r.ef.toFixed(1)+'%'
   },
-  begin(r,beat,glare){
+  begin(r,beat,glare,buf){
     hideEstimate()
     result.hidden=true
     for(const phase of ['ED','ES'])get('rc'+phase).width=1
     get('rcWidths').replaceChildren()
+    get('rcVolumes').hidden=true;get('rcVolumes').textContent=''
     get('beatInfo').textContent='Loading pair…'
     get('showEstimate').hidden=true
     get('rcLines').disabled=get('rcZoom').disabled=true
     get('phasesOpen').disabled=true
     get('rcNext').disabled=true
     const ok=usable(r,glare).includes(beat)
-    current={r,beat,ok}
+    const edges={}
+    for(const phase of ['ED','ES']){
+      const j=beat[phase.toLowerCase()]
+      edges[phase]=PocketEdges.classify(beat['points'+phase],buf.subarray(j*12544,(j+1)*12544))
+    }
+    current={r,beat,ok,edges}
     get('rcQuality').textContent=ok?'Check the wall against the original loop.':'Check the view and borders. Automatic measurements withheld.'
     result.hidden=false
     if(!beat.drawable&&panel.open)panel.close()
@@ -147,6 +158,11 @@ get('phasesOpen').onclick=()=>{
   panel.showModal()
 }
 get('closePhase').onclick=()=>panel.close()
+get('rcEdges').onchange=()=>{
+  get('rcEdgeHint').hidden=!get('rcEdges').checked
+  overlay=true
+  if(current?.ED&&current.ES)draw()
+}
 get('rcZoom').onclick=()=>{zoom=!zoom;draw()}
 get('rcLines').onclick=()=>{overlay=!overlay;draw()}
 get('rcNext').onclick=()=>{

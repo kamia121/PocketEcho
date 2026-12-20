@@ -15,6 +15,10 @@ The candidate is for supervised usability feedback with public or synthetic teac
 
 The app processes video locally. The initial install requests software and public model assets from GitHub Pages and raw.githubusercontent.com. The browser caches these files and can store an interrupted processing stage. The app does not send recordings, measurements or feedback to a server. Original files and feedback downloads may persist or sync through the device. Do not use real cases on this public site.
 
+## Manual depth and edge check
+
+Set framing first. For wide recordings, **Center 4:3** is an optional crop. Mark the vertical depth or a known ruler span under **Depth & scale**. Explicit calibration supports LA and RA area and eligible A4C stroke volume estimates by beat. The experimental edge dots are visual checks only. See [scale assumptions and limits](../README.md). The [paired study](../study/README.md) uses the same model and holds results until both arms are saved.
+
 ## How the time window works
 
 The LV model samples up to four seconds at 50 samples per second. One second is the technical lower bound for processing and does not guarantee a usable result. For clips longer than four seconds the default is the first four seconds. The rest remains available for review. Selecting a later range changes the input. A longer recording does not increase the model's frame budget.

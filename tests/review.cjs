@@ -10,6 +10,8 @@ el.beats.appendChild=o=>el.beats.options.push(o)
 for(const k of ['ED','ES'])el[k].getContext=el.c.getContext
 const pair=(ef,flag)=>({ed:2,es:20,ef,flag,drawable:true,pointsED:Array(84).fill(20),pointsES:Array(84).fill(25),issues:flag?['Review ED']:[]})
 sandbox.output={ef:60,grade:'red',reason:'Review ED',passed:2,screened:59,first:1,beats:[pair(83,true),pair(58,false),pair(60,false)]}
+vm.runInContext(fs.readFileSync('dist/edges.js','utf8'),sandbox)
+vm.runInContext(fs.readFileSync('dist/depth.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/motion.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/chambers.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/viewer.js','utf8'),sandbox)

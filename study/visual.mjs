@@ -1,3 +1,4 @@
+import {captureFrame,addDepth,snapshot} from './review.mjs'
 import {assets} from './runtime.mjs'
 import {sample} from './analysis.mjs'
 import {fixed} from './fixed.mjs'
@@ -8,6 +9,7 @@ const ctx=temp.getContext('2d',{willReadFrequently:true})
 let worker,stream,url,task=0,stop=null,current=null,loop=0,lines=true,zoom=true,ready=false
 const msg=(t,bad=false)=>{$('status').textContent=t;$('status').classList.toggle('error',bad)}
 function buttons(mode){
+ monitor.disabled=mode!=='idle'
  const preview=mode==='preview',idle=mode==='idle'
  $('stage').hidden=!['preview','collect'].includes(mode)
  $('record').hidden=!preview
@@ -41,6 +43,7 @@ function clean(){
  if(current)current.frames.fill(0)
  current=null
  for(const k of ['ed','es'])$(k).getContext('2d').clearRect(0,0,672,672)
+ $('calibration').replaceChildren();$('edgeHelp').hidden=true;$('edge').textContent='Check edges'
  $('motion').replaceChildren();$('number').replaceChildren();$('number').hidden=true;$('review').hidden=true
  $('capture').hidden=false;buttons('idle')
 }
@@ -53,14 +56,14 @@ async function boot(){
  ready=true;$('ready').textContent='Verified · offline ready'
  buttons('idle');msg('Ready for a centered A4C loop. Processing stays on this device.')
 }
-function capture(){
- const n=Math.min(video.videoWidth,video.videoHeight)
- if(n<64)throw Error('Invalid frame')
- ctx.drawImage(video,(video.videoWidth-n)/2,(video.videoHeight-n)/2,n,n,0,0,112,112)
- const rgba=ctx.getImageData(0,0,112,112).data,gray=new Uint8Array(12544)
- for(let j=0;j<gray.length;j++)gray[j]=(rgba[4*j]+rgba[4*j+1]+rgba[4*j+2])/3
- return {gray,hot:window.hotspots(rgba).length>0}
+const monitor=$('monitor')
+function frameGuide(){
+ $('stage').classList.toggle('monitor',monitor.checked)
+ video.classList.toggle('landscape',video.videoWidth/video.videoHeight>=4/3)
 }
+monitor.onchange=frameGuide
+video.addEventListener('loadedmetadata',frameGuide)
+function capture(){return captureFrame(ctx,video,monitor.checked)}
 function record(camera){
  return new Promise(resolve=>{
   const frames=[],times=[],w=video.videoWidth,h=video.videoHeight
@@ -105,7 +108,8 @@ async function process(ticket,prepared){
   if(!beats.length||beats.length!==r.beats.length||r.T!==prepared.T){
     clean();msg('Measurement unavailable. The beat or border checks failed. Try a clearer loop.',true);return
   }
-  current={r,beats,frames:prepared.data}
+  current={r,beats,frames:prepared.data,edges:false}
+  addDepth($('calibration'),snapshot(r,prepared))
   $('beat').replaceChildren(...beats.map((b,i)=>new Option('Beat '+(i+1),i)))
   $('beat').value=String(Math.max(0,beats.indexOf(r.beats[r.first])))
   $('capture').hidden=true;$('review').hidden=false;lines=true;zoom=true
@@ -174,7 +178,10 @@ function paint(id,t,p){
  }
  const arc=Array.from({length:20},(_,i)=>20-i).concat(0,Array.from({length:20},(_,i)=>40-i))
  stroke(arc,'#0008',7);stroke(arc,'#ffffff',3)
- levels.forEach(({disk},j)=>{stroke([disk,41-disk],'#0009',9);stroke([disk,41-disk],colors[j],5)})
+ if(current.edges){
+  const frame=current.frames.subarray(t*12544,(t+1)*12544)
+  PocketEdges.draw(g,PocketEdges.classify(p,frame),i=>{const [u,v]=point(p,i);return [(u-x)*scale,(v-y)*scale]},7)
+ }else levels.forEach(({disk},j)=>{stroke([disk,41-disk],'#0009',9);stroke([disk,41-disk],colors[j],5)})
 }
 const selected=()=>current.beats[+$('beat').value]
 function pause(){
@@ -189,7 +196,7 @@ function draw(){
 }
 function redraw(){
  pause();draw()
- $('number').hidden=true;$('number').textContent='';$('more').textContent='Show Simpson EF'
+ $('number').hidden=false;$('number').textContent='EF '+current.r.ef.toFixed(1)+'% · Single-plane median across '+current.beats.length+' beats. Teaching only.';$('more').textContent='Hide EF'
  const ms=compareWidths(selected())
  const h=ms.map(({name,ed,es,delta,percent},i)=>'<tr><td><i class="'+['apical','mid','basal'][i]+'"></i>'+name+'</td><td>'+ed.toFixed(1)+'</td><td>'+es.toFixed(1)+'</td><td>'+delta.toFixed(1)+'</td><td>'+percent.toFixed(0)+'%</td></tr>').join('')
  $('motion').innerHTML='<table><tr><th>LV level</th><th>ED</th><th>ES</th><th>Δ px</th><th>Narrowing</th></tr>'+h+'</table>'
@@ -209,9 +216,14 @@ $('play').onclick=()=>{
  loop=requestAnimationFrame(tick)
 }
 $('more').onclick=()=>{
- const el=$('number')
- el.hidden=!el.hidden;$('more').textContent=el.hidden?'Show Simpson EF':'Hide Simpson EF'
- el.textContent=el.hidden?'':'Single-plane Simpson EF · '+current.r.ef.toFixed(0)+'% median over '+current.beats.length+' beats. Selected beat '+selected().ef.toFixed(0)+'%. Educational estimate only.'
+ $('number').hidden=!$('number').hidden
+ $('more').textContent=$('number').hidden?'Show EF':'Hide EF'
+}
+$('edge').onclick=()=>{
+ pause();lines=true;current.edges=!current.edges
+ $('edgeHelp').hidden=!current.edges
+ $('edge').textContent=current.edges?'Hide edges':'Check edges'
+ draw()
 }
 window.onpagehide=()=>{clean();worker?.terminate()}
 window.onpageshow=e=>{if(e.persisted)location.reload()}

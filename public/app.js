@@ -287,7 +287,7 @@ function inferMeter(id,stage,f,count,total){
  const trace=stage==='frames'
  meterFor(id,trace?20+65*f:85+13*f,(trace?'Tracing frames ':'Checking ED/ES pairs ')+count+' / '+total)
 }
-function resetAI(){lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
+function resetAI(){measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
  for(const id of ['ED','ES']){$(id).width=1;$(id).height=1}
@@ -314,7 +314,7 @@ function drawReview(id,p,index){
  g.stroke()
 }
 function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
- for(const id of ['suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
+ for(const id of ['monitorCrop','suggest','crop','uncrop','play','prev','next','bar','lv','rv','view','undo','reset','analyze','cam','file'])$(id).disabled=b
  $('segmentMap').inert=b;renderMap()
  $('quick').inert=b;$('screen').inert=b;$('manual').inert=b;tools()
 }
@@ -366,7 +366,9 @@ document.getElementById('analyze').onclick=async()=>{
    r.grade='red';r.reason=(glare?'Possible glare. ':'')+(pipe.missed()?pipe.missed()+' frames could not be stabilized. ':'')+r.reason
   }
   checkpoint('drawing contours')
-  meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r,glare,buf);lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
+  meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r,glare,buf);
+  if(!quad&&!glare&&!pipe.missed())measuredLV={r,k:pipe.plan.sq.k}
+  lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
   const included=new Set(r.beats.filter(b=>!b.flag))
   let edited=false
   function summary(){
@@ -786,6 +788,8 @@ function clearTrack(){
 }
 function wallControls(){
  const on=track.on
+ $('edgeBox').hidden=!!track.sax||!track.count
+ $('edgeHint').hidden=$('edgeBox').hidden||!$('edgeToggle').checked||!on
  motionPanel()
  $('wallLoop').textContent=track.motion&&$('motionPanel').open?'Loop pair':'Loop scan'
  $('walls').textContent=on?'Hide border':'Show border'
@@ -815,6 +819,13 @@ function markWall(){
  if(!track.on||!frame||blocked)return
  const k=1/fit().scale
  ctx.save();ctx.lineWidth=2*k;ctx.lineJoin=ctx.lineCap='round'
+ if(!track.sax&&frame.edges&&$('edgeToggle').checked){
+  const [left,right]=frame.ends
+  ctx.beginPath();for(const [x,y] of frame.path)ctx.lineTo(x,y)
+  ctx.strokeStyle='#f0ffff';ctx.stroke()
+  PocketEdges.draw(ctx,frame.edges,i=>frame.path[i<=20?left-i:left+41-i],3*k)
+  ctx.restore();return
+ }
  if(paintSegments(frame,Math.max(0,j),k)){
   if(track.hinges)drawHinges(frame.hinges,ctx,k)
   ctx.restore();return
@@ -885,13 +896,19 @@ function keepTrace(r,glare=false,images){
   }
   if(!path.every(([x,y])=>x>=0&&x<v.videoWidth&&y>=0&&y<v.videoHeight))continue
   const center=analysis.plan.point(p,41,analysis.shifts[j]).map((v,i)=>(v+path[ends[0]][i])/2)
-  frames[j]={path,center,ends,landmarks,hinges,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
+  const edges=PocketEdges.classify(p,image)
+  for(let i=1;i<=18;i++){
+   if(i>ends[0])edges[i]=null
+   if(i>ends[1])edges[41-i]=null
+  }
+  frames[j]={path,center,ends,landmarks,hinges,edges,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
  }
  track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:!clipRanges.has('lv'),rate:1}
  track.pairs=r.beats.map(b=>apicalMotion(track,b))
  track.included=r.beats.map(b=>!b.flag)
  wallControls()
 }
+$('edgeToggle').onchange=()=>{if(track){wallControls();render()}}
 $('walls').onclick=()=>{
  if(!track?.count||busy)return
  track.on=!track.on
@@ -1184,6 +1201,14 @@ function watch(){
   render()
  }
  checkLight();monitor=setInterval(checkLight,350)
+}
+$('monitorCrop').onclick=()=>{
+ if(!v.videoWidth||stream||busy||scaling)return
+ v.pause();clearQuad();resetAI();active='';anchor=null;drawing=false;spots=[]
+ region=PocketDepth.monitorBox(v.videoWidth,v.videoHeight)
+ $('crop').textContent='Crop sector'
+ $('trackinfo').textContent='Centered 4:3 analysis. Check that the apex and both walls fit inside. Use Full frame to undo.'
+ render()
 }
 $('crop').onclick=()=>{clearQuad();$('proc').textContent='';
  if(!v.videoWidth||stream){$('light').textContent='Record or open a clip before cropping.';return}
@@ -1663,6 +1688,7 @@ function render(){
  if(previewGuide)positionCameraHint(resizeCue)
 }
 function release(){
+ $('edgeToggle').checked=false
  stopSearch();capture=pendingCapture=rangeSamples=null;rangeNotices.clear()
  $('clipMenu').open=true;$('trim').open=false
  clipRanges.clear();longScans.clear();rangeDrag=null;rangePaint='';cinema(false);resetZoom();clearStudyMap();pending=false;clearInterval(recordTick);stopLive();clearQuad();clearZone();$('proc').textContent='';$('stabilize').checked=$('denoise').checked=false;
