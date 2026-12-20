@@ -273,6 +273,8 @@ el.v.duration=1;el.bar.max=1
  el.la.onclick()
  assert.equal(el.result.textContent,'LA area 25.0 cm²')
  el.reset.onclick();el.ra.onclick();el.reset.onclick()
+ // Use textured synthetic source pixels. A flat panel no longer supports an atrial draft.
+ sandbox.document.createElement=()=>({getContext:()=>({fillRect(){},drawImage(){},getImageData(){return {data:Uint8Array.from({length:50176},(_,i)=>(Math.floor(i/4)*31+Math.floor(el.v.currentTime*200))%200)}}})})
  sandbox.segments=[100,120,130,120,100].map((size,i)=>({la:{...fake,size,hinges:true,original:fake.points.map(p=>({...p,x:p.x+1}))},ra:{...fake,size:140-Math.abs(i-3)*10}}))
  vm.runInContext('atrialBytes=async()=>new Uint8Array(1);job=async()=>({masks:segments})',sandbox)
  await el.autoRun.onclick()

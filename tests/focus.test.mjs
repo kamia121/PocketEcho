@@ -17,7 +17,7 @@ function setup(w,h,W,H){
   width:parseFloat(style.width),height:parseFloat(style.height)})}
  const path=[[.38*w,.4*h],[.58*w,.63*h]]
  const ctx=vm.createContext({$,v,c,bar:{},url:'test',window:{},stream:null,drag:null,
-  rec:null,worker:null,borderLive:false,drawing:false,picking:false,scaling:false,
+  rec:null,worker:null,busy:false,borderLive:false,plane:"a4c",isAtrium:()=>false,drawing:false,picking:false,scaling:false,
   saxMarks:null,chamber:'lv',track:{count:1,frames:[{path}]},traces:{},active:'',atrialCine:()=>null})
  const run=src=>vm.runInContext(src,ctx)
  // Exercise the actual inverse touch transform with the CSS rectangle.

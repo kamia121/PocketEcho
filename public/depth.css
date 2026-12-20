@@ -1,0 +1,19 @@
+body:has(.depthEditor[open]){overflow:hidden}
+dialog.depthEditor[open]{position:fixed;inset:0;margin:0;width:100vw;height:100vh;height:100dvh;max-height:none;max-width:none;border:none;border-radius:0;box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);gap:7px;background:#091e2b;color:white;overflow:hidden;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+.depthEditor canvas{display:block;position:static;width:100%;height:100%;min-width:0;min-height:0;max-width:none;touch-action:none;border-radius:10px;-webkit-user-select:none;user-select:none}
+.depthTop,.depthPanel>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.depthPanel{display:grid;gap:6px;overflow:auto;grid-auto-rows:min-content}
+.depthEditor :is(button,label,input){display:flex;align-items:center;justify-content:center;min-height:44px;padding:5px 8px;margin:0;font:600 15px system-ui;min-width:0;color:#f6ffff;border:1px solid #507488;border-radius:10px;background:#133344;touch-action:manipulation}
+.depthEditor .depthPanel button{flex:1}
+.depthEditor label{gap:5px;padding:0 7px}
+.depthEditor input{width:6em;min-height:42px;font-size:16px;border:none}
+.depthEditor button[aria-pressed=true],.depthEditor button[data-do=apply]{background:#7cebd6;color:#0a2932}
+.depthEditor :is(button[data-do=up],button[data-do=down],button[data-do=in],button[data-do=out]){font-size:21px}
+.depthRead{color:#c2e7ef;font-size:13px;line-height:1.3;min-height:22px;font-variant-numeric:tabular-nums}
+.depthEditor button:disabled{opacity:.48}
+@media(orientation:landscape) and (min-width:515px){
+ dialog.depthEditor[open]{grid-template-columns:minmax(0,1fr) clamp(244px,32vw,335px);grid-template-rows:auto minmax(0,1fr)}
+ .depthEditor canvas{grid-area:1/1/3/2}
+ .depthEditor .depthTop{grid-area:1/2}
+ .depthEditor .depthPanel{grid-area:2/2;align-content:center}
+}

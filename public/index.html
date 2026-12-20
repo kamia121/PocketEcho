@@ -2,7 +2,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; media-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><link rel=icon href="./icon.png"><title>PocketEcho | Cine review</title>
 
-<link rel=stylesheet href="./style.css"><meta name="theme-color" content="#f5f8f8">
+<link rel=stylesheet href="./style.css"><link rel=stylesheet href="./depth.css"><meta name="theme-color" content="#f5f8f8">
 
 <header><strong><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#00786f"/><path d="M5 19h7l4-10 4 18 3-8h8" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7"/></svg>Pocket<em>Echo</em></strong><span class=tag>RESEARCH &nbsp; 0.17.1</span></header>
 <button id=update hidden class=primary>Update available · Reload</button>
@@ -44,12 +44,14 @@
 <div id=mediaPlane>
 <video id=v playsinline muted loop preload=auto></video><canvas id=c></canvas><canvas id=liveView hidden aria-label="Delayed camera frame with estimated LV wall"></canvas>
 </div>
+<div id=traceBadge hidden><b id=traceEF></b><span id=traceGrade></span></div>
 <div id=wideSummary hidden>
 <div><b id=wideEF></b><span id=wideGrade></span></div>
 <div id=wideVolume></div><div id=wideArea></div><div id=wideOther></div>
 <small>Teaching only · No clinical decisions</small></div>
 <div id=wideSegments hidden><div id=segmentHeading></div>
 <div id=segmentValues><span id=wideSeg0></span><span id=wideSeg1></span><span id=wideSeg2></span><span id=wideSeg3></span><span id=wideSeg4></span><span id=wideSeg5></span></div></div>
+<div id=waitingBadge hidden>Waiting for the wall…</div>
 <div id=liveReadout hidden aria-hidden=true><span id=liveLabel></span><b id=liveNumber></b><div id=areaMeter hidden><i id=areaFill></i></div><span id=liveAge></span></div>
 <canvas id=loupe hidden width=192 height=192></canvas>
 </div>
@@ -59,10 +61,14 @@
 <button id=focusView hidden>Focus LV</button>
 <button id=zoomIn aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M5 12h14M12 5v14"/></svg></button>
 <button id=zoomOut aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden=true><path d="M5 12h14"/></svg></button>
+<button id=railDepth hidden>Depth</button>
+<button id=railED hidden>ED</button><button id=railES hidden>ES</button>
+<button id=railRedraw hidden>Redo</button>
 <button id=railMode hidden>Pan</button>
 <button id=railAdd hidden>Add</button>
 <button id=railUndo hidden>Undo</button>
 <button id=railBorder>Hide</button>
+<button id=railBeats hidden>Beats</button>
 <button id=railStats aria-pressed=true>Stats</button>
 <button id=railSpeed>1x</button>
 <button id=railLive>Wall</button>
@@ -82,6 +88,12 @@
 <small id=borderStatus hidden></small>
 <div id=livepanel hidden><output id=liveEF></output><small id=age></small><div id=quality></div><canvas id=still hidden></canvas><progress hidden class=analysis max=100 id=progressBar aria-label="Live EF analysis"></progress><small id=progress></small><small>Experimental · latest 3 s window, raw view. Agreement does not establish accuracy. Representative pair shown.</small></div><div class=row id=timeline hidden><button id=prev aria-label="Back 20 milliseconds">-20 ms</button><button id=next aria-label="Forward 20 milliseconds">+20 ms</button></div>
 <input id=bar aria-label="Cine position" type=range min=0 max=1 step=.001 value=0></div>
+<div id=activeBeat hidden>
+<button id=prevBeat aria-label="Previous beat">‹</button>
+<button id=replayBeat>Replay beat</button>
+<button id=nextBeat aria-label="Next beat">›</button>
+<button id=pickBeat>Include</button>
+<small id=beatState></small></div>
 <div id=msg role=status></div>
 <div id=quick hidden>
 <div class=row id=phases><button id=ed>Start ED</button><button id=es>Start ES</button></div>
@@ -118,7 +130,13 @@
 <canvas id=atrialCurve width=620 height=70 aria-label="Model area over time. Tap to seek. Dots mark candidate peaks."></canvas>
 <div><button id=atrialToggle>Hide track</button><button id=atrialPeak>Best peak</button><button id=atrialUse>Use frame</button></div>
 <small id=atrialInfo></small></div>
+<details id=windowPicker hidden><summary>Choose beats &amp; intervals</summary>
+<div id=currentWindow><b id=workingEF></b><div id=beatRowsPicker></div><button id=saveWindow>Keep interval</button></div>
+<div id=windowRows></div><b id=selectedEF></b><small id=windowNote role=status></small>
+<small>Review each beat before keeping an interval. The selected Simpson EF is the median of the checked beats in kept intervals. The original EF and its warning stay visible. Opening another video clears this list.</small>
+</details>
 <div id=wallReview hidden>
+<div id=extraPlayer hidden><button id=fullTrace>Trace full clip</button><small id=extraInfo></small></div>
 <div id=wallButtons><button id=walls>Hide border</button><button id=wallLoop aria-pressed=true>Loop scan</button><button id=wallSpeed>1x speed</button></div>
 <label id=edgeBox hidden><input type=checkbox id=edgeToggle> Check LV edges</label>
 <small id=edgeHint hidden>Teal dots show a supported edge. Orange squares show weak or uncertain evidence. Glare and valves can mislead this check. The trace stays unchanged.</small>
@@ -198,6 +216,7 @@
 <small id=saxHelp role=status></small></div>
 <div id=beatVolumes hidden><b>Estimated stroke volume · A4C</b><div id=beatRows></div><small>Single-plane EDV minus ESV. Assumes equal horizontal and vertical scale. Repeated beats may be duplicates. Teaching only.</small></div>
 <details id=rulerBox><summary>Depth &amp; scale</summary>
+<button id=fullDepth>Full-screen depth</button>
 <div class=row><button id=depthStart>Set vertical depth</button><button id=scaleStart>Set scale</button></div>
 <small>Mark zero depth and the bottom of the ultrasound sector. If either is cropped, use two known ruler marks instead. Do not use the phone frame.</small><label><input type=checkbox id=autoScale checked>Auto scale · vertical or diagonal</label><small>Check yellow ticks against the depth labels. The vertical scale assumes 0 to 15 cm. Confirm a diagonal depth before using cm². If the marks differ, disable auto scale or set a manual scale.</small>
 <small id=scaleHelp></small>
@@ -225,4 +244,4 @@
 </aside></main>
 <footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span><a href="https://github.com/echonet/RV" rel=noreferrer>EchoNet-RV</a> · <a href="./LICENSE-RV.md">GPL v3</a> · Noncommercial research only</span>
 <span>PLAX by Gao et al. · A4C atria trained with CardiacUDC · <a href="https://github.com/kamia121/PocketEcho/tree/main/models">Model credits and limits</a></span></footer>
-<script src="./edges.js"></script><script src="./depth.js"></script><script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script></html>
+<script src="./edges.js"></script><script src="./depth.js"></script><script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script><script src="./clip-review.js"></script></html>

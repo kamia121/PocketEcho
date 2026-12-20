@@ -342,3 +342,66 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
  #segmentValues{display:block;font-size:10px}
  #segmentValues span{display:block}
 }
+/* Keep the review furniture stable through seek, contraction and tracking gaps. */
+#traceBadge,#waitingBadge{position:absolute;z-index:2;left:8px;top:8px;pointer-events:none;display:flex;align-items:center;gap:7px;background:#081e2bf2;color:white;padding:7px 11px;border-radius:12px;font-variant-numeric:tabular-nums}
+#screen.cinema #traceBadge{display:none}
+#traceEF,#wideEF,#liveReadout:not(.area) #liveNumber{font-size:clamp(25px,5vw,32px);line-height:1.12;letter-spacing:-.9px;font-weight:800}
+#traceGrade,#wideGrade{font-size:13px;font-weight:650}
+#wideSummary .red,#traceBadge .red{color:#ff727f!important}
+#traceBadge:has(.red),#wideSummary:has(.red),#liveReadout.warning{border:1px solid #ee5e6b;background:#320f1bef}
+#wideSummary .green,#traceBadge .green{color:#72efad!important}
+#wideSummary .yellow,#traceBadge .yellow{color:#ffdc68!important}
+#waitingBadge{top:auto;bottom:10px;font-size:13px;min-height:52px;max-width:80%}
+#wallStatus,#borderStatus,#viewInfo,#segmentHeading{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px;line-height:20px}
+#wideVolume,#wideArea,#segmentValues span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wideVolume:empty,#wideArea:empty,#wideOther:empty{display:none}
+#wideSegments{width:min(100% - 16px,510px)}
+#segmentValues{grid-template-columns:repeat(2,minmax(0,1fr))}
+#fullDepth{width:100%;color:#006357;background:#dff7ef;border-color:#88c7b7;margin:5px 0}
+#windowPicker{border-radius:12px;background:white;margin:9px 0;padding:0 10px;border:1px solid #c9e0df}
+#windowPicker summary{padding:12px 0;color:#005e56;font-weight:650}
+#windowPicker b{display:block;font-size:15px;margin:6px 0}
+#windowPicker #selectedEF{font-size:17px;color:#00685e}
+#beatRowsPicker>div,#windowRows>div{display:flex;gap:7px;margin:6px 0;align-items:stretch}
+#windowPicker :is(button,label){font-size:14px;flex:1;padding:7px}
+#windowPicker label:has(input:checked){background:#e3f7ef;border-color:#90cbbc}
+#windowRows button{flex:0 0 auto}
+#saveWindow{color:#fff;background:#00695e;width:100%}
+#wallReview #extraPlayer{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#extraPlayer small{flex:1;min-width:125px}
+#wallReview #fullTrace{padding:8px 12px;min-height:44px;background:#dff7ef;color:#075b55}
+@media(max-width:380px){
+ #traceBadge{flex-direction:column;align-items:flex-start;gap:1px}
+ #wideVolume,#wideArea{font-size:11px}
+}
+@media(max-height:495px){
+ #wideSummary{max-width:39%}
+ #wideEF{font-size:23px}
+ #wideGrade{font-size:12px}
+ #wideVolume{white-space:normal;min-height:2.4em}
+}
+#activeBeat{display:grid;align-items:center;grid-template-columns:44px minmax(0,1fr) 44px minmax(76px,auto);gap:4px;margin:5px 0;padding:5px;border-radius:13px;background:#dff3f0}
+#activeBeat button,#screen #activeBeat button{font-size:14px;min-height:44px;padding:6px}
+#activeBeat #prevBeat,#activeBeat #nextBeat{font-size:22px}
+#activeBeat #pickBeat{color:#a3343d;background:#fff4f5;border-color:#efbbc3}
+#activeBeat #pickBeat.keep{background:#006b61;color:white}
+#activeBeat small{grid-column:1/-1;margin:0 3px;font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+#beatRowsPicker button[aria-pressed=true]{background:#006b61;color:white}
+#screen.cinema #activeBeat{background:#153442}
+#screen.cinema #activeBeat small{color:#d5e9f0}
+#screen.cinema:has(#activeBeat:not([hidden])) #viewport{bottom:calc(170px + env(safe-area-inset-bottom))}
+#screen.cinema:has(#activeBeat:not([hidden])) #viewRail{bottom:calc(160px + env(safe-area-inset-bottom))}
+#screen.cinema #activeBeat button{font-size:12px}
+#screen.cinema #activeBeat{grid-template-columns:42px minmax(0,1fr) 42px auto}
+#wideEF:empty{display:none}
+#wideSummary{width:min(100% - 16px,365px)}
+#screen:not(.cinema) #traceBadge{top:auto;bottom:6px}
+#windowRows>div{flex-wrap:wrap}
+#windowRows label{flex-basis:140px}
+@media(max-height:495px){
+ #screen.cinema:has(#activeBeat:not([hidden])) #viewport{bottom:calc(108px + env(safe-area-inset-bottom))}
+ #screen.cinema:has(#activeBeat:not([hidden])) #viewInfo{display:none}
+ #screen.cinema:has(#activeBeat:not([hidden])) #viewRail{bottom:calc(52px + env(safe-area-inset-bottom))}
+ #screen.cinema #activeBeat{grid-template-columns:42px 100px 42px 70px 1fr;padding:2px;margin:1px}
+ #screen.cinema #activeBeat small{grid-column:auto}
+}

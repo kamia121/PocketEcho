@@ -62,3 +62,6 @@ dialog h2{font-size:21px;margin:0;letter-spacing:-.5px}
  #lab:has(#trim[open]) #rangeHint{margin:3px 0}
  #lab:has(#trim[open]) #clipRange{padding:5px 8px}
 }
+#rcQuality.red{font-weight:700}
+#rcEstimate{font-size:17px}
+#rcEstimate.red{color:#a50924!important;background:#ffe4e7;padding:10px;border-radius:10px}

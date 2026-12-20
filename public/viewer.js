@@ -130,6 +130,14 @@ function syncRail(){
  if(!viewer.wide)return
  if(typeof syncMeasurements==='function')syncMeasurements()
  const camera=!!stream,wall=chamber==='lv'&&track?.count,canHide=!!(wall||atrialCine()||active)
+ const available=!camera&&!!url&&!busy&&!drawing&&!picking&&!saxMarks
+ $('railBeats').hidden=!track||track.sax||chamber!=='lv'||camera||!viewer.overlay||!!active||scaling
+ $('railBeats').disabled=!!busy
+ $('railDepth').hidden=!available
+ $('railDepth').disabled=!!v.seeking
+ $('railED').hidden=$('railES').hidden=!available||scaling||!viewer.overlay||isAtrium()||typeof plane==='undefined'||plane==='plax'
+ $('railRedraw').textContent='Redo '+chamber.toUpperCase()
+ $('railRedraw').hidden=!available||!viewer.overlay||!isAtrium()||!traces.area||scaling
  const trace=editableTrace()
  const startArea=!camera&&!active&&v.paused&&(chamber==='ra'||chamber==='la')&&
   !busy&&!v.seeking&&!scaling&&!drawing&&!picking&&viewer.overlay
@@ -206,7 +214,22 @@ function finishPlacement(e){
  }
 }
 function initViewer(){
- $('expandView').onclick=()=>{cinema(!viewer.wide);render()}
+ $('expandView').onclick=()=>{
+  if(!viewer.wide&&scaling&&verticalScale){$('fullDepth').onclick();return}
+  cinema(!viewer.wide);render()
+ }
+ $('railBeats').onclick=()=>{if(!busy){$('windowPicker').open=!$('windowPicker').open;window.clipReview?.position()}}
+ $('railDepth').onclick=()=>$('fullDepth').onclick()
+ for(const phase of ['ED','ES'])$('rail'+phase).onclick=()=>{
+  if(busy||stream||v.seeking)return
+  v.pause();endGesture();viewer.moveOnly=false
+  $(phase.toLowerCase()).onclick()
+ }
+ $('railRedraw').onclick=()=>{
+  if(!isAtrium()||!traces.area||busy||v.seeking)return
+  if(!confirm('Replace the current atrial trace with a new manual outline?'))return
+  v.pause();endGesture();active='area';$('reset').onclick();resetZoom();$('area').onclick()
+ }
  $('focusView').onclick=()=>{
   if(stream&&viewer.live&&!viewer.custom&&viewer.box){
    const {W,H}=viewer.box,r=viewer.live
@@ -240,7 +263,7 @@ function initViewer(){
  $('railBorder').onclick=()=>{
   endGesture();viewer.overlay=!viewer.overlay
   c.style.visibility=viewer.overlay?'':'hidden'
-  syncRail()
+  window.clipReview?.position();syncRail()
  }
  $('railLive').onclick=()=>$('startBorder').onclick()
  $('railStop').onclick=()=>$('cam').onclick()
@@ -304,7 +327,7 @@ function initViewer(){
   if(viewer.placement?.start.pointerId===e.pointerId)finishPlacement(e)
   if(touches.delete(e.pointerId))viewer.pan=gesture()
  }
- window.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&viewer.wide){cinema(false);render()}})
+ window.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&viewer.wide&&!document.querySelector?.('.depthEditor[open]')){cinema(false);render()}})
  const refresh=()=>{if(url||stream)render()}
  if(typeof ResizeObserver==='function')new ResizeObserver(refresh).observe(vp)
  else window.addEventListener?.('resize',refresh)

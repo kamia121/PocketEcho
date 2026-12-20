@@ -19,6 +19,10 @@ The app processes video locally. The initial install requests software and publi
 
 Set framing first. For wide recordings, **Center 4:3** is an optional crop. Mark the vertical depth or a known ruler span under **Depth & scale**. Explicit calibration supports LA and RA area and eligible A4C stroke volume estimates by beat. The experimental edge dots are visual checks only. See [scale assumptions and limits](../README.md). The [paired study](../study/README.md) uses the same model and holds results until both arms are saved.
 
+## Full-screen review
+
+Use **Depth** to place, magnify or fine-tune both scale lines. The original marks remain available when you reopen the editor. **Beats** shows the selected beat with its moving trace and inclusion control. **Trace full clip** creates a visual preview beyond the analyzed range without extending the EF measurement. Save separate non-overlapping intervals under **Choose beats & intervals**. See [the phone controls and limits](../README.md).
+
 ## How the time window works
 
 The LV model samples up to four seconds at 50 samples per second. One second is the technical lower bound for processing and does not guarantee a usable result. For clips longer than four seconds the default is the first four seconds. The rest remains available for review. Selecting a later range changes the input. A longer recording does not increase the model's frame budget.

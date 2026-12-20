@@ -4,6 +4,20 @@
 
 [Help improve PocketEcho](CONTRIBUTING.md) with reproducible feedback and code. Do not submit patient data.
 
+## Adjust depth and traces on the phone
+
+Open a recorded clip, tap **Full screen → Depth**, enter the known distance and place the top and bottom lines. Drag either line, pinch or use + and −, and pan on empty space while zoomed. Tap **Top** or **Bottom** to select a line. The arrow buttons shift only that line by one source pixel (one quarter of a grid pixel on small study frames). **Fit** shows the whole frame. **Reset** restores the editor's starting values and **Cancel** leaves the previous calibration unchanged. **Apply** updates calibrated measurements. Open **Depth** again to refine the same marks. Changing source geometry, clearing the scale or loading another clip invalidates them.
+
+Use the full-screen ED or ES button to return to a manual ventricular phase. Use **Redo LA** or **Redo RA** to replace an atrial trace with a manual outline after confirmation. To edit an existing outline, drag a point on a paused trace or use Add and Undo. Turn off Stats if the labels get in the way.
+
+The atrial draft checks inspect unannotated source texture on both sides of each boundary and the lower wall for both crop choices and both atria. A confirmed full vertical depth provides an additional bound. Dark panel margins and screen text can look like a cavity. When the image evidence fails, reframe or trace manually. The checks can reject genuinely low-contrast atria and cannot prove the view or anatomic location.
+
+## Review one longer recording
+
+After tracing A4C LV, choose **Trace full clip** to fill a separate wall preview outside the measured interval. This runs locally at a target spacing of 80 ms, with limited memory and an independent decoder. The trace may take time to appear. For clips over 120 seconds it follows the playhead. Blue is preview only. A missing or unreliable preview can leave a gap. This pass never adds EF, volume, or segment measurements. Perspective correction and stabilization must be off. During a gap, the last supported statistics are labeled with their original time, or the selected beat's ES is identified. The overlay itself never borrows a contour from a different time.
+
+Open **Choose beats & intervals** or tap **Beats** in full screen. Tap a beat or use the arrows to review its actual recorded tracing, then include or exclude it. The active beat is looped from ED through ES. Curves and contours can be absent on unsupported frames. The interval's raw EF stays separate. **Keep interval** records only the selected values for this video. To add another interval, move the range, analyze and keep it. Overlaps are rejected. Review a saved interval to rerun it and replay a matching beat. Check for changes in detected timing before updating. Uncheck an interval to leave it out of the pooled median or remove it entirely. The selected Simpson EF is the median of individual included beat estimates, with no averaging of interval medians. Repeated content may still duplicate underlying beats. Selections are local, disappear on discard or opening another clip and never change the paired protocol.
+
 ## Full-screen measurement review
 
 Open a recorded loop, analyze it and choose **Full screen**. The EF number carries the original quality flag. Green means consistency, yellow means limited agreement and red means unreliable. This does not establish clinical accuracy. Manual measurements have no automatic reliability grade. Use **Stats** to hide the readouts. Use **Hide** for the original image.

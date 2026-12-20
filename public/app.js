@@ -287,7 +287,7 @@ function inferMeter(id,stage,f,count,total){
  const trace=stage==='frames'
  meterFor(id,trace?20+65*f:85+13*f,(trace?'Tracing frames ':'Checking ED/ES pairs ')+count+' / '+total)
 }
-function resetAI(){rawLV=null;measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
+function resetAI(){window.clipReview?.clearCurrent();rawLV=null;measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
  for(const id of ['ED','ES']){$(id).width=1;$(id).height=1}
@@ -346,7 +346,7 @@ document.getElementById('analyze').onclick=async()=>{
    const {x,y,side}=readSector().box
    z={x,y,w:side,h:side}
   }
-  const pipe=pipeline(z);pipe.start=start;let hot=0
+  const pipe=pipeline(z);pipe.start=start;pipe.previewBox=z;let hot=0
   for(let i=0;i<T;i++){
    if(i%4===0){check();meterFor('state',20*i/T,'Reading frames '+i+' / '+T)}
    await moveTo(start+i/50);check()
@@ -376,9 +376,10 @@ document.getElementById('analyze').onclick=async()=>{
   lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
   const text=PocketDepth.efText(r)
   rawLV=text?{text,grade:r.grade}:null
-  const included=new Set(r.beats.filter(b=>!b.flag))
+  const included=new Set(text?r.beats.filter(b=>!b.flag):[])
   let edited=false
   function summary(){
+   window.clipReview?.update(r,start,length,included)
    const values=[...included].map(b=>b.ef).sort((a,b)=>a-b),n=values.length
    const count=n+' of '+r.beats.length+' pairs'
    const median=n?(values[(n-1)>>1]+values[n>>1])/2:null
@@ -766,6 +767,7 @@ function initRange(){
  $('markOut').onclick=()=>applyRange(adjustRange(scanRange(),'end',v.currentTime,true),'end')
  $('rangeReset').onclick=()=>applyRange(null,'start')
  $('rangeLoop').onclick=()=>{
+  if(track)track.previewBeat=null
   if(busy||!url||stream||$('clipRange').inert)return
   stopSearch()
   const r=scanRange()
@@ -789,11 +791,15 @@ function stopFollow(){
  refresh=mediaTime=null
 }
 function clearTrack(){
+ track?.extra?.close()
+ $('extraInfo').textContent=''
  stopFollow()
  if(track){v.playbackRate=1;study.cine=null}
  track=null;renderMap();$('wallReview').hidden=true;$('wallStatus').textContent=''
 }
 function wallControls(){
+ $('extraPlayer').hidden=!!track.sax||!track.previewBox||v.duration<=track.end-track.start+.02
+ $('fullTrace').textContent=track.extra?'Stop full trace':'Trace full clip'
  const on=track.on
  $('edgeBox').hidden=!!track.sax||!track.count
  $('edgeHint').hidden=$('edgeBox').hidden||!$('edgeToggle').checked||!on
@@ -816,8 +822,16 @@ function markWall(){
  const outside=time>=track.end||time<track.start-(mediaTime===null?0:.05)
  const frame=outside?null:track.frames[Math.max(0,j)]
  const blocked=active||scaling||drawing||picking||v.seeking
+ const extra=outside&&track.extra,idx=extra?Math.round(time/extra.dt):-1
+ const preview=extra&&extra.paths.get(idx)
+ if(preview&&track.on&&!blocked){
+  const scale=1/fit().scale
+  ctx.save();ctx.lineWidth=2*scale;ctx.strokeStyle=preview.partial?'#ffca75':'#64dcff'
+  ctx.beginPath();for(const p of preview.path)ctx.lineTo(...p);ctx.stroke()
+  drawBase(ctx,preview,null,1,1,1.4*scale);ctx.restore()
+ }
  const message=!track.count?'No usable LV border. Try a clearer loop.':
-  !track.on?'LV border hidden':blocked?'':outside?'Outside analyzed interval':
+  !track.on?'LV border hidden':blocked?'Review paused':extra?preview?'Wall preview · Outside EF interval':extra.paths.has(idx)?'Preview withheld · Outside EF interval':'Preparing wall · Outside EF interval':outside?'Outside analyzed interval':
   !frame?'Border withheld':track.sax?('SAX · '+track.motion.series.filter(s=>Number.isFinite(s[Math.max(0,j)])).length+'/'+track.motion.names.length+' tracked'):frame.partial?'Partial LV border · check base':'LV border · valve buffer'
  const phase=frame&&track.labels.get(j)
  const warning=track.glare?'Glare possible · ':track.red?'Check trace · ':''
@@ -866,8 +880,7 @@ function syncMeasurements(){
  $('railStats').hidden=!!stream||!url
  $('railStats').setAttribute?.('aria-pressed',String(viewer.readings!==false))
  $('wideSummary').hidden=!visible
- $('wideSegments').hidden=true
- if(!visible)return
+ if(!visible){$('wideSegments').hidden=true;return}
  const ef=$('wideEF'),tab=$('lvValue')
  const a4=plane==='a4c',manual=volumeMode()?valueFor('lv'):''
  const auto=a4&&rawLV&&!manual
@@ -875,6 +888,7 @@ function syncMeasurements(){
  const label={green:'Consistent',yellow:'Limited',red:'Unreliable'}
  ef.textContent=plane==='plax'?$('plaxValue').textContent:manual?'EF '+manual:auto?rawLV.text:''
  ef.className=grade
+ $('wideGrade').className=grade
  $('wideGrade').textContent=manual?'Manual':label[grade]||''
  const other=[]
  if(a4||plane==='psax')for(const name of modes){
@@ -886,32 +900,41 @@ function syncMeasurements(){
  $('wideOther').textContent=other.join(' · ')
  const j=track?.displayFrame
  const showTrack=chamber==='lv'&&track?.on&&Number.isInteger(j)&&!scaling&&!v.seeking
- const motion=showTrack?motionForSample(track,j):null
+ const liveMotion=showTrack?motionForSample(track,j):null
+ if(liveMotion)track.lastStats={motion:liveMotion,index:j,area:track.areaChange}
+ const saved=chamber==='lv'&&track?.on?track.lastStats:null
+ const motion=liveMotion||saved?.motion||track?.motion
+ const sample=liveMotion?j:saved?.index??motion?.es
+ const held=!liveMotion&&!!saved
+ const reference=!liveMotion&&!saved&&!!motion
+ const offset=motion&&Number.isInteger(sample)?sample-motion.ed:-1
  let volumes=''
  if(a4&&chamber==='lv'&&!scaling&&scaleCommitted&&pxPerCm>0&&!quad){
   if(manual){
    const ed=measure(study.lv.ed.points,true)/pxPerCm**3,es=measure(study.lv.es.points,true)/pxPerCm**3
    volumes=formatVolume({ed,es,sv:ed-es},'Manual')
   }else if(measuredLV&&volumeKey?.source===measuredLV&&volumeKey.scale===pxPerCm){
-   const i=showTrack?measuredLV.r.beats.findIndex((b,k,list)=>j>=b.ed&&j<(list[k+1]?.ed??b.es+1)):-1
+   const i=Number.isInteger(sample)?measuredLV.r.beats.findIndex((b,k,list)=>sample>=b.ed&&sample<(list[k+1]?.ed??b.es+1)):-1
    const row=volumeKey.rows[i<0?track?.review:i]
-   if(row)volumes=formatVolume(row,(i<0?'Selected beat ':'Beat ')+row.number)
+   if(row)volumes=formatVolume(row,(i<0||reference?'Selected beat ':held?'Last beat ':'Beat ')+row.number)
   }
  }
  function formatVolume(r,title){
   return title+' · SV '+r.sv.toFixed(1)+' mL · EDV '+r.ed.toFixed(1)+' · ESV '+r.es.toFixed(1)+' mL'
  }
  $('wideVolume').textContent=volumes
- $('wideArea').textContent=showTrack&&motion&&Number.isFinite(track.areaChange)?
-  'LV area change from ED '+track.areaChange.toFixed(0)+'%':''
- if(!showTrack||!motion||$('edgeToggle').checked&&!track.sax)return
- $('wideSegments').hidden=false
- $('segmentHeading').textContent='Segment motion · % of '+motion.unit
+ const area=held?saved.area:track?.areaChange
+ $('wideArea').textContent=chamber==='lv'&&track?.on&&!track.sax?
+  (held?'Last area change ':'LV area change ')+(Number.isFinite(area)?area.toFixed(0)+'%':'—'):''
+ const display=chamber==='lv'&&track?.on&&!!motion&&!scaling&&!active
+ $('wideSegments').hidden=!display
+ if(!display)return
+ $('segmentHeading').textContent=reference?'Selected beat · ES · % of '+motion.unit:held?'Last tracked · '+(track.start+sample*track.step).toFixed(2)+' s · % of '+motion.unit:'Segment motion · % of '+motion.unit
  for(let i=0;i<6;i++){
   const item=$('wideSeg'+i)
   item.hidden=i>=motion.series.length
   if(item.hidden)continue
-  const index=track.flip?i^1:i,value=motion.series[i][j-motion.ed]
+  const index=track.flip?i^1:i,value=motion.series[i][offset]
   const text=Number.isFinite(value)?(value>=.05?'+':'')+(Math.abs(value)<.05?0:value).toFixed(1)+'%':'—'
   item.textContent=motion.ids[index]+' '+motion.names[index]+' '+text+(motion.partial?.[i]?'*':'')
   if(item.style)item.style.color=motionColors[i]
@@ -919,6 +942,12 @@ function syncMeasurements(){
 }
 function checkLoop(){
  if(busy||v.paused||v.seeking||stream)return
+ if(track?.previewBeat&&lv&&track.on){
+  const {ed,es}=track.previewBeat
+  const from=motionTime(ed),to=motionTime(es+1)
+  if(v.currentTime<from-.001||v.currentTime>=to){mediaTime=null;v.currentTime=from}
+  return
+ }
  if(loopingRange()){
   const {start,end}=scanRange()
   if(v.currentTime<start-.001||v.currentTime>=end){mediaTime=null;v.currentTime=start}
@@ -977,7 +1006,7 @@ function keepTrace(r,glare=false,images){
   }
   frames[j]={path,center,ends,landmarks,hinges,edges,pieces:apicalPieces(path,ends),profile:apicalProfile(p,ends),partial:depth===19||Math.min(...ends)<17};count++
  }
- track=study.cine={step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:!clipRanges.has('lv'),rate:1}
+ track=study.cine={previewBox:analysis.previewBox,step:.02,total:r.beats.length,review:r.first,selected:null,frames,count,labels,start,glare,red:r.grade==='red',end:start+T/50,T,on:count>0,loop:!clipRanges.has('lv'),rate:1}
  track.pairs=r.beats.map(b=>apicalMotion(track,b))
  track.included=r.beats.map(b=>!b.flag)
  wallControls()
@@ -991,6 +1020,7 @@ $('walls').onclick=()=>{
  wallControls();render();follow()
 }
 $('wallLoop').onclick=()=>{
+ if(track)track.previewBeat=null
  if(!track?.on)return
  const saved=clipRanges.get(rangeKind())
  track.loop=loopingRange()||!track.loop
@@ -1317,6 +1347,9 @@ function tools(){
  $('time').hidden=live&&!recording
  $('startLive').hidden=!live||!!rec||borderLive
  $('startLive').classList.toggle('stop',!!worker);$('startLive').textContent=worker?'Stop live EF':'Live A4C EF'
+ if(!lv||!clip)$('windowPicker').hidden=true
+ else if($('windowRows').childElementCount||track&&!track.sax)$('windowPicker').hidden=false
+ $('windowPicker').inert=busy;window.clipReview?.position()
  $('wallReview').hidden=!clip||chamber!=='lv'||!track;$('wallReview').inert=busy
  $('timeline').hidden=!clip
  $('bar').hidden=!clip
@@ -1338,10 +1371,12 @@ function tools(){
 }
 function clearLiveReadout(){
  $('areaMeter').hidden=true
+ $('waitingBadge').hidden=!worker
+ $('waitingBadge').textContent=borderLive?'Finding the wall…':'Waiting for a fresh EF window…'
  $('liveReadout').hidden=true
  for(const id of ['liveLabel','liveNumber','liveAge'])$(id).textContent=''
 }
-function stopLive(){clearLiveReadout();meterFor('progress',null,'');
+function stopLive(){clearLiveReadout();$('waitingBadge').hidden=true;meterFor('progress',null,'');
  worker?.terminate();worker=null
  if(borderLive){viewer.live=null;resetZoom()}
  borderLive=false;$('liveView').hidden=true;$('liveView').width=1;$('borderStatus').textContent=''
@@ -1460,7 +1495,7 @@ function beginBorder(){
    $('liveAge').textContent='Recent peak · Not EF'
    $('areaMeter').hidden=false
    $('areaFill').style.width=change.percent+'%'
-   $('liveReadout').hidden=false
+   $('waitingBadge').hidden=true;$('liveReadout').hidden=false
   }else clearLiveReadout()
   canvas.hidden=false
   if(now>last&&now-last<500)fps=fps ? .8*fps+.2*1000/(now-last) : 1000/(now-last)
@@ -1523,6 +1558,7 @@ function beginLive(){
  if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
  const w=worker=new Worker('./worker.js')
  let frames=[],running=false,ready=false,finished=null,invalid=0,lastTime=-1,previousEnd=-Infinity,seq=0
+ clearLiveReadout()
  let prior=null,recovering=false,received=null,previousOnly=false
  const windowExpiry=15000,resetGap=180,pauseLimit=500
  const tmp=document.createElement('canvas');tmp.width=tmp.height=112
@@ -1579,7 +1615,7 @@ function beginLive(){
    $('liveNumber').textContent='EF '+number
    $('liveReadout').className='warning'
   }
-  $('liveReadout').hidden=false
+  $('waitingBadge').hidden=true;$('liveReadout').hidden=false
   age()
  }
  function age(){
@@ -1776,10 +1812,21 @@ function render(){
  ctx.clearRect(0,0,c.width,c.height)
  if(lv){preview();cornersPreview();markWall()}else if(plane==='a4c'&&chamber==='rv')rvPreview();else framePreview()
  if(track?.sax&&chamber==='lv')markWall()
- paintTrace();renderStudy();drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
+ paintTrace();renderStudy()
+ const show=!!url&&!stream&&plane==='a4c'&&chamber==='lv'&&!scaling&&!active&&!busy
+ const manual=show&&valueFor('lv')
+ const grade=manual?'':$('lvValue').className
+ $('traceBadge').hidden=!show||!manual&&!rawLV
+ $('traceEF').textContent=!show?'':manual?'EF '+manual:rawLV?.text||''
+ $('traceEF').className=grade
+ $('traceGrade').className=grade
+ $('traceGrade').textContent=manual?'Manual':({red:'Unreliable',yellow:'Limited',green:'Consistent'})[grade]||''
+ drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
  if(previewGuide)positionCameraHint(resizeCue)
 }
 function release(){
+ window.clipReview?.reset()
+ studies.a4c?.cine?.extra?.close()
  $('edgeToggle').checked=false
  stopSearch();capture=pendingCapture=rangeSamples=null;rangeNotices.clear()
  $('clipMenu').open=true;$('trim').open=false
@@ -1807,7 +1854,7 @@ v.onloadeddata=async()=>{
 }
 v.ondurationchange=()=>{if(Number.isFinite(v.duration)){bar.max=v.duration;if(v.currentTime>v.duration)v.currentTime=0;adoptCapture();showRange(!!url&&!!v.videoWidth)}}
 for(const event of ['play','pause','seeked','timeupdate','seeking'])v.addEventListener(event,render)
-function seek(x){if(!stream&&v.src){saxMarks=null;v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
+function seek(x){if(!stream&&v.src){if(track)track.previewBeat=null;saxMarks=null;v.pause();scaling=false;active='';v.currentTime=Math.max(0,Math.min(x,+bar.max));render()}}
 bar.oninput=()=>seek(+bar.value)
 $('prev').onclick=()=>seek(v.currentTime-.02)
 $('next').onclick=()=>seek(v.currentTime+.02)

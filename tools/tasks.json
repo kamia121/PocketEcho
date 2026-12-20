@@ -408,5 +408,67 @@
     "after": [
       61
     ]
+  },
+  {
+    "issue": 65,
+    "owner": "Integrator",
+    "title": "Reopen and adjust vertical scale in full screen",
+    "files": [
+      "README.md",
+      "build.mjs",
+      "public/chambers.js",
+      "public/depth.js",
+      "public/depth.css",
+      "public/index.html",
+      "public/viewer.js",
+      "public/style.css",
+      "study/README.md",
+      "study/index.html",
+      "study/paired.html",
+      "study/review.mjs",
+      "tools/build-study.mjs",
+      "tests/focus.test.mjs",
+      "tests/depth.test.mjs"
+    ],
+    "after": [
+      63
+    ]
+  },
+  {
+    "issue": 66,
+    "owner": "Integrator",
+    "title": "Reject unsupported atrial drafts and retain labeled review stats",
+    "files": [
+      "public/chambers.js",
+      "public/app.js",
+      "public/index.html",
+      "public/viewer.js",
+      "public/style.css",
+      "rc/rc.css",
+      "tests/review.cjs",
+      "tests/phone-editor.test.mjs"
+    ],
+    "after": [
+      65
+    ]
+  },
+  {
+    "issue": 67,
+    "owner": "Integrator",
+    "title": "Separate long-loop preview and user-selected interval EF",
+    "files": [
+      "public/app.js",
+      "public/clip-review.js",
+      "public/index.html",
+      "public/style.css",
+      "public/viewer.js",
+      "build.mjs",
+      "README.md",
+      "rc/README.md",
+      "tests/phone-editor.test.mjs"
+    ],
+    "after": [
+      66
+    ]
   }
 ]

@@ -66,10 +66,10 @@ test('manual depth controls both atrial areas in native coordinates and resets o
  const {default:vm}=await import('node:vm')
  const el={spanCm:{value:'15'},aspect:{value:'1.33'}}
  const ctx=vm.createContext({$:id=>el[id],PocketDepth,location:{pathname:'/'},region:null,quad:null,
-   v:{videoWidth:600,videoHeight:400},measure:points=>points[0]})
+   v:{videoWidth:600,videoHeight:400},measure:points=>points[0].size})
  vm.runInContext(readFileSync('public/chambers.js','utf8'),ctx)
  const run=src=>vm.runInContext(src,ctx)
- run("study=studies.a4c=emptyStudy();checkScaleGeometry();study.la.area={points:[10000]};study.ra.area={points:[6400]}")
+ run("study=studies.a4c=emptyStudy();checkScaleGeometry();study.la.area={points:[{size:10000,y:100}]};study.ra.area={points:[{size:6400,y:100}]}")
  run('verticalScale=true;scaling=true;scaleMarks=[{x:20,y:10},{x:90,y:310}];pxPerCm=scaleValue()')
  assert.equal(run("valueFor('la')"),(10000).toLocaleString()+' px²')
  run('scaling=false;scaleCommitted=true')

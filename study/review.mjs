@@ -74,8 +74,9 @@ export function addDepth(box,item){
  }
  image.onclick=e=>{
   const rect=image.getBoundingClientRect()
-  if(marks.length===2)marks.length=0
-  marks.push((e.clientY-rect.top)/rect.height*112)
+  const y=(e.clientY-rect.top)/rect.height*112
+  if(marks.length===2)marks[Math.abs(marks[0]-y)<=Math.abs(marks[1]-y)?0:1]=y
+  else marks.push(y)
   resetOutput()
  }
  value.oninput=resetOutput
@@ -86,8 +87,17 @@ export function addDepth(box,item){
   status.textContent='Estimated single-plane volumes · '+value.value+' cm between marks'
   result.textContent=PocketDepth.display(PocketDepth.beats(item.summary,scale))
  }
+ const full=el('button','Full-screen depth')
+ full.onclick=()=>{
+  const source=el('canvas')
+  source.width=source.height=112;paint(source,item.ED,null,false)
+  PocketDepth.edit({source,width:112,height:112,marks,cm:value.value,save:(points,cm)=>{
+   marks.splice(0,marks.length,...points);value.value=String(cm)
+   resetOutput();apply.onclick()
+  }})
+ }
  result.className='volumeList'
- details.append(title,el('p','Tap zero and full depth, or two known marks. Never use the video edges. Skip if cropped, tilted or uncertain. Results are for review only and are not saved.'),image,status,value,apply,reset,result)
+ details.append(title,el('p','Tap zero and full depth, or two known marks. Never use the video edges. Skip if cropped, tilted or uncertain. Results are for review only and are not saved.'),full,image,status,value,apply,reset,result)
  box.append(details)
  resetOutput()
 }
