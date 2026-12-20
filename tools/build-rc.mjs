@@ -21,7 +21,8 @@ export function buildCandidate(base,sw){
   }
   const manifest=JSON.parse(text('dist/manifest.webmanifest'))
   put('manifest.webmanifest',JSON.stringify({...manifest,name:'PocketEcho · Teaching preview',short_name:'Echo RC',scope:'./',id:'./'}))
-  let html=text('dist/index.html')
+  // Homepage shortcuts are relative to the site root, not the candidate.
+  let html=text('dist/index.html').replace(/<nav id=launchers [^>]*>[\s\S]*?<\/nav>\n/,'')
   for(const [from,to] of [
     ['PocketEcho | Cine review','PocketEcho | Teaching preview'],
     ['<header>','<link rel="stylesheet" href="./rc.css"><header>'],

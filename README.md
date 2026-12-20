@@ -2,6 +2,10 @@
 
 [Open PocketEcho](https://kamia121.github.io/PocketEcho/) in Safari. Use only deidentified teaching loops for noncommercial research. This prototype is unvalidated and must not be used for diagnosis or treatment.
 
+## One address for all versions
+
+Bookmark [the PocketEcho homepage](https://kamia121.github.io/PocketEcho/). Choose **Fellows · RC 1** for the full candidate, **Teaching** for POCUS practice, or **Blinded study** for paired rehearsal. The original camera and clip controls remain below. Close the camera or discard the clip to see the shortcuts again. Open each viewer online once and check it offline before use. If an older installation still shows the original home screen, finish any active review and tap **Update available · Reload**.
+
 ## Teaching candidate and study
 
 [Open RC 1 for fellows](https://kamia121.github.io/PocketEcho/rc/) for the full phone camera workflow, local cine import, adjustable LV interval, phase review and feedback. Use public or synthetic teaching examples only. [Read the guide and evaluation plan](rc/README.md). The [blinded paired rehearsal](https://kamia121.github.io/PocketEcho/study/paired.html) remains separate and requires local setup.
