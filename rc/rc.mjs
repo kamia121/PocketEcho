@@ -84,6 +84,7 @@ function draw(){
     }
     const arc=arcs[phase]
     line(arc,'#00192299',3.5);line(arc,'white',1.4)
+    PocketEdges.closePhase(ctx,current.beat,phase,i=>points[i],1.9*(focus?size:image.width)/340)
     if(get('rcEdges').checked)PocketEdges.draw(ctx,current.edges[phase],i=>points[i],(focus?size:image.width)/90)
     else if(current.ok)levels.forEach(({disk},i)=>line([disk,41-disk],colors[i],2.6))
   }
@@ -139,7 +140,7 @@ window.rcReview={
     get('rcLines').disabled=get('rcZoom').disabled=false
     get('rcNext').disabled=false
     get('rcNext').hidden=r.beats.filter(b=>b.drawable).length<2
-    get('beatInfo').textContent='Beat '+n+' of '+r.beats.length+(ok?' · Check both borders.':' · '+(PocketEdges.note(beat)||'Unreliable tracing. Check both borders.'))
+    get('beatInfo').textContent='Beat '+n+' of '+r.beats.length+(ok?' · Teal joins the wall ends. Check both borders.':' · '+(PocketEdges.note(beat)||'Unreliable tracing. Check both borders.'))
     get('rcWidths').replaceChildren()
     get('measureNote').hidden=!ok
     get('showEstimate').hidden=!current.text

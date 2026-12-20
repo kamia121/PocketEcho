@@ -44,8 +44,9 @@ function paint(canvas,frame,points,edges,marks=[],beat,phase){
  if(points){
   const map=i=>point(points,i).map(v=>v*k)
   g.beginPath()
-  for(const i of PocketEdges.arc(beat,phase,18))g.lineTo(...map(i))
+  for(const i of PocketEdges.arc(beat,phase))g.lineTo(...map(i))
   g.strokeStyle='#fff';g.lineWidth=2.5;g.stroke()
+  PocketEdges.closePhase(g,beat,phase,map,3)
   if(edges)PocketEdges.draw(g,PocketEdges.classify(points,frame,beat.traceDepth?.[phase]||0),map,5)
  }
  g.strokeStyle='#ffe271';g.lineWidth=3
@@ -119,7 +120,7 @@ export function showArm(box,title,item){
  edge.onclick=()=>{edges=!edges;show=true;redraw()}
  borders.onclick=()=>{show=!show;redraw()}
  section.append(panels,borders,edge,
-  el('small','Teal circles indicate local edges. Orange squares are uncertain. Check the original image.'))
+  el('small','The teal line joins the wall ends. Teal circles indicate local edges. Orange squares are uncertain. Check the original image.'))
  redraw()
  if(item.ok)addDepth(section,item)
 }
