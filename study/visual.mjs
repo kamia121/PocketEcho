@@ -165,23 +165,24 @@ function paint(id,t,p){
    a.data[4*i]=a.data[4*i+1]=a.data[4*i+2]=v;a.data[4*i+3]=255
  }
  const pair=selected()
- const wall=[pair.pointsED,pair.pointsES].flatMap(v=>Array.from({length:42},(_,i)=>point(v,i)))
- const range=[0,1].map(k=>[Math.min(...wall.map(q=>q[k])),Math.max(...wall.map(q=>q[k]))])
- const size=zoom?Math.min(112,Math.max(44,1.4*Math.max(...range.map(([a,b])=>b-a)))):112
+ const arcs={ED:PocketEdges.arc(pair,'ED'),ES:PocketEdges.arc(pair,'ES')}
+ const wall=['ED','ES'].flatMap(phase=>arcs[phase].map(i=>point(pair['points'+phase],i)))
+ const arc=arcs[id==='ed'?'ED':'ES']
+ const range=[0,1].map(k=>wall.length?[Math.min(...wall.map(q=>q[k])),Math.max(...wall.map(q=>q[k]))]:[0,112])
+ const size=zoom&&arcs.ED.length&&arcs.ES.length?Math.min(112,Math.max(44,1.4*Math.max(...range.map(([a,b])=>b-a)))):112
  const [x,y]=range.map(([a,b])=>Math.max(0,Math.min(112-size,(a+b-size)/2)))
  const scale=672/size
  ctx.putImageData(a,0,0);g.drawImage(temp,x,y,size,size,0,0,672,672)
- if(!lines||!p)return
+ if(!lines||!p||!arc.length)return
  function stroke(ids,col,w){
    g.beginPath()
    for(const i of ids){const [u,v]=point(p,i);g.lineTo((u-x)*scale,(v-y)*scale)}
    g.lineWidth=w;g.lineJoin='round';g.strokeStyle=col;g.stroke()
  }
- const arc=Array.from({length:20},(_,i)=>20-i).concat(0,Array.from({length:20},(_,i)=>40-i))
  stroke(arc,'#0008',7);stroke(arc,'#ffffff',3)
  if(current.edges){
   const frame=current.frames.subarray(t*12544,(t+1)*12544)
-  PocketEdges.draw(g,PocketEdges.classify(p,frame),i=>{const [u,v]=point(p,i);return [(u-x)*scale,(v-y)*scale]},7)
+  PocketEdges.draw(g,PocketEdges.classify(p,frame,(arc.length-1)/2),i=>{const [u,v]=point(p,i);return [(u-x)*scale,(v-y)*scale]},7)
  }else if(current.ok)levels.forEach(({disk},j)=>{stroke([disk,41-disk],'#0009',9);stroke([disk,41-disk],colors[j],5)})
 }
 const selected=()=>current.beats[+$('beat').value]
@@ -192,12 +193,15 @@ function pause(){
 function draw(){
  const b=selected()
  paint('ed',b.ed,b.pointsED);paint('es',b.es,b.pointsES)
- $('zoom').textContent=zoom?'Full frame':'Zoom LV'
+ const canZoom=b.traceDepth?.ED>0&&b.traceDepth?.ES>0
+ $('zoom').disabled=!canZoom
+ $('zoom').textContent=zoom&&canZoom?'Full frame':'Zoom LV'
  $('lines').textContent=lines?'Hide lines':'Show lines'
 }
 function redraw(){
  pause();draw()
  $('number').hidden=false
+ $('phase').textContent=PocketEdges.note(selected())||'Both frames use the same zoom. Hide the lines to inspect the borders.'
  $('number').className=current.ok?current.r.grade:'unreliable'
  $('number').textContent=PocketDepth.efText(current.r)+(current.ok?' · Single-plane median across '+current.r.beats.length+' beats. Teaching only.':' · Unreliable. Raw estimate only. Check the tracing.')
  $('more').textContent='Hide EF'

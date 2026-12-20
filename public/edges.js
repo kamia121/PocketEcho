@@ -25,9 +25,23 @@ globalThis.PocketEdges=(()=>{
   const gain=outside-inside,flat=squares-total*total/20
   return high<4&&agree>=4&&gain>=160&&near>=50&&gain*gain/20>=.35*flat
  }
- function classify(p,image){
+ // BeatTracer stores the apex at 0, two walls at 1..20 and 40..21,
+ // and a separate long-axis reference at 41. Never join across the base.
+ function arc(beat,phase,cap=20){
+  const depth=beat?.traceDepth?.[phase]
+  if(!Number.isInteger(depth)||depth<13||depth>20)return []
+  const n=Math.min(depth,cap)
+  return Array.from({length:2*n+1},(_,k)=>k<=n?n-k:41-(k-n))
+ }
+ function note(beat){
+  if(!beat?.traceDepth)return 'Outline unavailable.'
+  const {ED,ES}=beat.traceDepth
+  if(!ED||!ES)return 'Unsafe outline omitted. Check the source frames.'
+  return ED<20||ES<20?'Partial outline. Unreliable base omitted.':''
+ }
+ function classify(p,image,depth=18){
   const out=Array(42).fill(null)
-  for(let i=1;i<=18;i++)for(const j of [i,41-i]){
+  for(let i=1;i<=Math.min(depth,18);i++)for(const j of [i,41-i]){
    const k=41-j
    out[j]=supported(image,p[j*2]-.5,112.5-p[j*2+1],p[j*2]-p[k*2],p[k*2+1]-p[j*2+1])
   }
@@ -48,5 +62,5 @@ globalThis.PocketEdges=(()=>{
   }
   ctx.restore()
  }
- return {supported,classify,draw}
+ return {supported,classify,draw,arc,note}
 })()

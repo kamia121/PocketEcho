@@ -10,7 +10,13 @@ for(const [,id] of (app+chamberCode).matchAll(/\$\('([\w]+)'\)/g))assert.ok(ids.
 for(const name of ['app.js','sw.js','worker.js'])new vm.Script(code(name))
 const ctx=vm.createContext({})
 vm.runInContext('self=globalThis;'+code('worker.js'),ctx)
-const p=Array.from({length:84},(_,i)=>i%2?10+Math.floor(i/2):55)
+// Use an actual two-sided arc for the accepted geometry control.
+const p=[55,91]
+for(let i=1;i<=40;i++){
+ const k=Math.min(i,41-i)
+ p.push(55+(i<=20?-1:1)*Math.min(k*3,15),91-k*3)
+}
+p.push(55,31)
 for(const [values,color] of [[[61],'red'],[[61,62],'yellow'],[[60,65,64],'green'],[[60,70,64],'yellow'],[[60,71,64],'red'],[[-2,50,55],'red']]){
  const r=ctx.assess({beats:values.map(ef=>({ef,ed:1,es:21,pointsED:p,pointsES:p}))},150)
  assert.equal(r.grade,color)

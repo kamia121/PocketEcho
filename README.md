@@ -58,6 +58,12 @@ LA and RA outlines use the squared native scale for area in cm². With an explic
 
 RV and PLAX downloads show progress per part, reject mismatched files and retry interrupted transfers. If a transfer still fails, reconnect, check free storage and tap **Resume** in the same browser. Keep the tab visible until verification finishes. Previously verified parts can be reused while present in the browser cache.
 
+## LV contour checks
+
+The inference worker checks both sides of each end-diastolic and end-systolic contour before display. It walks from the apex toward the base, looking for abrupt jumps, reversals, crossed sides and folds. When the base fails, the overlay stops at the last continuous level shared by both sides. If fewer than 13 of the 20 levels remain, the image is shown without the phase outline. Omitted points cannot produce edge markers or change the review zoom. These are geometric checks and cannot identify all anatomical errors.
+
+The original raw EF can still be shown in red for teaching. A clipped arc is never closed to compute a replacement EF. Flagged pairs are excluded from the automatic passing set. A rejected phase prevents automatic width and stroke-volume reporting for that scan. Inspect the source loop and try another beat or recapture. No changes to network weights.
+
 ## EF after tracing
 
 The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 shows the raw EF percentage even when checks fail. **Unreliable** flags a value for teaching review. This does not relax the checks for stroke volume. Blank, frozen or unusable inputs with no valid result remain unavailable. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.

@@ -60,12 +60,15 @@ function clear(){
   current=null
 }
 function draw(){
-  const all=[...current.ED.points,...current.ES.points]
-  const bounds=[0,1].map(i=>[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))])
+  const arcs={ED:PocketEdges.arc(current.beat,'ED'),ES:PocketEdges.arc(current.beat,'ES')}
+  const all=['ED','ES'].flatMap(phase=>arcs[phase].map(i=>current[phase].points[i]))
+  const bounds=[0,1].map(i=>all.length?[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))]:[0,0])
   const {width,height}=current.ED.image
   const size=Math.min(width,height,Math.max(64,1.35*Math.max(...bounds.map(([lo,hi])=>hi-lo))))
   const [x,y]=bounds.map(([lo,hi],i)=>Math.max(0,Math.min((i?height:width)-size,(lo+hi-size)/2)))
-  const focus=zoom&&bounds.every(([a,b],i)=>a>=[x,y][i]&&b<=[x,y][i]+size)
+  const canFocus=!!(arcs.ED.length&&arcs.ES.length)
+  const focus=canFocus&&zoom&&bounds.every(([a,b],i)=>a>=[x,y][i]&&b<=[x,y][i]+size)
+  get('rcZoom').disabled=!canFocus
   get('rcZoom').textContent=focus?'Full frame':'Focus LV'
   for(const phase of ['ED','ES']){
     const {image,points}=current[phase],canvas=get('rc'+phase)
@@ -73,13 +76,13 @@ function draw(){
     const ctx=canvas.getContext('2d')
     if(focus){ctx.scale(560/size,560/size);ctx.translate(-x,-y)}
     ctx.drawImage(image,0,0)
-    if(!overlay)continue
+    if(!overlay||!arcs[phase].length)continue
     const line=(indices,color,width)=>{
       ctx.beginPath()
       for(const i of indices)ctx.lineTo(...points[i])
       ctx.lineWidth=width*(focus?size:image.width)/340;ctx.strokeStyle=color;ctx.stroke()
     }
-    const arc=Array.from({length:20},(_,i)=>20-i).concat(0,Array.from({length:20},(_,i)=>40-i))
+    const arc=arcs[phase]
     line(arc,'#00192299',3.5);line(arc,'white',1.4)
     if(get('rcEdges').checked)PocketEdges.draw(ctx,current.edges[phase],i=>points[i],(focus?size:image.width)/90)
     else if(current.ok)levels.forEach(({disk},i)=>line([disk,41-disk],colors[i],2.6))
@@ -113,7 +116,7 @@ window.rcReview={
     const edges={}
     for(const phase of ['ED','ES']){
       const j=beat[phase.toLowerCase()]
-      edges[phase]=PocketEdges.classify(beat['points'+phase],buf.subarray(j*12544,(j+1)*12544))
+      edges[phase]=PocketEdges.classify(beat['points'+phase],buf.subarray(j*12544,(j+1)*12544),beat.traceDepth?.[phase]||0)
     }
     const text=PocketDepth.efText(r)
     current={r,beat,ok,edges,text}
@@ -136,7 +139,7 @@ window.rcReview={
     get('rcLines').disabled=get('rcZoom').disabled=false
     get('rcNext').disabled=false
     get('rcNext').hidden=r.beats.filter(b=>b.drawable).length<2
-    get('beatInfo').textContent='Beat '+n+' of '+r.beats.length+(ok?' · Check both borders.':' · Unreliable tracing. Check both borders.')
+    get('beatInfo').textContent='Beat '+n+' of '+r.beats.length+(ok?' · Check both borders.':' · '+(PocketEdges.note(beat)||'Unreliable tracing. Check both borders.'))
     get('rcWidths').replaceChildren()
     get('measureNote').hidden=!ok
     get('showEstimate').hidden=!current.text
