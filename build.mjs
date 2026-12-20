@@ -36,3 +36,6 @@ const sw=read('src/sw.js','utf8')
 const id=hash(sw+JSON.stringify(entries)).slice(0,16)
 write('dist/sw.js','const id='+JSON.stringify(id)+', entries='+JSON.stringify(entries)+';\n'+sw)
 console.log('PocketEcho build',id)
+
+// Build the isolated rehearsal only after the homepage cache manifest is finalized.
+await import('./tools/build-study.mjs')

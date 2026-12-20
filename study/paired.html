@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; connect-src 'self' blob: https://raw.githubusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+<meta name="theme-color" content="#0b2b3a"><title>PocketEcho | Paired study</title>
+<link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="mark.svg">
+<script defer src="glare.js"></script><script type="module" src="paired.mjs"></script>
+</head><body>
+<header><div class="wrap top"><div class="brand"><img src="mark.svg" width="38" height="38" alt=""><div>PocketEcho<small>PAIRED VALIDATION</small></div></div><span class="tag">Rehearsal</span></div></header>
+<main class="wrap">
+<div class="bar"><b id="ready">Checking local model…</b><span id="build"></span></div>
+<h1>Pair an A4C loop and camera recording</h1>
+<p class="intro">Use only synthetic or public deidentified test loops. Predictions are hidden. No clinical decisions.</p>
+<section id="setupBox"><h2>Local study setup</h2>
+<p>Choose the coordinator’s rehearsal setup file on this device. It stays in memory for this tab. Study scores and exports never go to GitHub.</p>
+<p class="hint">Coded receipts and encrypted measurements remain in this browser. Exports stay in your selected download location. Use only public or synthetic practice clips. Never use PHI.</p>
+<button id="provision" type="button" disabled>Choose setup file</button><input id="settings" type="file" accept=".json,application/json" hidden>
+<div id="setupStatus" role="status"></div>
+<p><a href="./">Back to POCUS practice</a></p></section>
+<div id="locked" hidden><section><div class="row"><h2>Study code</h2><button class="link" id="new" disabled>New pair</button></div>
+<div class="row code"><input id="code" readonly aria-label="Study code" autocomplete="off" spellcheck="false"><button id="join" disabled>Join pair</button></div>
+<form hidden id="joinbox"><label for="entered">Code from the other device</label><div class="row code"><input id="entered" maxlength="15" autocomplete="off" autocapitalize="characters" placeholder="PE-XXXXXXXXXXXX"><button type="submit">Use code</button></div></form><select id="recent" aria-label="Saved study codes" hidden></select>
+<p class="hint">Use this code on both devices. Never enter a name, MRN or date of birth.</p></section>
+<section><h2>Acquisition</h2>
+<div class="arms"><button id="filearm" disabled>Digital loop <small id="fileState">Pending</small></button><button id="camarm" disabled>Camera <small id="camState">Pending</small></button></div>
+<div id="work" hidden>
+<p id="guide"></p>
+<label id="playback" hidden>Does the loop repeat within four seconds?
+<select id="repeat"><option value="unknown">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+<label class="confirm"><input id="confirm" type="checkbox"> <span>I confirmed the A4C view and removed identifying text from the entire recording.</span></label>
+<div id="stage" hidden><video id="video" playsinline muted preload="auto" disablepictureinpicture></video><div class="guide"></div></div>
+<div class="row"><button id="choose" class="primary" disabled>Choose video</button><button id="start" class="primary" hidden>Record 4 seconds</button><button id="cancel" hidden>Cancel</button></div>
+<input type="file" id="upload" accept="video/mp4,video/quicktime,video/webm,.peclip" hidden>
+</div>
+<div role="status" aria-live="polite" id="status">Wait for verification before capture.</div>
+</section>
+<section><h2>Encrypted records</h2><p class="hint" id="counts">No records saved on this device.</p>
+<button id="save" disabled>Export study file</button>
+<p class="hint">Export after each pair and before clearing browser data. Export both devices if using two. This app keeps no video or audio. Protect source clips separately.</p></section>
+</div><footer><a href="LICENSE-SimpsonEF.txt">Model credits</a> · <a href="MODEL_LICENSE.md">Research terms</a> · Local processing only</footer>
+</main></body></html>

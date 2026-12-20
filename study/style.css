@@ -1,0 +1,31 @@
+*{box-sizing:border-box}body{margin:0;background:#f0f5f6;color:#173649;font:16px/1.45 system-ui,sans-serif}.wrap{max-width:690px;margin:auto;padding:0 18px}
+header{background:#0b2b3a;color:white;padding:calc(15px + env(safe-area-inset-top)) 0 15px}.brand,.top,.row,.bar{display:flex;align-items:center;gap:10px}.brand{font-weight:700;font-size:18px;line-height:1.2}.brand small{font-size:10px;letter-spacing:.15em;color:#a8d9d1;display:block}.top,.row,.bar{justify-content:space-between}.tag{border:1px solid #e7bd79;background:#503c26;color:#ffe0aa;border-radius:7px;font-size:13px;padding:4px 10px}
+.bar{font-size:13px;color:#476276;margin:18px 0 12px;flex-wrap:wrap}.bar b{color:#006d61}h1{font-size:clamp(23px,4vw,32px);line-height:1.15;letter-spacing:-.7px;margin:12px 0 7px}p{margin:8px 0 13px}.intro{color:#476276;margin-bottom:20px}h2{font-size:18px;margin:0}
+section{background:white;margin-bottom:14px;border-radius:15px;border:1px solid #d8e4e7;padding:16px 20px}
+button,input{font:inherit;border:1px solid #9bb4bc;border-radius:9px;background:#fff;color:#154052;padding:10px 12px;min-height:46px}button{cursor:pointer;font-weight:600}button:disabled{opacity:.48;cursor:default}
+button:not(:disabled):hover{border-color:#087c70}button:focus-visible,input:focus-visible{outline:3px solid #53b1aa;outline-offset:2px}.link{border:0;color:#006b60;padding:0 5px;min-height:40px}.code{margin-top:7px}.code input{flex:1;min-width:0;background:#f4f8fa;font:600 17px ui-monospace,monospace;letter-spacing:.03em}.code button{white-space:nowrap}
+.hint,footer{font-size:14px;color:#536a77}.hint:last-child{margin-bottom:0}.arms{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.arms button{text-align:left}.arms small{font-weight:400;display:block;font-size:13px}
+.arms button[aria-pressed=true]{border:2px solid #058375;background:#e3f7f2;color:#005b50}
+.confirm{display:flex;gap:9px;margin:14px 0;font-size:15px}.confirm input{min-height:0;width:20px;height:20px;flex-shrink:0;accent-color:#087668}
+.primary{background:#076e63;color:white;border:1px solid #076e63;flex:1}.primary:disabled{opacity:.6}#status{background:#edf5f8;padding:11px;border-radius:8px;font-size:14px;margin-top:13px}#status.error{background:#fff0df;color:#773612}
+#stage{position:relative;margin:8px auto 15px;background:#081825;aspect-ratio:1;max-width:390px;border-radius:9px;overflow:hidden}video{width:100%;height:100%;object-fit:cover;display:block}.guide{position:absolute;inset:4%;border:1px dashed #a2efe4;pointer-events:none}
+#joinbox{margin-top:12px}footer{padding:6px 0 calc(25px + env(safe-area-inset-bottom));text-align:center}a{color:#00665b}[hidden]{display:none!important}@media(max-width:420px){.wrap{padding:0 12px}section{padding:12px}.code input{font-size:16px;padding:8px;letter-spacing:0}.code button{font-size:14px}}
+
+#recent{display:block;max-width:100%;margin-top:10px;color:#27495e;font:15px system-ui;padding:7px;border-radius:6px}
+
+#repeat{display:block;margin:5px 0;padding:8px;font-size:16px;border:1px solid #99afb9;background:white;border-radius:6px}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.panels div{background:#0c2531;color:white;font-size:14px;font-weight:600;text-align:center;padding-top:7px;border-radius:10px;overflow:hidden}
+.panels canvas{display:block;width:100%;margin-top:7px;aspect-ratio:1;background:black}
+#beat{padding:7px;border-radius:6px;border:1px solid #aac4cd;font:16px system-ui}
+#motion{margin-top:12px}#motion table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+#motion :is(td,th){padding:8px 3px;text-align:right;border-bottom:1px solid #d5e4e7}
+#motion :is(td,th):first-child{text-align:left}#motion i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;border:1px solid #49636e}
+.apical{background:#6ee7cf}.mid{background:#ffcc63}.basal{background:#ed99ff}
+#number{padding:12px;background:#f2f8f9;margin-top:10px;border-radius:8px}
+#review .row{gap:6px}#review button{font-size:14px;padding:8px 10px}
+@media(max-width:380px){#review button{font-size:13px;padding:7px}#motion table{font-size:13px}}
+
+.review-buttons{display:grid;grid-template-columns:repeat(4,1fr)}
+#review .review-buttons button{padding:7px 3px;font-size:13px}
+@media(max-width:375px){.review-buttons{grid-template-columns:repeat(2,1fr)}}
