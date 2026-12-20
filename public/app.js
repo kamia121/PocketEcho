@@ -311,11 +311,11 @@ function drawReview(id,p,index,beat){
  const arc=PocketEdges.arc(beat,id)
  if(!arc.length)return
  g.beginPath();for(const i of arc)g.lineTo(...pt(i))
- if(beat.traceDepth[id]===20)g.closePath()
  g.stroke()
+ PocketEdges.closePhase(g,beat,id,pt,g.lineWidth)
  if(PocketEdges.note(beat))return
  g.globalAlpha=.6;g.lineWidth*=.6;g.beginPath()
- for(let i=0;i<=20;i++){g.moveTo(...pt(i));g.lineTo(...pt(41-i))}
+ for(let i=0;i<20;i++){g.moveTo(...pt(i));g.lineTo(...pt(41-i))}
  g.stroke()
 }
 function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('includePair').onclick;$('beats').disabled=b;$('baseline').disabled=b;$('adjust').inert=b;
@@ -827,14 +827,12 @@ function markWall(){
  if(!track.on||!frame||blocked)return
  track.displayFrame=Math.max(0,j)
  const k=1/fit().scale
- if(viewer.wide&&!track.sax){
-  const pair=motionForSample(track,j)
+ if(!track.sax){
+  const pair=viewer.wide&&motionForSample(track,j)
   const ref=pair&&track.frames[pair.ed]
   const area=ref&&compareCavity([ref],frame)
-  if(area){
-   track.areaChange=100*(1-area.area/area.first)
-   drawBase(ctx,area.base,1,1,1.3*k)
-  }
+  if(area)track.areaChange=100*(1-area.area/area.first)
+  drawBase(ctx,frame,area?.base,1,1,1.4*k)
  }
  ctx.save();ctx.lineWidth=2*k;ctx.lineJoin=ctx.lineCap='round'
  if(!track.sax&&frame.edges&&$('edgeToggle').checked){
@@ -858,7 +856,7 @@ function markWall(){
  }
  ctx.stroke()
  if(track.hinges)drawHinges(frame.hinges,ctx,k)
- // Show only the endocardial arc. No connection across the mitral valve.
+ // The guide is separate from the measured wall segments.
  ctx.restore()
 }
 // Full screen follows the presented sample, not the phase at which the user
@@ -1363,8 +1361,9 @@ function liveStill(a,b,pair){
   g.drawImage(t,side,0,224,224);g.strokeStyle=color;g.lineWidth=1.5;g.beginPath()
   const phase=side?'ES':'ED',arc=PocketEdges.arc(pair,phase)
   for(const i of arc)g.lineTo(side+2*(p[2*i]-.5),2*(112.5-p[2*i+1]))
-  if(pair.traceDepth?.[phase]===20)g.closePath()
-  g.stroke();g.fillStyle=color;g.font='14px system-ui'
+  g.stroke()
+  PocketEdges.closePhase(g,pair,phase,i=>[side+2*(p[2*i]-.5),2*(112.5-p[2*i+1])],1.5)
+  g.fillStyle=color;g.font='14px system-ui'
   g.fillText(phase+(arc.length===41?'':arc.length?' · partial':' · no line'),side+7,18)
  }
 }
@@ -1453,8 +1452,8 @@ function beginBorder(){
   g.strokeStyle=result.partial?'#ffca75':'#50ffcf'
   g.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)/175);g.stroke()
   const change=cavity.add(result,current.t)
+  drawBase(g,result,change?.base,s,source.height/H,Math.max(1.5,canvas.width/280))
   if(change){
-   drawBase(g,change.base,s,source.height/H,Math.max(1.5,canvas.width/280))
    $('liveReadout').className='area'
    $('liveLabel').textContent='LV area change'
    $('liveNumber').textContent=change.percent.toFixed(0)+'%'

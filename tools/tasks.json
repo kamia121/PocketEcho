@@ -387,5 +387,26 @@
     "after": [
       59
     ]
+  },
+  {
+    "issue": 63,
+    "owner": "Integrator",
+    "title": "Close LV display at supported wall ends",
+    "files": [
+      "README.md",
+      "public/app.js",
+      "public/edges.js",
+      "public/index.html",
+      "public/motion.js",
+      "rc/rc.mjs",
+      "study/README.md",
+      "study/review.mjs",
+      "study/visual.mjs",
+      "tests/basal-closure.test.mjs",
+      "tools/build-study.mjs"
+    ],
+    "after": [
+      61
+    ]
   }
 ]

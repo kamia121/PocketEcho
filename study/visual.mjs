@@ -180,6 +180,9 @@ function paint(id,t,p){
    g.lineWidth=w;g.lineJoin='round';g.strokeStyle=col;g.stroke()
  }
  stroke(arc,'#0008',7);stroke(arc,'#ffffff',3)
+ PocketEdges.closePhase(g,pair,id==='ed'?'ED':'ES',i=>{
+  const [u,v]=point(p,i);return [(u-x)*scale,(v-y)*scale]
+ },4)
  if(current.edges){
   const frame=current.frames.subarray(t*12544,(t+1)*12544)
   PocketEdges.draw(g,PocketEdges.classify(p,frame,(arc.length-1)/2),i=>{const [u,v]=point(p,i);return [(u-x)*scale,(v-y)*scale]},7)
@@ -201,7 +204,7 @@ function draw(){
 function redraw(){
  pause();draw()
  $('number').hidden=false
- $('phase').textContent=PocketEdges.note(selected())||'Both frames use the same zoom. Hide the lines to inspect the borders.'
+ $('phase').textContent=PocketEdges.note(selected())||'Teal joins the wall ends. Hide the lines to inspect the borders.'
  $('number').className=current.ok?current.r.grade:'unreliable'
  $('number').textContent=PocketDepth.efText(current.r)+(current.ok?' · Single-plane median across '+current.r.beats.length+' beats. Teaching only.':' · Unreliable. Raw estimate only. Check the tracing.')
  $('more').textContent='Hide EF'

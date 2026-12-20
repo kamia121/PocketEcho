@@ -62,6 +62,8 @@ RV and PLAX downloads show progress per part, reject mismatched files and retry 
 
 The inference worker checks both sides of each end-diastolic and end-systolic contour before display. It walks from the apex toward the base, looking for abrupt jumps, reversals, crossed sides and folds. When the base fails, the overlay stops at the last continuous level shared by both sides. If fewer than 13 of the 20 levels remain, the image is shown without the phase outline. Omitted points cannot produce edge markers or change the review zoom. These are geometric checks and cannot identify all anatomical errors.
 
+The basal guide connects the last two accepted endpoints. It is solid teal on complete phase contours and dashed amber when the guard stops early. It does not extend rejected wall points or identify the mitral insertions. An omitted contour gets no line. For area comparisons the line follows the same paired levels used in the area calculation.
+
 The original raw EF can still be shown in red for teaching. A clipped arc is never closed to compute a replacement EF. Flagged pairs are excluded from the automatic passing set. A rejected phase prevents automatic width and stroke-volume reporting for that scan. Inspect the source loop and try another beat or recapture. No changes to network weights.
 
 ## EF after tracing
@@ -76,7 +78,7 @@ The live estimate expires 15 seconds after the end of its source window. If proc
 
 ## Fast LV area preview
 
-**Camera → Live wall** uses the existing FrameTracer preview. A dashed line closes the two supported wall ends. The number compares the current two-dimensional area to the largest recent matched area, using up to 1.5 seconds of accepted frames. The same depth indices are used for every outline in the comparison. Tracking loss or an interruption clears the reference. The first values use a shorter history and can miss true maximal filling. The midpoint mark is a visual guide only, without a diagnostic cutoff.
+**Camera → Live wall** uses the existing FrameTracer preview. A teal line closes the supported arc. Amber dashes indicate a partial arc. The number compares the current two-dimensional area to the largest recent matched area, using up to 1.5 seconds of accepted frames. The same depth indices are used for every outline in the comparison. Tracking loss or an interruption clears the reference. The first values use a shorter history and can miss true maximal filling. The midpoint mark is a visual guide only, without a diagnostic cutoff.
 
 In full-screen recorded playback, the area change is relative to the identified end-diastolic frame during each supported contraction. Both area displays depend on the available wall arc and on camera position. Neither is a volume measurement or a replacement for EF. Use **Live A4C EF** or the recorded trace for the separate single-plane Simpson estimate.
 
@@ -90,7 +92,7 @@ The overlay shows the exact submitted frame with a short delay. The reported tim
 
 Open or record an A4C clip, select **LV**, and tap **Analyze EF**. Press **Play** to follow the estimated endocardial border during the selected ED to ES interval. Tap **1x speed** for half speed, then quarter speed, then normal speed. Collapse **LV segment motion** to loop the full scan. Toggle looping off to review the entire clip. **Hide border** restores normal playback. The timeline steps by 20 ms. Several samples may show the same camera frame.
 
-With the segment panel closed, the open line follows the two visible LV walls. Amber indicates a partial trace or a red analysis warning. A partial trace may stop early on either side of the base. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
+With the segment panel closed, the trace follows both visible LV walls and a separate guide joins the supported ends. Amber indicates a partial trace or a red analysis warning. A partial trace may stop early on either side of the base. A gap means a border was withheld or the frame is outside the scan. Check the apex and both ends against the image even when the line is continuous. The color does not measure accuracy.
 
 The A4C motion trace stops at least 10% of the estimated long-axis length short of the estimated base and skips the last two chord levels. Abrupt inward turns or a bright transverse line near the base can shorten either side further. The same exclusions apply to displacement. This is a geometric and image-based buffer. It can miss valve tissue when the estimated axis is wrong or an open leaflet extends into the cavity. Inspect both endpoints.
 

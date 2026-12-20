@@ -440,13 +440,19 @@ function compareCavity(history,current){
  const path=polygon(current)
  return {base:[path[0],path.at(-1)],area:areas.at(-1),largest:Math.max(...areas),first:areas[0]}
 }
-function drawBase(g,base,scaleX,scaleY,width){
- g.save()
- g.setLineDash([4*width,3*width])
- g.lineWidth=width;g.strokeStyle='#fff'
- g.beginPath()
- for(const [x,y] of base)g.lineTo(x*scaleX,y*scaleY)
- g.stroke();g.restore()
+// Measured area retains its original matched levels. When there is no
+// area comparison, close the visible arc only if the polygon is simple.
+function wallBase(frame,matched){
+ if(matched)return matched
+ if(!frame?.path||!frame.ends||Math.min(...frame.ends)<13)return null
+ if(!measure(frame.path.map(([x,y])=>({x,y})),false))return null
+ return [frame.path[0],frame.path.at(-1)]
+}
+function drawBase(g,frame,matched,scaleX,scaleY,width){
+ const base=wallBase(frame,matched)
+ if(!base)return
+ const scaled=base.map(([x,y])=>[x*scaleX,y*scaleY])
+ PocketEdges.drawGuide(g,scaled,width,frame.partial||Math.min(...frame.ends)<17)
 }
 function liveCavity(){
  let recent=[]
