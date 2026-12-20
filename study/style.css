@@ -22,6 +22,7 @@ button:not(:disabled):hover{border-color:#087c70}button:focus-visible,input:focu
 #motion :is(td,th){padding:8px 3px;text-align:right;border-bottom:1px solid #d5e4e7}
 #motion :is(td,th):first-child{text-align:left}#motion i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;border:1px solid #49636e}
 .apical{background:#6ee7cf}.mid{background:#ffcc63}.basal{background:#ed99ff}
+#number.unreliable,.unreliable{padding:12px;border:1px solid #bc5760;border-radius:8px;background:#fff0ef;color:#932536;font-weight:650}
 #number{padding:12px;background:#f2f8f9;margin-top:10px;border-radius:8px}
 #review .row{gap:6px}#review button{font-size:14px;padding:8px 10px}
 @media(max-width:380px){#review button{font-size:13px;padding:7px}#motion table{font-size:13px}}
@@ -38,3 +39,5 @@ button:not(:disabled):hover{border-color:#087c70}button:focus-visible,input:focu
 summary{display:list-item;color:#00665b;font-weight:650;cursor:pointer}
 details input{max-width:100%;width:10em}
 .volumeList{white-space:pre-line;font-size:14px;margin-top:10px;line-height:1.7}
+#number.green,.armReview .green{color:#006741;font-weight:700}
+#number.yellow,.armReview .yellow{color:#795000;background:#fff2bc;font-weight:700}

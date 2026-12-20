@@ -32,5 +32,11 @@ globalThis.PocketDepth=(()=>{
     'Beat '+row.number+' · SV '+row.sv.toFixed(1)+' mL  (EDV '+row.ed.toFixed(1)+' − ESV '+row.es.toFixed(1)+')':
     'Beat '+(i+1)+' · Withheld').join('\n')
  }
- return {monitorBox,vertical,beats,display}
+ // A quality flag is a warning, not a missing model result. An empty or
+ // frozen acquisition has no interpretable change in volume.
+ function efText(r){
+  if(!r||!Number.isFinite(r.ef)||r.ef<=0||r.ef>=100||/blank|frozen/i.test(r.reason||''))return ''
+  return 'EF '+r.ef.toFixed(1)+'%'
+ }
+ return {monitorBox,vertical,beats,display,efText}
 })()

@@ -13,7 +13,7 @@ function changeView(){
  $('boxSize').value=study.box
  choose('lv')
 }
-let verticalScale=false,scaleCommitted=false,measuredLV=null,volumeKey=null
+let rawLV=null,verticalScale=false,scaleCommitted=false,measuredLV=null,volumeKey=null
 let chamber='lv',study={},scaleMarks=[],scaling=false,pxPerCm=0,drag=null,lvPair=null,rvNotice='',rvReady=false
 const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
@@ -23,7 +23,7 @@ function clearStudy(){
  plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
  $('flipAtria').checked=false;$('boxSize').value='1';$('autoProgress').hidden=true
  chamber='lv';traces=study.lv;lv=true;active='';lvPair=null
- scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;measuredLV=null;pxPerCm=0;drag=null;rvNotice=''
+ scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;rawLV=measuredLV=null;pxPerCm=0;drag=null;rvNotice=''
  $('rvStatus').textContent='';$('rvProgress').hidden=true
  $('view').selectedIndex=0;$('mirror').checked=false;$('spanCm').value='5';$('rvBox').value='auto'
  $('loupe').hidden=true;addNext=false
@@ -202,6 +202,7 @@ function renderVolumes(){
  if(volumeKey?.source===measuredLV&&volumeKey.scale===pxPerCm)return
  volumeKey={source:measuredLV,scale:pxPerCm}
  const rows=PocketDepth.beats(measuredLV.r,pxPerCm*measuredLV.k)
+ volumeKey.rows=rows
  $('beatRows').textContent=PocketDepth.display(rows)
  $('beatVolumes').hidden=false
 }
@@ -214,9 +215,11 @@ function renderStudy(){
   $(name).hidden=!apical&&(name==='la'||name==='ra')
   $(name).classList.toggle('on',name===chamber);$(name).disabled=busy
   const manual=valueFor(name),showEF=name==='lv'&&!short
-  $(name+'Value').className=showEF&&pair&&!manual?pair.grade:''
+  const automatic=showEF&&apical&&!manual&&rawLV
+  const warn=automatic&&(rawLV.grade==='red'||!pair||pair.flag)
+  $(name+'Value').className=automatic?(warn?'red':rawLV.grade):''
   $(name+'Value').textContent=manual?(showEF?'EF '+manual:manual):
-   showEF&&pair?('EF '+pair.median.toFixed(1)+'%'):({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name]
+   automatic?rawLV.text+(warn?' · Unreliable':''):({lv:short?'FAC':'EF',rv:'FAC',la:'Area',ra:'Area'})[name]
  }
  $('runBox').hidden=!lv
  $('autoAction').hidden=$('autoPane').hidden

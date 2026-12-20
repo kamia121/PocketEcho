@@ -317,3 +317,28 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #beatRows,#rcVolumes{white-space:pre-line;font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums}
 #scaleInput input{min-width:0;width:7rem;font-size:16px}
 #rulerBox .row button{font-size:14px;padding:9px 8px}
+/* Recorded full-screen review. Neither layer changes the native image transform. */
+#wideSummary,#wideSegments{position:absolute;pointer-events:none;z-index:2;left:8px;max-width:calc(100% - 16px);padding:7px 10px;background:#061922e8;color:#f1fbfd;font-size:13px;line-height:1.35;border-radius:10px;font-variant-numeric:tabular-nums}
+#wideSummary{top:8px}
+#wideSummary small{font-size:11px;color:#c4d5da;margin:2px 0 0}
+#wideEF{font-size:21px;margin-right:8px}
+#wideGrade{font-size:12px}
+#wideEF.green,#liveReadout #liveNumber{color:#72efad!important}
+#wideEF.yellow,#liveReadout.limited #liveNumber{color:#ffdc68!important}
+#wideEF.red,#liveReadout.warning #liveNumber{color:#ff878e!important}
+#liveReadout.previous #liveNumber{color:#d9e3e8!important}
+#liveReadout.area #liveNumber{color:#fff!important}
+#areaMeter{height:5px;margin:3px 0 5px;background:#44626f;border-radius:4px;position:relative}
+#areaFill{height:100%;display:block;border-radius:4px;background:#69e6d2}
+#areaMeter:after{content:"";background:white;position:absolute;left:50%;top:-2px;width:2px;height:9px}
+#wideSegments{bottom:5px;width:min(100% - 16px,510px);padding:6px 8px}
+#segmentHeading{font-size:11px;color:#d2edf0;padding-bottom:2px}
+#segmentValues{display:grid;gap:2px 8px;grid-template-columns:1fr 1fr;font-size:clamp(10px,2.7vw,13px)}
+#screen #railStats[aria-pressed=true]{color:#83f1da;background:#0b454b}
+@media(max-height:495px){
+ #wideSummary,#wideSegments{max-width:35%;font-size:11px;line-height:1.2}
+ #wideEF{font-size:16px}
+ #wideSegments{bottom:24px;left:auto;right:5px;width:auto}
+ #segmentValues{display:block;font-size:10px}
+ #segmentValues span{display:block}
+}

@@ -57,8 +57,6 @@ export function buildCandidate(base,sw){
     "if(reg.active)reg.active.postMessage('status',[channel.port2]);else w?.addEventListener('statechange',()=>{if(w.state==='activated')w.postMessage('status',[channel.port2])})")
   put('app.js',app)
   let chambers=text('dist/chambers.js')
-  // The candidate only displays an estimate once both source phases pass review checks.
-  chambers=replace(chambers,"'EF '+pair.median.toFixed(1)+'%'","window.rcReview?.estimate(pair)||'Check trace'")
   chambers=replace(chambers,"new URL(e.name+'?hash='","new URL('../'+e.name+'?hash='")
   put('chambers.js',chambers)
   for(const file of ['rc.css','rc.mjs','feedback.mjs','capture.mjs'])put(file,read('rc/'+file))

@@ -426,9 +426,52 @@ function motionCursor(j){
   }
  })
 }
+// Close comparable portions of the two walls. Shorter visible ends can
+// change the enclosed area, so use the same index limits across the window.
+function compareCavity(history,current){
+ if(!current?.path||!current.ends||!history.length)return null
+ const frames=[...history,current]
+ const left=Math.min(...frames.map(f=>f.ends[0]))
+ const right=Math.min(...frames.map(f=>f.ends[1]))
+ if(left<15||right<15)return null
+ const polygon=f=>f.path.slice(f.ends[0]-left,f.ends[0]+right+1)
+ const areas=frames.map(f=>measure(polygon(f).map(([x,y])=>({x,y})),false))
+ if(!areas.every(a=>a>0&&Number.isFinite(a)))return null
+ const path=polygon(current)
+ return {base:[path[0],path.at(-1)],area:areas.at(-1),largest:Math.max(...areas),first:areas[0]}
+}
+function drawBase(g,base,scaleX,scaleY,width){
+ g.save()
+ g.setLineDash([4*width,3*width])
+ g.lineWidth=width;g.strokeStyle='#fff'
+ g.beginPath()
+ for(const [x,y] of base)g.lineTo(x*scaleX,y*scaleY)
+ g.stroke();g.restore()
+}
+function liveCavity(){
+ let recent=[]
+ function reset(){recent=[]}
+ function add(result,t){
+  const last=recent.at(-1)
+  if(!result?.path||Math.min(...result.ends)<15){reset();return null}
+  if(last&&(t<=last.t||t-last.t>400))reset()
+  recent=recent.filter(f=>t-f.t<=1500)
+  const enough=recent.length>=2&&t-recent[0].t>=200
+  const area=enough?compareCavity(recent,result):null
+  recent.push({t,path:result.path,ends:result.ends})
+  if(!area)return null
+  return {base:area.base,percent:100*(1-area.area/area.largest)}
+ }
+ return {add,reset}
+}
+function motionForSample(scan,j){
+ const matches=m=>m&&j>=m.ed&&j<=m.es
+ if(matches(scan.motion))return scan.motion
+ return scan.sax?null:scan.pairs?.find(matches)||null
+}
 function paintSegments(frame,j,k){
- const m=track.motion
- if(!frame.pieces||!m||j<m.ed||j>m.es||!$('motionPanel').open)return false
+ const m=viewer.wide?motionForSample(track,j):track.motion
+ if(!frame.pieces||!m||j<m.ed||j>m.es||(!viewer.wide&&!$('motionPanel').open))return false
  frame.pieces.forEach((piece,i)=>{
   if(!piece)return
   const valid=m.series[i][j-m.ed]!==null
@@ -440,8 +483,8 @@ function paintSegments(frame,j,k){
   ctx.beginPath()
   for(const [x,y] of piece)ctx.lineTo(x,y)
   ctx.stroke()
-  // Identify sectors next to the arc while paused. Keep the line itself clear.
-  if(v.paused&&!dim){
+  // Match moving arcs to the full-screen segment legend.
+  if((v.paused||viewer.wide&&viewer.readings!==false)&&!dim){
    const [x,y]=piece[Math.floor(piece.length/2)]
    const [cx,cy]=frame.center
    const len=Math.hypot(x-cx,y-cy)||1

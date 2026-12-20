@@ -287,7 +287,7 @@ function inferMeter(id,stage,f,count,total){
  const trace=stage==='frames'
  meterFor(id,trace?20+65*f:85+13*f,(trace?'Tracing frames ':'Checking ED/ES pairs ')+count+' / '+total)
 }
-function resetAI(){measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
+function resetAI(){rawLV=null;measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
  for(const id of ['ED','ES']){$(id).width=1;$(id).height=1}
@@ -369,6 +369,8 @@ document.getElementById('analyze').onclick=async()=>{
   meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r,glare,buf);
   if(!quad&&!glare&&!pipe.missed())measuredLV={r,k:pipe.plan.sq.k}
   lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
+  const text=PocketDepth.efText(r)
+  rawLV=text?{text,grade:r.grade}:null
   const included=new Set(r.beats.filter(b=>!b.flag))
   let edited=false
   function summary(){
@@ -416,7 +418,7 @@ document.getElementById('analyze').onclick=async()=>{
   }
   r.beats.forEach((b,i)=>$('beats').appendChild(new Option('Pair '+(i+1)+' / '+((Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':' '))+' / '+(start+b.ed/50).toFixed(2)+' to '+(start+b.es/50).toFixed(2)+' s',i)))
   $('beats').onchange=()=>review(+$('beats').value).catch(e=>{if(id===runId){$('report').hidden=true;status(e.message)}})
-  $('median').textContent='EF '+r.ef.toFixed(1)+'%'
+  $('median').textContent=text||'EF unavailable'
   $('median').className=r.grade;$('report').hidden=false
   const first=r.first;$('beats').value=String(first);await review(first)
   check();meterFor('state',100,'Complete · '+T+' frames · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
@@ -799,6 +801,7 @@ function wallControls(){
  $('wallSpeed').textContent=(on?track.rate:1)+'x speed'
 }
 function markWall(){
+ if(track){track.displayFrame=null;track.areaChange=null}
  if(!track||busy)return
  const status=$('wallStatus')
  const time=mediaTime??v.currentTime
@@ -817,10 +820,20 @@ function markWall(){
  status.classList.toggle('caution',track.on&&(track.red||!frame||frame.partial))
  if(track.on)motionCursor(outside||blocked?-1:Math.max(0,j))
  if(!track.on||!frame||blocked)return
+ track.displayFrame=Math.max(0,j)
  const k=1/fit().scale
+ if(viewer.wide&&!track.sax){
+  const pair=motionForSample(track,j)
+  const ref=pair&&track.frames[pair.ed]
+  const area=ref&&compareCavity([ref],frame)
+  if(area){
+   track.areaChange=100*(1-area.area/area.first)
+   drawBase(ctx,area.base,1,1,1.3*k)
+  }
+ }
  ctx.save();ctx.lineWidth=2*k;ctx.lineJoin=ctx.lineCap='round'
  if(!track.sax&&frame.edges&&$('edgeToggle').checked){
-  const [left,right]=frame.ends
+  const [left]=frame.ends
   ctx.beginPath();for(const [x,y] of frame.path)ctx.lineTo(x,y)
   ctx.strokeStyle='#f0ffff';ctx.stroke()
   PocketEdges.draw(ctx,frame.edges,i=>frame.path[i<=20?left-i:left+41-i],3*k)
@@ -842,6 +855,64 @@ function markWall(){
  if(track.hinges)drawHinges(frame.hinges,ctx,k)
  // Show only the endocardial arc. No connection across the mitral valve.
  ctx.restore()
+}
+// Full screen follows the presented sample, not the phase at which the user
+// entered full screen. Only show measurements that belong to this source.
+function syncMeasurements(){
+ const visible=viewer.readings!==false&&viewer.overlay&&!stream&&!!url&&!busy
+ $('railStats').hidden=!!stream||!url
+ $('railStats').setAttribute?.('aria-pressed',String(viewer.readings!==false))
+ $('wideSummary').hidden=!visible
+ $('wideSegments').hidden=true
+ if(!visible)return
+ const ef=$('wideEF'),tab=$('lvValue')
+ const a4=plane==='a4c',manual=volumeMode()?valueFor('lv'):''
+ const auto=a4&&rawLV&&!manual
+ const grade=auto?tab.className:''
+ const label={green:'Consistent',yellow:'Limited',red:'Unreliable'}
+ ef.textContent=plane==='plax'?$('plaxValue').textContent:manual?'EF '+manual:auto?rawLV.text:''
+ ef.className=grade
+ $('wideGrade').textContent=manual?'Manual':label[grade]||''
+ const other=[]
+ if(a4||plane==='psax')for(const name of modes){
+  if($(name).hidden||name==='lv'&&a4)continue
+  const value=valueFor(name)
+  if(value)other.push(name.toUpperCase()+(isAreaName(name)?' ':' FAC ')+value)
+ }
+ function isAreaName(name){return name==='la'||name==='ra'}
+ $('wideOther').textContent=other.join(' · ')
+ const j=track?.displayFrame
+ const showTrack=chamber==='lv'&&track?.on&&Number.isInteger(j)&&!scaling&&!v.seeking
+ const motion=showTrack?motionForSample(track,j):null
+ let volumes=''
+ if(a4&&chamber==='lv'&&!scaling&&scaleCommitted&&pxPerCm>0&&!quad){
+  if(manual){
+   const ed=measure(study.lv.ed.points,true)/pxPerCm**3,es=measure(study.lv.es.points,true)/pxPerCm**3
+   volumes=formatVolume({ed,es,sv:ed-es},'Manual')
+  }else if(measuredLV&&volumeKey?.source===measuredLV&&volumeKey.scale===pxPerCm){
+   const i=showTrack?measuredLV.r.beats.findIndex((b,k,list)=>j>=b.ed&&j<(list[k+1]?.ed??b.es+1)):-1
+   const row=volumeKey.rows[i<0?track?.review:i]
+   if(row)volumes=formatVolume(row,(i<0?'Selected beat ':'Beat ')+row.number)
+  }
+ }
+ function formatVolume(r,title){
+  return title+' · SV '+r.sv.toFixed(1)+' mL · EDV '+r.ed.toFixed(1)+' · ESV '+r.es.toFixed(1)+' mL'
+ }
+ $('wideVolume').textContent=volumes
+ $('wideArea').textContent=showTrack&&motion&&Number.isFinite(track.areaChange)?
+  'LV area change from ED '+track.areaChange.toFixed(0)+'%':''
+ if(!showTrack||!motion||$('edgeToggle').checked&&!track.sax)return
+ $('wideSegments').hidden=false
+ $('segmentHeading').textContent='Segment motion · % of '+motion.unit
+ for(let i=0;i<6;i++){
+  const item=$('wideSeg'+i)
+  item.hidden=i>=motion.series.length
+  if(item.hidden)continue
+  const index=track.flip?i^1:i,value=motion.series[i][j-motion.ed]
+  const text=Number.isFinite(value)?(value>=.05?'+':'')+(Math.abs(value)<.05?0:value).toFixed(1)+'%':'—'
+  item.textContent=motion.ids[index]+' '+motion.names[index]+' '+text+(motion.partial?.[i]?'*':'')
+  if(item.style)item.style.color=motionColors[i]
+ }
 }
 function checkLoop(){
  if(busy||v.paused||v.seeking||stream)return
@@ -1263,6 +1334,7 @@ function tools(){
  $('bar').value=clip?v.currentTime:0
 }
 function clearLiveReadout(){
+ $('areaMeter').hidden=true
  $('liveReadout').hidden=true
  for(const id of ['liveLabel','liveNumber','liveAge'])$(id).textContent=''
 }
@@ -1325,13 +1397,14 @@ function previewContour(p,depth,image,z,w,h,prev){
   }
   if(supported<3)return null
  }
- return {path,landmarks,partial:Math.min(...ends)<17||depth===19}
+ return {path,ends,landmarks,partial:Math.min(...ends)<17||depth===19}
 }
 let borderLive=false
 function beginBorder(){
  if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
  const w=worker=new Worker('./worker.js')
  borderLive=true
+ const cavity=liveCavity()
  const canvas=$('liveView'),status=$('borderStatus')
  const tmp=document.createElement('canvas'),source=document.createElement('canvas')
  tmp.width=tmp.height=112
@@ -1340,6 +1413,7 @@ function beginBorder(){
  let ready=false,job=null,history=[],stamp=-1,seq=0,prior=null,shown=-Infinity,last=-Infinity
  let z,W,H,fps=0,next=0,frozen=0,recheck=0
  function clear(reason){
+  cavity.reset();clearLiveReadout()
   canvas.hidden=true;prior=null;status.textContent=reason;liveRegion(null);layoutViewer()
  }
  function reset(reason){
@@ -1370,6 +1444,17 @@ function beginBorder(){
   g.lineJoin=g.lineCap='round'
   g.strokeStyle=result.partial?'#ffca75':'#50ffcf'
   g.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)/175);g.stroke()
+  const change=cavity.add(result,current.t)
+  if(change){
+   drawBase(g,change.base,s,source.height/H,Math.max(1.5,canvas.width/280))
+   $('liveReadout').className='area'
+   $('liveLabel').textContent='LV area change'
+   $('liveNumber').textContent=change.percent.toFixed(0)+'%'
+   $('liveAge').textContent='Recent peak · Not EF'
+   $('areaMeter').hidden=false
+   $('areaFill').style.width=change.percent+'%'
+   $('liveReadout').hidden=false
+  }else clearLiveReadout()
   canvas.hidden=false
   if(now>last&&now-last<500)fps=fps ? .8*fps+.2*1000/(now-last) : 1000/(now-last)
   else fps=0
@@ -1467,7 +1552,7 @@ function beginLive(){
   running=false;meterFor('progress',100,d.reason?'Window checked · EF unavailable':'Window complete')
   if(d.seq!==seq){meterFor('progress',0,'Collecting fresh frames');return}
   if(d.reason){invalidate(d.reason);return}
-  if(!Number.isFinite(d.ef)||d.ef<=0||d.ef>=100||!Number.isFinite(d.end)){
+  if(!Number.isFinite(d.ef)||d.ef<=0||d.ef>=100||!Number.isFinite(d.end)||/blank|frozen/i.test(d.detail||'')){
    invalidate('Invalid live estimate.');return
   }
   if(performance.now()-d.end>windowExpiry){invalidate('Processing delay exceeds 15 s. Use recorded review.');return}
@@ -1476,15 +1561,15 @@ function beginLive(){
   $('liveEF').textContent='EF '+number
   lightFor('quality',d.grade,d.detail);$('liveEF').className=d.grade
   if(d.pair)liveStill(d.a,d.b,d.pair);else $('still').hidden=true
-  // Never promote an unreliable raw output to the camera overlay.
+  // Flagged results remain visible for teaching but cannot bridge expiry.
   if(d.pair&&['green','yellow'].includes(d.grade)){
    received=performance.now()
    $('liveLabel').textContent=d.grade==='yellow'?'Limited agreement':'Research only'
    $('liveNumber').textContent='EF '+number
    $('liveReadout').className=d.grade==='yellow'?'limited':''
   }else{
-   $('liveLabel').textContent='Unreliable'
-   $('liveNumber').textContent='Check view'
+   $('liveLabel').textContent='Unreliable · Raw'
+   $('liveNumber').textContent='EF '+number
    $('liveReadout').className='warning'
   }
   $('liveReadout').hidden=false
