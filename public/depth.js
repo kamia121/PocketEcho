@@ -40,3 +40,144 @@ globalThis.PocketDepth=(()=>{
  }
  return {monitorBox,vertical,beats,display,efText}
 })()
+
+// Edit a copy in source coordinates. Only Apply commits a changed calibration.
+PocketDepth.edit=function({source,width,height,marks=[],cm='',save}){
+ if(!source||!width||!height||document.querySelector('.depthEditor[open]'))return
+ const dialog=document.createElement('dialog')
+ dialog.className='depthEditor'
+ dialog.setAttribute('aria-label','Adjust vertical scale')
+ dialog.innerHTML=`
+ <div class="depthTop"><strong>Vertical scale</strong><button data-do="cancel">Cancel</button></div>
+ <canvas aria-label="Drag a depth line, or tap to place the selected line"></canvas>
+ <div class="depthPanel">
+ <div class="depthRead" role="status"></div>
+ <div><button data-do="top">Top</button><button data-do="bottom">Bottom</button><button data-do="up" aria-label="Nudge up">↑</button><button data-do="down" aria-label="Nudge down">↓</button></div>
+ <div><button data-do="out" aria-label="Zoom out">−</button><button data-do="fit">Fit</button><button data-do="in" aria-label="Zoom in">+</button><button data-do="undo">Reset</button></div>
+ <div><label>cm <input type="number" inputmode="decimal" placeholder="Depth" min="0.01" max="100" step="any" aria-label="Vertical distance in cm"></label><button data-do="apply">Apply</button></div>
+ </div>`
+ const el=s=>dialog.querySelector(s),btn=k=>el('[data-do="'+k+'"]')
+ const canvas=el('canvas'),ctx=canvas.getContext('2d'),input=el('input')
+ const rows=marks.slice(0,2),initial=rows.slice(),touches=new Map()
+ let selected=rows.length===1?1:0,zoom=1,cx=width/2,cy=height/2,box,drag,pinch
+ input.value=cm
+ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
+ const valid=()=>PocketDepth.vertical(rows[0],rows[1],Number(input.value),height)
+ const step=height>=400?1:.25
+ function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight
+  if(!w||!h)return
+  const ratio=Math.min(2,window.devicePixelRatio||1)
+  if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
+   canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
+  }
+  const k=Math.min(w/width,h/height)*zoom
+  const place=(size,span,c)=>size<=span?(span-size)/2:clamp(span/2-c*k,span-size,0)
+  const x=place(width*k,w,cx),y=place(height*k,h,cy)
+  cx=(w/2-x)/k;cy=(h/2-y)/k;box={x,y,k,w,h}
+  ctx.setTransform(ratio,0,0,ratio,0,0)
+  ctx.fillStyle='#030e15';ctx.fillRect(0,0,w,h)
+  ctx.drawImage(source,x,y,width*k,height*k)
+  for(const i of [1-selected,selected]){
+   if(!Number.isFinite(rows[i]))continue
+   const at=y+k*rows[i]
+   if(at<0||at>h)continue
+   const color=i===selected?'#64f5d8':'#ffdb82'
+   ctx.beginPath();ctx.moveTo(0,at);ctx.lineTo(w,at)
+   ctx.strokeStyle='#001219';ctx.lineWidth=4;ctx.stroke()
+   ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
+   const top=clamp(at-13,0,h-26)
+   ctx.fillStyle=color;ctx.fillRect(0,top,65,26)
+   ctx.fillStyle='#062331';ctx.textBaseline='middle';ctx.font='bold 13px system-ui'
+   ctx.fillText(i?'Bottom':'Top',7,top+13)
+  }
+  btn('top').setAttribute('aria-pressed',String(selected===0))
+  btn('bottom').setAttribute('aria-pressed',String(selected===1))
+  btn('apply').disabled=!valid()
+  btn('out').disabled=zoom<=1;btn('in').disabled=zoom>=8
+  btn('up').disabled=btn('down').disabled=!Number.isFinite(rows[selected])
+  const name=selected?'Bottom':'Top'
+  el('.depthRead').textContent=!Number.isFinite(rows[selected])?'Tap the '+name.toLowerCase()+' of the measured span.':
+   rows.length<2?'Place the other line.':!valid()?'Check the marks and enter their distance in cm.':
+   name+' · '+rows[selected].toFixed(1)+' px · '+(rows[1]-rows[0]).toFixed(1)+' px apart · '+zoom.toFixed(1)+'×'
+ }
+ function shift(y){
+  if(!Number.isFinite(y))return
+  const min=selected===1&&Number.isFinite(rows[0])?rows[0]+step:0
+  const max=selected===0&&Number.isFinite(rows[1])?rows[1]-step:height
+  if(max>=min)rows[selected]=clamp(y,min,max)
+ }
+ function choose(i){
+  selected=i
+  if(Number.isFinite(rows[i]))cy=rows[i]
+  draw()
+ }
+ const pointer=e=>{const b=canvas.getBoundingClientRect();return {x:e.clientX-b.left,y:e.clientY-b.top}}
+ const distance=()=>{const [a,b]=touches.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}}
+ function cancelGesture(){
+  if(drag&&!drag.pan){rows.length=0;rows.push(...drag.before);selected=drag.old}
+  drag=pinch=null;touches.clear()
+ }
+ canvas.onpointerdown=e=>{
+  if(!box||e.button>0||touches.size>=2)return
+  e.preventDefault()
+  const p=pointer(e)
+  touches.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId)
+  if(touches.size===2){
+   if(drag&&!drag.pan){rows.length=0;rows.push(...drag.before);selected=drag.old}
+   drag=null
+   const d=distance()
+   pinch={x:(d.x-box.x)/box.k,y:(d.y-box.y)/box.k,d:d.d,zoom}
+   draw();return
+  }
+  const y=(p.y-box.y)/box.k
+  const dist=rows.map(r=>Math.abs((r-y)*box.k))
+  const hit=dist[0]<=23&&!(dist[1]<dist[0])?0:dist[1]<=23?1:-1
+  const pan=hit<0&&zoom>1&&Number.isFinite(rows[selected])
+  if(!pan&&hit<0&&(y<0||y>height)){touches.clear();return}
+  drag={before:rows.slice(),old:selected,p,cx,cy,pan,offset:0,placing:hit<0&&!pan&&!Number.isFinite(rows[selected])}
+  if(hit>=0){selected=hit;drag.offset=rows[hit]-y}
+  else if(!pan)shift(y)
+  draw()
+ }
+ canvas.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return
+  const p=pointer(e)
+  touches.set(e.pointerId,p)
+  if(pinch&&touches.size===2){
+   const d=distance()
+   zoom=clamp(pinch.zoom*d.d/pinch.d,1,8)
+   const k=zoom*Math.min(box.w/width,box.h/height)
+   cx=pinch.x+(box.w/2-d.x)/k;cy=pinch.y+(box.h/2-d.y)/k
+  }else if(drag?.pan){
+   cx=drag.cx-(p.x-drag.p.x)/box.k;cy=drag.cy-(p.y-drag.p.y)/box.k
+  }else if(drag)shift((p.y-box.y)/box.k+drag.offset)
+  draw()
+ }
+ canvas.onpointerup=e=>{
+  if(!touches.delete(e.pointerId))return
+  if(drag?.placing&&!Number.isFinite(rows[1-selected])){selected=1-selected;zoom=1}
+  drag=pinch=null;draw()
+ }
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(touches.has(e.pointerId)){cancelGesture();draw()}}
+ btn('top').onclick=()=>choose(0);btn('bottom').onclick=()=>choose(1)
+ for(const [key,delta] of [['up',-step],['down',step]])btn(key).onclick=()=>{shift(rows[selected]+delta);draw()}
+ for(const [key,factor] of [['out',.6666667],['in',1.5]])btn(key).onclick=()=>{
+  zoom=clamp(zoom*factor,1,8)
+  choose(selected)
+ }
+ btn('fit').onclick=()=>{zoom=1;draw()}
+ btn('undo').onclick=()=>{rows.length=0;rows.push(...initial);input.value=cm;zoom=1;choose(rows.length===1?1:0)}
+ btn('cancel').onclick=()=>dialog.close()
+ btn('apply').onclick=()=>{if(valid()){dialog.close();save(rows.slice(),Number(input.value))}}
+ input.oninput=draw
+ dialog.addEventListener('keydown',e=>e.stopPropagation())
+ const observer=new ResizeObserver(()=>{cancelGesture();if(Number.isFinite(rows[selected]))cy=rows[selected];draw()})
+ const dismiss=()=>dialog.close()
+ dialog.onclose=()=>{
+  observer.disconnect();window.removeEventListener('pagehide',dismiss)
+  canvas.width=canvas.height=1;dialog.remove()
+ }
+ document.body.append(dialog);dialog.showModal()
+ observer.observe(canvas);window.addEventListener('pagehide',dismiss);draw()
+}

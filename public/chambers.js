@@ -13,7 +13,7 @@ function changeView(){
  $('boxSize').value=study.box
  choose('lv')
 }
-let rawLV=null,verticalScale=false,scaleCommitted=false,measuredLV=null,volumeKey=null
+let scaleBackup=null,rawLV=null,verticalScale=false,scaleCommitted=false,measuredLV=null,volumeKey=null
 let chamber='lv',study={},scaleMarks=[],scaling=false,pxPerCm=0,drag=null,lvPair=null,rvNotice='',rvReady=false
 const modes=['lv','rv','la','ra']
 const isAtrium=()=>chamber==='la'||chamber==='ra'
@@ -23,7 +23,7 @@ function clearStudy(){
  plane=$('plane').value='a4c';study=emptyStudy();studies={a4c:study}
  $('flipAtria').checked=false;$('boxSize').value='1';$('autoProgress').hidden=true
  chamber='lv';traces=study.lv;lv=true;active='';lvPair=null
- scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;rawLV=measuredLV=null;pxPerCm=0;drag=null;rvNotice=''
+ scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;scaleBackup=null;rawLV=measuredLV=null;pxPerCm=0;drag=null;rvNotice=''
  $('rvStatus').textContent='';$('rvProgress').hidden=true
  $('view').selectedIndex=0;$('mirror').checked=false;$('spanCm').value='5';$('rvBox').value='auto'
  $('loupe').hidden=true;addNext=false
@@ -62,7 +62,7 @@ function checkScaleGeometry(){
  const key=JSON.stringify([v.videoWidth,v.videoHeight,region,quad,quad&&$('aspect').value,studies.a4c?.box,studies.a4c?.guided])
  if(key===scaleGeometry)return
  scaleGeometry=key;scaleRevision++
- acceptedRuler=null;scaleMarks=[];pxPerCm=0;verticalScale=scaleCommitted=false
+ acceptedRuler=null;scaleMarks=[];pxPerCm=0;verticalScale=scaleCommitted=false;scaleBackup=null
  if(drag?.ruler)drag=null
 }
 function scaleValue(){
@@ -81,6 +81,7 @@ function areaText(area,scale){
 }
 function valueFor(name){
  const record=study[name]
+ if((name==='la'||name==='ra')&&record.area?.points&&!withinDepth(record.area.points))return ''
  if(name==='la'||name==='ra')return areaText(measure(record.area?.points||[],false),areaScale(record.area))
  const disks=name==='lv'&&plane!=='psax'
  const [d,s]=['ed','es'].map(k=>measure(record[k]?.points||[],disks)/(!disks&&areaScale(record.ed)&&areaScale(record.es)?areaScale(record[k])**2:1))
@@ -124,8 +125,13 @@ function startTouch(e,fromViewer=false){
  if(picking)return addCorner(p.x,p.y)
  if(drawing)return mark(p.x,p.y)
  if(scaling){
-  if(scaleMarks.length===2)scaleMarks=[]
-  scaleMarks.push(p);drag={point:p,id:e.pointerId,ruler:true}
+  if(scaleMarks.length===2){
+   const distance=q=>verticalScale?Math.abs(p.y-q.y):Math.hypot(p.x-q.x,p.y-q.y)
+   const point=distance(scaleMarks[0])<=distance(scaleMarks[1])?scaleMarks[0]:scaleMarks[1]
+   Object.assign(point,p);drag={point,id:e.pointerId,ruler:true}
+  }else{
+   scaleMarks.push(p);drag={point:p,id:e.pointerId,ruler:true}
+  }
  }else{
   const t=traces[active]
   if(!t||Math.abs(t.time-v.currentTime)>.005)return
@@ -259,6 +265,9 @@ function renderStudy(){
  if(radial)$('depthNote').textContent=acceptsDepth(radial)?'Diagonal ruler · '+radial.step.toFixed(1)+' px/cm.':'Check the printed depth and yellow scale. Confirm only if the full depth is '+radial.depth+' cm and each interval is 1 cm.'
  $('scaleStart').textContent=scaling?'Apply scale':'Two ruler marks'
  $('scaleStart').disabled=busy||!!stream||scaling&&!pxPerCm
+ $('fullDepth').disabled=busy||!!stream||v.seeking
+ $('fullDepth').textContent=scaleCommitted&&verticalScale?'Edit depth in full screen':'Full-screen depth'
+ $('depthStart').textContent=scaleCommitted&&verticalScale?'Edit vertical depth':'Set vertical depth'
  $('depthStart').hidden=scaling
  $('depthStart').disabled=busy||!!stream
  $('cancelScale').hidden=!scaling
@@ -267,7 +276,7 @@ function renderStudy(){
  $('scaleHelp').textContent=scaling?(scaleMarks.length<2?'Tap two ruler marks on the video. Enter their separation in cm.':'')+(pxPerCm?'Scale: '+pxPerCm.toFixed(1)+' pixels/cm. Tap Apply scale.':scaleMarks.length===2?'Use marks further apart and a positive distance. Tap again to restart.':''):pxPerCm?pxPerCm.toFixed(1)+' pixels/cm for this clip.':'A manual scale applies to the whole clip. Set it only at fixed zoom.'
  if(verticalScale&&scaling)$('scaleHelp').textContent=scaleMarks.length<2?
   'Enter depth in cm, then tap the top and bottom of the sector in that order.':
-  pxPerCm?'Vertical scale '+pxPerCm.toFixed(1)+' px/cm. Confirm both marks, then apply.':'Check the depth and tap top then bottom, well apart.'
+  pxPerCm?'Vertical scale '+pxPerCm.toFixed(1)+' px/cm. Drag either line, then apply.':'Check the depth and tap top then bottom, well apart.'
  if(verticalScale&&scaleCommitted&&pxPerCm)$('scaleHelp').textContent=$('spanCm').value+' cm depth · '+pxPerCm.toFixed(1)+' px/cm · Shared across this clip.'
  $('scaleInput').hidden=!scaling
  $('rulerBox').open=scaling||$('rulerBox').open
@@ -294,6 +303,7 @@ function renderStudy(){
  $('result').textContent=value?label+' '+value:''
  const ed=measure(traces.ed?.points||[],volume),es=measure(traces.es?.points||[],volume)
  $('detail').textContent=t&&t.points.length>=6&&!measure(t.points,volume)?'Invalid outline. Check for crossing or duplicate points.':
+  atrial&&t?.points&&!withinDepth(t.points)?'Trace outside the marked depth. Adjust the line or depth.':
   atrial?value?(pxPerCm?'Manual scale.':autoScale&&ruler?scaleNote(ruler):'No verified scale. Set cm² below.'):'The last point closes to the first across the valve plane.':
   ed&&es&&!value?'Check phase order and borders. ES must follow ED and be smaller.':
   (rv||short)&& (ed||es)?((!pxPerCm&&autoScale&&(traces.ed?.ruler||traces.es?.ruler))?scaleNote(t?.ruler||traces.ed?.ruler||traces.es?.ruler)+' ':'')+'ED '+(areaText(ed,areaScale(traces.ed))||'...')+' · ES '+(areaText(es,areaScale(traces.es))||'...'):
@@ -387,21 +397,47 @@ function initStudy(){
  $('useTiming').onclick=()=>{if(lvPair)seek((lvPair.start||0)+lvPair.es/50)}
  function startScale(vertical){
   if(busy||stream)return
+  scaleBackup={marks:scaleMarks.map(p=>({...p})),cm:$('spanCm').value,verticalScale,scaleCommitted,acceptedRuler,autoScale}
+  const keep=scaleCommitted&&vertical===verticalScale
   saxMarks=null;v.pause();active='';scaling=true;drawing=picking=false
-  verticalScale=vertical;scaleCommitted=false;scaleMarks=[];acceptedRuler=null
-  $('spanCm').value=vertical?'':'5'
+  verticalScale=vertical;scaleCommitted=false;acceptedRuler=null
+  if(!keep){scaleMarks=[];$('spanCm').value=vertical?'':'5'}
   $('spanCm').placeholder=vertical?'e.g. 15':'cm'
   if(vertical)$('autoScale').checked=autoScale=false
   render()
+ }
+ $('fullDepth').onclick=()=>{
+  if(busy||stream||!url||!v.videoWidth||v.seeking)return
+  v.pause();endGesture();checkScaleGeometry()
+  const clip=url,revision=scaleRevision
+  PocketDepth.edit({source:v,width:v.videoWidth,height:v.videoHeight,
+   marks:verticalScale?scaleMarks.map(p=>p.y):[],cm:verticalScale?$('spanCm').value:'',
+   save:(rows,d)=>{
+    checkScaleGeometry()
+    if(url!==clip||scaleRevision!==revision)return
+    scaleMarks=rows.map(y=>({x:v.videoWidth/2,y}))
+    scaleBackup=null;scaling=false;drag=null;acceptedRuler=null
+    $('spanCm').value=String(d);verticalScale=scaleCommitted=true
+    $('autoScale').checked=autoScale=false
+    recheckAtrialDepth();render()
+   }})
  }
  $('depthStart').onclick=()=>startScale(true)
  $('scaleStart').onclick=()=>{
   if(!scaling){startScale(false);return}
   if(!scaleValue())return
-  scaleCommitted=true;scaling=false;render()
+  scaleCommitted=true;scaling=false;scaleBackup=null;recheckAtrialDepth();render()
  }
- $('cancelScale').onclick=$('scaleClear').onclick=()=>{
-  scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;render()
+ $('cancelScale').onclick=()=>{
+  if(scaleBackup){
+   const s=scaleBackup
+   scaleMarks=s.marks;verticalScale=s.verticalScale;scaleCommitted=s.scaleCommitted
+   acceptedRuler=s.acceptedRuler;$('autoScale').checked=autoScale=s.autoScale;$('spanCm').value=s.cm
+  }else{scaleMarks=[];verticalScale=scaleCommitted=false}
+  scaleBackup=null;scaling=false;render()
+ }
+ $('scaleClear').onclick=()=>{
+  scaleBackup=null;scaleMarks=[];scaling=false;verticalScale=scaleCommitted=false;render()
  }
  $('spanCm').oninput=render
  $('view').onchange=render
@@ -723,6 +759,96 @@ function atrialPeaks(samples,fps){
  }
  return peaks.map(p=>p.i)
 }
+// A model can place a smooth ellipse over a bezel, caption or dark margin.
+// Check the unannotated pixels supplied to the model in its own coordinate
+// system, and check depth limits after transforming back to native pixels.
+function withinDepth(points){
+ if(!verticalScale||!scaleCommitted||scaleMarks.length!==2)return true
+ const [a,b]=scaleMarks,pad=.015*(b.y-a.y)
+ return points.every(p=>p.y>=a.y-pad&&p.y<=b.y+pad)
+}
+function atrialSupport(points,pixels){
+ if(!points||points.length<6||pixels?.length!==12544)return false
+ const xs=points.map(p=>p.x),ys=points.map(p=>p.y)
+ const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys)
+ if(!(xmin>=0&&xmax<112&&ymin>=0&&ymax<112&&xmax-xmin>=4&&ymax-ymin>=4))return false
+ // Count two-dimensional local contrast. A single bright horizontal ruler
+ // or uniform dark background cannot by itself support the far wall.
+ function texture(p){
+  let rows=0,cols=0,energy=0
+  for(let j=-3;j<=3;j++){
+   const y=Math.floor(p.y)+j
+   if(y<1||y>=111)continue
+   let row=false
+   for(let i=-3;i<=3;i++){
+    const x=Math.floor(p.x)+i
+    if(x<1||x>=111)continue
+    const t=y*112+x,dx=Math.abs(pixels[t+1]-pixels[t-1]),dy=Math.abs(pixels[t+112]-pixels[t-112])
+    if(dx>=7)row=true
+    if(dy>=7)cols|=1<<(i+3)
+    energy+=Math.min(45,dx+dy)
+   }
+   if(row)rows++
+  }
+  return rows>=2&&cols!==0&&(cols&(cols-1))!==0&&energy>=240
+ }
+ const support=points.map(texture)
+ const count=(fn)=>support.filter((ok,i)=>ok&&fn(points[i])).length
+ if(count(()=>true)<Math.ceil(points.length*.50))return false
+ const lower=p=>p.y>=ymin+(ymax-ymin)*.65
+ if(count(lower)<Math.max(1,Math.ceil(points.filter(lower).length*.35)))return false
+ const cx=(xmin+xmax)/2
+ if(!count(p=>p.x<cx)||!count(p=>p.x>=cx))return false
+ // Require some texture inside or near the outline, rather than a single
+ // line of monitor text under a featureless patch.
+ const cy=(ymin+ymax)/2
+ // A dark blood pool can be uniform. In that case require a surrounding
+ // tissue rim on several sides, not a caption or a lone screen rule.
+ const core=[]
+ for(let j=Math.ceil(cy-.18*(ymax-ymin));j<=cy+.18*(ymax-ymin);j++){
+  for(let i=Math.ceil(cx-.18*(xmax-xmin));i<=cx+.18*(xmax-xmin);i++)core.push(pixels[j*112+i])
+ }
+ core.sort((a,b)=>a-b)
+ const q=t=>core[Math.floor((core.length-1)*t)]
+ if(core.length>=9&&q(.9)-q(.1)<7){
+  const bright=points.filter(p=>{
+   const dx=p.x-cx,dy=p.y-cy,n=Math.hypot(dx,dy)||1
+   let hit=0
+   for(let j=2;j<=6;j++){
+    const x=Math.floor(p.x+dx*j/n),y=Math.floor(p.y+dy*j/n)
+    if(x>=0&&x<112&&y>=0&&y<112&&pixels[112*y+x]>q(.5)+20)hit++
+   }
+   return hit>=2
+  })
+  return bright.length>=points.length*.5&&bright.some(lower)&&bright.some(p=>p.x<cx)&&bright.some(p=>p.x>cx)
+ }
+ return points.some(p=>texture({x:cx+.66*(p.x-cx),y:cy+.66*(p.y-cy)}))
+}
+function screenAtrialMask(mask,pixels,crop,flip){
+ if(!mask)return null
+ const supported=pts=>{
+  if(!atrialSupport(pts,pixels))return false
+  const mapped=pts.map(p=>mapAtrialPoint(p,crop,flip))
+  return mapped.every(inside)&&withinDepth(mapped)&&!!measure(mapped,false)
+ }
+ const good=supported(mask.points),raw=mask.original&&supported(mask.original)
+ if(!good)return null
+ return {...mask,original:raw?mask.original:null}
+}
+function recheckAtrialDepth(){
+ if(!verticalScale||!scaleCommitted)return
+ for(const key of ['la','ra']){
+  const obj=studies.a4c?.[key]
+  if(!obj)continue
+  if(obj.scan?.samples.some(s=>s&&(!withinDepth(s.points)||s.original&&!withinDepth(s.original))))delete obj.scan
+  if(obj.area?.auto&&!obj.area.undo?.length&&!withinDepth(obj.area.points)){
+   delete obj.area
+   if(chamber===key)active=''
+   study.notice=key.toUpperCase()+' draft outside depth. Check framing and trace manually.'
+  }
+  if(obj.area?.alternate&&!withinDepth(obj.area.alternate.points))delete obj.area.alternate
+ }
+}
 function atrialScan(masks,frames,k,flip,fps){
  const samples=masks.map((m,i)=>{
   const a=m[k]
@@ -983,11 +1109,19 @@ async function analyzePlane(single){
    return
   }
   const alternate=compare?result.masks.splice(T):[]
-  // Never select a contour inferred in the padded part of a camera frame.
-  result.masks.forEach((m,i)=>{
-   const {crop}=frames[i]
-   for(const k of ['la','ra'])if(m[k]?.points.some(p=>!inside(mapAtrialPoint(p,crop,flip))))m[k]=null
-  })
+  // Filter both candidate series before shared-frame and peak selection.
+  const rejected=new Set()
+  function screen(series,offset){
+   series.forEach((m,i)=>{
+    const crop=offset?centered:frames[i].crop
+    const pixels=data.subarray((offset+i)*12544,(offset+i+1)*12544)
+    for(const k of ['la','ra'])if(m[k]){
+     m[k]=screenAtrialMask(m[k],pixels,crop,flip)
+     if(!m[k])rejected.add(k)
+    }
+   })
+  }
+  screen(result.masks,0);screen(alternate,T)
   const useCenter=preferCentered(result.masks,alternate,single,chamber)
   if(useCenter){
    result.masks=alternate
@@ -1001,7 +1135,7 @@ async function analyzePlane(single){
    const scan=atrialScan(result.masks,frames,k,flip,fps)
    const viable=result.masks.map((m,i)=>scan.samples[i]?m:{})
    const i=scan.peaks[0]??(scan.samples[joint]?joint:peakArea(viable,k))
-   if(!scan.samples[i]){notes.push(label+' unavailable. Try This frame or trace manually.');continue}
+   if(!scan.samples[i]){notes.push(label+(rejected.has(k)?' border outside depth or poorly supported. Reframe or trace manually.':' unavailable. Try This frame or trace manually.'));continue}
    if(!single)scans[k]=scan
    if(keep){notes.push(label+' outline kept. Track available.');continue}
    next[k]=atrialDraft(scan.samples[i])

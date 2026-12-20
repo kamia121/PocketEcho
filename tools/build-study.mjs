@@ -13,12 +13,12 @@ function copy(folder,n){
 }
 for(const n of ['index.html','paired.html','paired.mjs','visual.mjs','motion.mjs','runtime.mjs','review.mjs','analysis.mjs',
   'fixed.mjs','glare.js','mark.svg','pocket33.mjs','pocket40.mjs','store.mjs','style.css','manifest.webmanifest'])copy('study',n)
-for(const n of ['worker.js','depth.js','edges.js','ort.wasm.min.js','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm',
+for(const n of ['worker.js','depth.js','depth.css','edges.js','ort.wasm.min.js','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm',
   'LICENSE-ORT.txt','LICENSE-SimpsonEF.txt','MODEL_LICENSE.md'])copy('public',n)
 const source='https://raw.githubusercontent.com/gowthamaanp/simpsonef/b78e18dc0371458f59a6b3df7089c60c7e797cbf/docs/models/'
 for(const n of ['frametracer.onnx','beatfinder.onnx','beattracer.onnx'])hashes[n]=checks[n]
 const sw=readFileSync('study/sw.js','utf8')
-const identity={tag:'4.3-rc.8',mode:'rehearsal',hashes,source,installer:hash(sw),
+const identity={tag:'4.3-rc.9',mode:'rehearsal',hashes,source,installer:hash(sw),
   setupHash:'2634b64675205e4d6af68a0d936af5d4502ff3b73ab873c96c0f51c1951fd68b'}
 const id=hash(JSON.stringify(identity))
 writeFileSync(dest+'build.json',JSON.stringify({...identity,id}))
