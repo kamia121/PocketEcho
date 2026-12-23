@@ -9,7 +9,7 @@ el.beats.replaceChildren=()=>el.beats.options=[]
 el.beats.appendChild=o=>el.beats.options.push(o)
 for(const k of ['ED','ES'])el[k].getContext=el.c.getContext
 const pair=(ef,flag)=>({ed:2,es:20,ef,flag,drawable:true,pointsED:Array(84).fill(20),pointsES:Array(84).fill(25),issues:flag?['Review ED']:[]})
-sandbox.output={ef:60,grade:'red',reason:'Review ED',passed:2,screened:59,first:1,beats:[pair(83,true),pair(58,false),pair(60,false)]}
+sandbox.output={ef:60,grade:'red',reason:'Review ED',passed:2,screened:59,kept:59,first:1,beats:[pair(83,true),pair(58,false),pair(60,false)]}
 vm.runInContext(fs.readFileSync('dist/edges.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/depth.js','utf8'),sandbox)
 vm.runInContext(fs.readFileSync('dist/motion.js','utf8'),sandbox)
@@ -31,7 +31,7 @@ el.v.duration=1;el.bar.max=1
  assert.match(el.pairNote.textContent,/Review ED/)
  el.includePair.onclick()
  assert.match(el.selection.textContent,/71.5%/)
- assert.equal(el.median.textContent,'EF 60.0%')
+ assert.equal(el.median.textContent,'Normal · EF 59.0%')
  el.c.width=624;el.c.height=480;el.loupe.getContext=el.c.getContext;el.loupe.style={}
  const tap=(x,y)=>{el.c.onpointerdown({isPrimary:true,clientX:x,clientY:y,pointerId:1});el.c.onpointerup()}
  function rectangle(width){
@@ -188,7 +188,7 @@ el.v.duration=1;el.bar.max=1
  el.rv.onclick();el.ed.onclick();rectangle(100);el.bar.value=.5;el.bar.oninput();el.es.onclick();rectangle(60)
  assert.equal(el.result.textContent,'RV FAC 40.0%')
  el.lv.onclick()
- assert.equal(el.median.textContent,'EF 60.0%')
+ assert.equal(el.median.textContent,'Normal · EF 59.0%')
  el.la.onclick();assert.equal(el.result.textContent,'LA area 25.0 cm²')
  el.rv.onclick();el.rvClear.onclick()
  el.view.selectedIndex=2;el.view.onchange()

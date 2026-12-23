@@ -610,14 +610,13 @@ function wallColor(x){
 }
 function drawWalls(g,result,values,sx,sy,width){
  apicalPieces(result.path,result.ends).forEach((piece,i)=>{
-  if(!piece)return
-  g.setLineDash(values[i]===null?[2*width,2*width]:[])
+  // Leave a gap where no wall is clear. A line there would look like one.
+  if(!piece||values[i]===null)return
   g.strokeStyle=wallColor(values[i]);g.lineWidth=width
   g.beginPath()
   for(const [x,y] of piece)g.lineTo(x*sx,y*sy)
   g.stroke()
  })
- g.setLineDash([])
 }
 function motionForSample(scan,j){
  const matches=m=>m&&j>=m.ed&&j<=m.es

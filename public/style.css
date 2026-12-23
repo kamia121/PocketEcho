@@ -359,7 +359,6 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #wallKey small{display:block;white-space:nowrap;font-size:11px;color:white}
 #wallKey em{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 0}
 #wallKey .out{background:#ff5fd2}
-#wallKey .gray{background:#9fb0b8;margin-left:6px}
 #waitingBadge{top:auto;bottom:10px;font-size:13px;min-height:52px;max-width:80%}
 #screen:has(#wallKey:not([hidden])) :is(#waitingBadge,#liveReadout){max-width:calc(100% - 172px)}
 #wallStatus,#borderStatus,#viewInfo,#segmentHeading{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px;line-height:20px}
@@ -428,3 +427,14 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #wideVolume{white-space:normal;overflow:visible;line-height:1.3}
 #liveReadout.area{min-width:min(190px,75%)}
 #rvStatus.red{overflow-wrap:anywhere}
+#mmodeOpen{width:100%;margin:6px 0}
+#mmode{width:min(760px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px);overflow:auto;border:0;border-radius:16px;padding:12px;background:#f3faf9;color:#12323f}
+#mmode::backdrop{background:#031822cc}
+#mmodeHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#mmodeStill,#mmodeStrip{display:block;width:auto;max-width:100%;max-height:46dvh;margin:0 auto 8px;border-radius:8px;background:#030b10;touch-action:none}
+#mmodeStrip{width:100%;max-height:none}
+#mmodeStrip[hidden],#mmodeTools[hidden]{display:none}
+#mmode small{display:block;margin:4px 0 8px}
+#mmodeRun{width:100%;margin-bottom:8px}
+#mmodeTools button[aria-pressed=true]{background:#007267;color:white}
+#mmodeValue{display:block;font-weight:700;margin:8px 0}

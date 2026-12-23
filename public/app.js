@@ -304,6 +304,12 @@ function inferMeter(id,stage,f,count,total){
  const trace=stage==='frames'
  meterFor(id,trace?20+65*f:85+13*f,(trace?'Tracing frames ':'Checking ED/ES pairs ')+count+' / '+total)
 }
+// Three teaching groups. The number stays beside them, and neither is a
+// diagnosis. Without a beat that can be trusted, say so instead of a group.
+function efGroup(ef){
+ if(!Number.isFinite(ef)||ef<=0||ef>=100)return 'Can\'t tell'
+ return ef<30?'Severe':ef<50?'Moderate':'Normal'
+}
 function resetAI(){window.clipReview?.clearCurrent();rawLV=null;measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
@@ -436,7 +442,7 @@ document.getElementById('analyze').onclick=async retry=>{
   if(!quad&&!glare&&!pipe.missed())measuredLV={r,k:pipe.plan.sq.k}
   lightFor('agreement',r.grade,agreement(r)+(automatic?' · '+automatic:'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
   const text=PocketDepth.efText(Number.isFinite(r.kept)?{...r,ef:r.kept}:r)
-  rawLV=text?{text,grade:r.grade}:null
+  rawLV=text?{text:efGroup(r.kept)+' · '+text,grade:r.grade}:null
   const included=new Set(text?r.beats.filter(b=>!b.flag):[])
   let edited=false
   function summary(){
@@ -485,7 +491,7 @@ document.getElementById('analyze').onclick=async retry=>{
   }
   r.beats.forEach((b,i)=>$('beats').appendChild(new Option('Pair '+(i+1)+' / '+((Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':' '))+' / '+(start+b.ed/50).toFixed(2)+' to '+(start+b.es/50).toFixed(2)+' s',i)))
   $('beats').onchange=()=>review(+$('beats').value).catch(e=>{if(id===runId){$('report').hidden=true;status(e.message)}})
-  $('median').textContent=text||'EF unavailable'
+  $('median').textContent=rawLV?.text||'EF unavailable'
   $('median').className=r.grade;$('report').hidden=false
   const first=r.first;$('beats').value=String(first);await review(first)
   check();meterFor('state',100,'Complete · '+T+' frames'+(cleaned?' · Auto denoise':'')+(r.skipped?' · '+r.skipped+' incomplete or ambiguous skipped':'')+' · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
@@ -1432,7 +1438,7 @@ function tools(){
  $('empty').hidden=live||!!url
  $('screen').hidden=!live&&!url
  $('options').hidden=!clip;$('plane').hidden=!clip;$('plane').disabled=busy;$('longScan').disabled=busy||$('clipRange').inert;$('scanChoice').hidden=!clip||plane!=='a4c'||rangeKind().endsWith('-manual')
- $('quick').hidden=!clip
+ $('quick').hidden=!clip;$('mmodeOpen').hidden=!clip;$('mmodeOpen').disabled=busy
  $('clipTitle').hidden=!url
  $('analyze').disabled=busy||!clip||rvSaving||!!terminateJob
  $('manual').hidden=!clip;$('chambers').hidden=!clip||plane==='plax';$('timeline').hidden=!clip
@@ -1604,7 +1610,8 @@ function beginBorder(){
   g.lineJoin=g.lineCap='round'
   if(result.partial)limitedUntil=now+600
   const limited=now<limitedUntil
-  if(moved)drawWalls(g,result,moved,s,source.height/H,Math.max(4,Math.min(canvas.width,canvas.height)/85))
+  const measured=!!moved?.some(x=>x!==null)
+  if(measured)drawWalls(g,result,moved,s,source.height/H,Math.max(4,Math.min(canvas.width,canvas.height)/85))
   else{
    g.beginPath()
    for(const [x,y] of result.path)g.lineTo(x*s,y*source.height/H)
@@ -1615,7 +1622,7 @@ function beginBorder(){
   }
   // No area number while a mid wall is unclear. It would measure the haze.
   const area=cavity.add(result,current.t),change=framed&&!(moved&&moved[2]!==null&&moved[3]!==null)?null:area
-  drawBase(g,result,change?.base,s,source.height/H,Math.max(1.5,canvas.width/280))
+  if(!measured||moved[2]!==null&&moved[3]!==null)drawBase(g,result,change?.base,s,source.height/H,Math.max(1.5,canvas.width/280))
   if(change){
    $('liveReadout').className=limited?'area warning':'area'
    $('liveLabel').textContent=limited?'LV area · Low confidence':'LV area change'
@@ -1629,7 +1636,7 @@ function beginBorder(){
    readout.reset();clearLiveReadout()
    $('waitingBadge').textContent=limited?'Low confidence · Check wall':'Tracking wall…'
   }
-  $('wallKey').hidden=!moved
+  $('wallKey').hidden=!measured
   canvas.hidden=false
   shown=seen=current.t;liveRegion(result.path)
   const message=limited?'Low confidence · Check both walls':'Tracking LV wall · Teaching only'

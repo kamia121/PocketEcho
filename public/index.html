@@ -52,7 +52,7 @@
 <div id=wideSegments hidden><div id=segmentHeading></div>
 <div id=segmentValues><span id=wideSeg0></span><span id=wideSeg1></span><span id=wideSeg2></span><span id=wideSeg3></span><span id=wideSeg4></span><span id=wideSeg5></span></div></div>
 <div id=waitingBadge hidden>Waiting for the wall…</div>
-<div id=wallKey hidden aria-hidden=true><b>Inward movement</b><i></i><span><span>Little</span><span>More</span></span><small><em class=out></em>Outward <em class=gray></em>Not clear</small></div>
+<div id=wallKey hidden aria-hidden=true><b>Inward movement</b><i></i><span><span>Little</span><span>More</span></span><small><em class=out></em>Outward</small><small>Gap = wall not clear</small></div>
 <div id=liveReadout hidden aria-hidden=true><span id=liveLabel></span><b id=liveNumber></b><div id=areaMeter hidden><i id=areaFill></i></div><span id=liveAge></span></div>
 <canvas id=loupe hidden width=192 height=192></canvas>
 </div>
@@ -136,6 +136,7 @@
 <div id=windowRows></div><b id=selectedEF></b><small id=windowNote role=status></small>
 <small>Review each beat before keeping an interval. The selected Simpson EF is the median of the checked beats in kept intervals. The original EF and its warning stay visible. Opening another video clears this list.</small>
 </details>
+<button id=mmodeOpen hidden>M-mode across a wall</button>
 <div id=wallReview hidden>
 <div id=extraPlayer hidden><button id=fullTrace>Trace full clip</button><small id=extraInfo></small></div>
 <div id=wallButtons><button id=walls>Hide border</button><button id=wallLoop aria-pressed=true>Loop scan</button><button id=wallSpeed>0.5x speed</button></div>
@@ -246,4 +247,12 @@
 </aside></main>
 <footer><a href="https://github.com/kamia121/PocketEcho" rel=noreferrer>Source and model terms</a><span>SimpsonEF by Gowthamaan Palani and Ganapathy Krishnamurthi. Research weights under CC BY-NC 4.0 and EchoNet-Dynamic terms.</span><span><a href="https://github.com/echonet/RV" rel=noreferrer>EchoNet-RV</a> · <a href="./LICENSE-RV.md">GPL v3</a> · Noncommercial research only</span>
 <span>PLAX by Gao et al. · A4C atria trained with CardiacUDC · <a href="https://github.com/kamia121/PocketEcho/tree/main/models">Model credits and limits</a></span></footer>
-<script src="./edges.js"></script><script src="./depth.js"></script><script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script><script src="./clip-review.js"></script></html>
+<dialog id=mmode aria-labelledby=mmodeTitle><div id=mmodeHead><b id=mmodeTitle>M-mode across a wall</b><button id=mmodeClose>Close</button></div>
+<canvas id=mmodeStill aria-label="Paused frame. Tap both sides of a wall."></canvas>
+<small id=mmodeNote role=status></small>
+<button class=primary id=mmodeRun disabled>Make M-mode</button>
+<canvas id=mmodeStrip hidden aria-label="Wall over time. Tap both borders in diastole and systole."></canvas>
+<div id=mmodeTools class=row hidden><button id=mmodeD aria-pressed=true>Diastole</button><button id=mmodeS aria-pressed=false>Systole</button></div>
+<output id=mmodeValue></output>
+<small>Best in short axis or parasternal long axis with the line square to the wall. In A4C the walls run along the beam and thickness is unreliable. Teaching only.</small></dialog>
+<script src="./edges.js"></script><script src="./depth.js"></script><script src="./motion.js"></script><script src="./chambers.js"></script><script src="./viewer.js"></script><script src="./app.js"></script><script src="./clip-review.js"></script><script src="./mmode.js"></script></html>

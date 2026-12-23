@@ -63,9 +63,40 @@ test('a beat whose EF depends on a small shift of the picture is flagged',async(
   let k=0
   const session={inputNames:['x'],run:async()=>({points:{data:Float32Array.from([...shape(18),...shape(15-(k++%2)*wobble)])}})}
   const r={T:50,beats:[{ed:3,es:17,ef:0}]}
-  await env.steadyPairs(r,new Uint8Array(50*12544),50,{beattracer:session},class{constructor(t,d,s){this.data=d;this.dims=s}},env.SimpsonEF)
+  const data=new Uint8Array(50*12544)
+  for(let t=0;t<50;t++)for(let y=22;y<82;y++)for(let x=0;x<112;x++)data[t*12544+y*112+x]=Math.abs(x-55)<17*Math.sin((y-21)/3/20*Math.PI/2)?30:170
+  await env.steadyPairs(r,data,50,{beattracer:session},class{constructor(t,d,s){this.data=d;this.dims=s}},env.SimpsonEF)
   env.assess(r,50)
   assert.equal(k,5);assert.equal(r.beats[0].flag,wobble>0)
   assert(wobble?r.beats[0].spread>10:r.beats[0].spread<.01)
  }
+})
+test('a beat traced through a one-sided shadow is left out of the EF',()=>{
+ const shape=[56,91];for(let i=1;i<=40;i++){const j=Math.min(i,41-i);shape.push(56+(i<=20?-1:1)*16*Math.sin(j*Math.PI/40),91-j*3)}
+ shape.push(56,31)
+ const image=haze=>{const a=new Uint8Array(12544)
+  for(let y=0;y<112;y++)for(let x=0;x<112;x++){
+   const w=16*Math.sin(Math.max(0,Math.min(20,(y-21)/3))*Math.PI/40)
+   a[y*112+x]=Math.abs(x-55)>=w?170:30
+   if(haze&&x>55)a[y*112+x]=30+Math.min(1,(x-56)/45)*90
+  }
+  return a}
+ assert(env.wallBalance(shape,image(false))>.8)
+ assert(env.wallBalance(shape,image(true))<.55)
+ assert.equal(env.wallBalance(shape,new Uint8Array(12544)),0)
+ const beat=(ef,balance)=>({ed:3,es:17,ef,balance,pointsED:shape,pointsES:shape})
+ const r=env.assess({beats:[beat(43,.3),beat(31,.4),beat(24,.8)]},50)
+ assert.equal(r.kept,24);assert.equal(r.ef,31)
+ assert.match(r.reason,/possible shadow/)
+ assert.equal(env.assess({beats:[beat(43,.3)]},50).kept,null)
+ const partial=shape.slice();partial[2*20]-=14
+ const only=env.assess({beats:[beat(43,.3),{...beat(25,.8),pointsED:partial}]},50)
+ assert.deepEqual([...only.beats[1].issues],['ED partial wall · unsafe base omitted'])
+ assert.equal(only.kept,25);assert.equal(only.grade,'red');assert.match(only.reason,/both walls clear but a partial base/)
+})
+test('EF groups follow the kept value and say when nothing can be trusted',()=>{
+ const src=code('app.js'),i=src.indexOf('function efGroup(')
+ const group=vm.runInNewContext(src.slice(i,src.indexOf('\n}\n',i)+3)+';efGroup')
+ assert.deepEqual([12,29.9,30,49.9,50,70].map(group),['Severe','Severe','Moderate','Moderate','Normal','Normal'])
+ for(const x of [null,undefined,NaN,-5,120])assert.equal(group(x),"Can't tell")
 })

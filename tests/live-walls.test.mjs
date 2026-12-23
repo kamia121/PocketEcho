@@ -53,7 +53,7 @@ test('hand movement of the picture is not read as wall movement',()=>{
  const moved=run(.5,.5,{shake:5})
  assert.ok(moved.every(x=>x!==null&&Math.abs(x)<3),moved.join())
 })
-test('a wall lost in haze is gray, never weak',()=>{
+test('a wall lost in haze is left out, never called weak',()=>{
  const values=run(3,5,{haze:true})
  assert.equal(values[3],null);assert.ok(values[2]>3)
  assert.equal(ctx.wallColor(null),vm.runInContext('wallColors.gray',ctx))

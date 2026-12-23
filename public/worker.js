@@ -253,6 +253,7 @@ function assess(r,frames){
   if(b.fallback)why.push('Fallback frames, no paired beat')
   if(b.es<=b.ed)why.push('Uncertain phase order')
   if(!Number.isFinite(b.ef)||b.ef<=0||b.ef>=100)why.push('EF outside expected bounds')
+  if(b.balance<shadowLimit)why.push('One wall is not clear, possible shadow')
   if(b.spread>10)why.push('EF changes with small shifts of the picture')
   b.drawable=[b.ed,b.es].every(i=>Number.isInteger(i)&&i>=0&&i<frames)&&
    [b.pointsED,b.pointsES].every(a=>a?.length===84&&a.every(Number.isFinite))
@@ -277,8 +278,10 @@ function assess(r,frames){
  const center=middle(passing.map(b=>b.ef))
  // A tracing that fails its own checks must not move the reported EF. Keep
  // r.ef as the raw median of every pair for the study and validation records.
- r.kept=center
- if(!passing.length)reasons.add('No beat passed the tracing checks · raw value only')
+ // With nothing passing, a beat short only of its basal end is still better
+ // evidence than one traced through a shadow.
+ r.kept=center??middle(r.beats.filter(b=>b.balance>=shadowLimit&&b.issues.every(x=>/partial wall/.test(x))).map(b=>b.ef))
+ if(!passing.length)reasons.add(r.kept===null?'No beat passed the tracing checks · raw value only':'No beat passed every check · EF from beats with both walls clear but a partial base')
  else if(passing.length<r.beats.length)reasons.add((r.beats.length-passing.length)+' failed beat'+(r.beats.length-passing.length===1?'':'s')+' left out of the EF')
  r.screened=passing.length>=2&&passing.length>r.beats.length/2&&
   Math.max(...passing.map(b=>b.ef))-Math.min(...passing.map(b=>b.ef))<=10?center:null
@@ -297,7 +300,28 @@ function assess(r,frames){
 // Retrace each beat with the picture nudged a few pixels each way. A border the
 // model can really see stays put. Keep the median outline and record how far the
 // five EFs differ, so a beat that depends on the exact crop can be left out.
+const shadowLimit=.55
 const nudges=[[0,0],[4,0],[-4,0],[0,4],[0,-4]]
+// A shadow or haze brightens gradually and has no sharp inner border, but the
+// tracer still draws one through it. Compare the steepest step along the apical
+// and mid levels of the two walls. A low ratio means one wall is not really seen.
+function wallBalance(p,image){
+ const sides=[0,1].map(side=>{
+  const steps=[]
+  for(let k=1;k<=13;k++){
+   const i=2*(side?41-k:k),o=82-i,dx=p[i]-p[o],dy=p[i+1]-p[o+1],n=Math.hypot(dx,dy)
+   const at=r=>{
+    const x=Math.round(p[i]-1+dx*r/n),y=Math.round(112-p[i+1]-dy*r/n)
+    return x>=0&&x<112&&y>=0&&y<112?image[y*112+x]:NaN
+   }
+   let best=0
+   for(let r=-3;r<=3;r++)best=Math.max(best,(at(r+1)+at(r+2)-at(r-1)-at(r-2))/2||0)
+   steps.push(best)
+  }
+  return middle(steps)
+ })
+ return Math.max(...sides)>0?Math.min(...sides)/Math.max(...sides):0
+}
 async function steadyPairs(r,data,T,models,Tensor,api){
  const off=config.beattracer_offsets,n=12544,session=models.beattracer
  for(const b of r.beats){
@@ -315,6 +339,7 @@ async function steadyPairs(r,data,T,models,Tensor,api){
   const ef=p=>100*(1-api.volume(api.chords(p,84))/api.volume(api.chords(p,0)))
   const efs=sets.map(ef),mid=sets[0].map((_,i)=>middle(sets.map(p=>p[i])))
   b.pointsED=mid.slice(0,84);b.pointsES=mid.slice(84)
+  b.balance=Math.min(...[[b.ed,b.pointsED],[b.es,b.pointsES]].map(([t,p])=>wallBalance(p,data.subarray(t*n,(t+1)*n))))
   b.ef=ef(mid);b.spread=efs.every(Number.isFinite)?Math.max(...efs)-Math.min(...efs):Infinity
  }
 }
