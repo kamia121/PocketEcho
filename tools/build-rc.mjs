@@ -35,7 +35,7 @@ export function buildCandidate(base,sw){
     ['Analyze EF','Trace LV'],
     ['<button class=primary id=analyze>Trace LV</button>','<div id=rcRun><button class=primary id=analyze>Trace LV</button><button id=phasesOpen hidden disabled>Compare phases</button></div><small id=rcQuality></small>'],
     ['<summary>Range <span','<summary>Choose interval <span'],
-    ['By default, quick scan uses the last 2 seconds for ventricles and 1.8 seconds for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV.','LV starts with the first four seconds or the available shorter loop. Move the selection to choose a different interval. Find steady range suggests a segment from motion and framing cues. Inspect it before tracing. RV uses up to two seconds and atria up to three.'],
+    ['By default, quick scan uses the last 4 seconds for LV, 2 for RV and 1.8 for atria. Long scan uses the first 4 seconds for LV, 3 for atria and 2 for RV.','LV starts with the first four seconds or the available shorter loop. Move the selection to choose a different interval. Find steady range suggests a segment from motion and framing cues. Inspect it before tracing. RV uses up to two seconds and atria up to three.'],
     ['<div id=efContent>','<div id=efContent inert>'],
     ['<section id=lab>','<section id=lab><div id=rcNotice>Teaching only · No patient data or clinical use</div>'],
     ['<script src="./app.js"></script>',text('rc/panels.html')+'<script src="./app.js"></script><script type="module" src="./rc.mjs"></script>']

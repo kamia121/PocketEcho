@@ -191,7 +191,7 @@ async function sendAssets(w,rv,special){
  else if(rv)parts[special+'.onnx']=rv
  w.postMessage({type:'boot',pack:parts,special},Object.values(parts).map(a=>a.buffer))
 }
-function job(data,progress,rv=null,special=rv?'rv':null,seriesLength){
+function job(data,progress,rv=null,special=rv?'rv':null,seriesLength,meta){
  if(terminateJob||worker)throw Error('Wait for the current analysis or stop Live EF.')
  return new Promise((resolve,reject)=>{
   const loc='./worker.js'
@@ -210,7 +210,7 @@ function job(data,progress,rv=null,special=rv?'rv':null,seriesLength){
     arm()
     if(d.type==='ready'){
      if(!data)return done(null,true)
-     task.postMessage({type:special||'recorded',data,T:data.length/12544,seriesLength})
+     task.postMessage({type:special||'recorded',data,T:data.length/12544,seriesLength,...meta})
     }else if(d.type==='progress')progress(d.stage,d.f,d.count,d.total)
     else if(d.result)done(null,d.result)
     else done(d.reason||d.message||'No model result returned.')
@@ -340,11 +340,45 @@ function lock(b){busy=b;$('chambers').inert=b;$('includePair').disabled=b||!$('i
  $('autoClean').disabled=b;$('segmentMap').inert=b;renderMap()
  $('quick').inert=b;$('screen').inert=b;$('manual').inert=b;tools()
 }
-document.getElementById('analyze').onclick=async()=>{
+// Read a few short bursts from the chosen interval at low resolution and let
+// the tracing model find the LV. Landscape and portrait use the same path.
+async function frameLV(start,T,check){
+ const scale=Math.min(1,448/Math.max(v.videoWidth,v.videoHeight))
+ const w=Math.round(v.videoWidth*scale),h=Math.round(v.videoHeight*scale)
+ const low=document.createElement('canvas');low.width=w;low.height=h
+ const g=low.getContext('2d',{willReadFrequently:true})
+ const slots=new Map(),stacks=[.15,.38,.62,.85].map(f=>{
+  const mid=Math.round(f*(T-1))
+  return Array.from({length:13},(_,j)=>{
+   const t=Math.max(0,Math.min(T-1,mid+4*(j-6)))
+   if(!slots.has(t))slots.set(t,slots.size)
+   return slots.get(t)
+  })
+ })
+ const data=new Uint8Array(slots.size*w*h)
+ let n=0
+ for(const [t,i] of [...slots].sort((a,b)=>a[0]-b[0])){
+  meterFor('state',null,'Finding the LV '+(++n)+' / '+slots.size)
+  await moveTo(start+t/50);check()
+  g.drawImage(v,0,0,w,h)
+  data.set(gray(g.getImageData(0,0,w,h).data),i*w*h)
+ }
+ const {box}=await job(data,()=>{},null,'frametracer',undefined,{w,h,stacks})
+ return box?{x:box.x/scale,y:box.y/scale,w:box.side/scale,h:box.side/scale}:null
+}
+// One retry on another part of a longer clip when the preset interval gives no
+// trustworthy beat. Never move an interval the user chose.
+function otherWindow(){
+ const saved=clipRanges.get('lv'),{start,length,duration}=scanRange('lv')
+ if(saved&&!saved.auto||longScans.has('lv')||duration-length<.5)return null
+ return {start:start>0?Math.max(0,start-length):Math.min(duration-length,length),length}
+}
+document.getElementById('analyze').onclick=async retry=>{
  if(busy||terminateJob||rvSaving)return
  if(stream||!v.src||!lv||!Number.isFinite(v.duration)||!v.videoWidth){$('state').textContent='Load a centered apical four-chamber clip and select LV first.';return}
  if(drawing||picking){$('light').textContent='Finish or cancel the crop before analysis.';return}
  v.pause();active='';resetAI();render()
+ let again=null
  const id=runId,t0=performance.now(),check=()=>{if(id!==runId)throw Error('Cancelled')}
  const status=s=>{check();$('state').textContent=s}
  lock(true)
@@ -357,11 +391,18 @@ document.getElementById('analyze').onclick=async()=>{
   const tmp=document.createElement('canvas');tmp.width=tmp.height=112
   const g=tmp.getContext('2d',{willReadFrequently:true})
   let z=zone()
-  const automatic=!region&&!quad&&v.videoHeight>v.videoWidth*1.2&&$('phoneCrop').checked
+  let automatic=!region&&!quad&&$('phoneCrop').checked?'LV framed automatically':''
   if(automatic){
-   await moveTo(start);check()
-   const {x,y,side}=readSector().box
-   z={x,y,w:side,h:side}
+   let found=null
+   try{found=await frameLV(start,T,check)}
+   catch(e){check();if(e.message==='Stopped')throw e}
+   check()
+   if(found)z=found
+   else if(v.videoHeight>v.videoWidth*1.2){
+    await moveTo(start);check()
+    const {x,y,side}=readSector().box
+    z={x,y,w:side,h:side};automatic='LV not located, sector crop used'
+   }else automatic='LV not located, full frame used'
   }
   const pipe=pipeline(z);pipe.start=start;pipe.previewBox=z;let hot=0
   for(let i=0;i<T;i++){
@@ -383,8 +424,9 @@ document.getElementById('analyze').onclick=async()=>{
   checkpoint('loading models');meterFor('state',20,'Loading models locally...')
   await new Promise(ok=>setTimeout(ok,30));check()
   const t1=performance.now()
-  const r=await job(buf,(...args)=>{check();inferMeter('state',...args)})
+  const r=await job(buf,(...args)=>{check();inferMeter('state',...args)},null,null,undefined,{steady:true})
   check()
+  if(retry!==true&&r.passed===0&&(again=otherWindow()))return
   if(display)display.ef=r.ef
   if(glare||pipe.missed()){
    r.grade='red';r.reason=(glare?'Possible glare. ':'')+(pipe.missed()?pipe.missed()+' frames could not be stabilized. ':'')+r.reason
@@ -392,8 +434,8 @@ document.getElementById('analyze').onclick=async()=>{
   checkpoint('drawing contours')
   meterFor('state',99,'Drawing contours...');analysis=pipe;keepTrace(r,glare,buf);
   if(!quad&&!glare&&!pipe.missed())measuredLV={r,k:pipe.plan.sq.k}
-  lightFor('agreement',r.grade,agreement(r)+(automatic?' · Auto crop':'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
-  const text=PocketDepth.efText(r)
+  lightFor('agreement',r.grade,agreement(r)+(automatic?' · '+automatic:'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
+  const text=PocketDepth.efText(Number.isFinite(r.kept)?{...r,ef:r.kept}:r)
   rawLV=text?{text,grade:r.grade}:null
   const included=new Set(text?r.beats.filter(b=>!b.flag):[])
   let edited=false
@@ -447,8 +489,17 @@ document.getElementById('analyze').onclick=async()=>{
   $('median').className=r.grade;$('report').hidden=false
   const first=r.first;$('beats').value=String(first);await review(first)
   check();meterFor('state',100,'Complete · '+T+' frames'+(cleaned?' · Auto denoise':'')+(r.skipped?' · '+r.skipped+' incomplete or ambiguous skipped':'')+' · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
- }catch(e){if(id===runId){meterFor('state',null,'');lightFor('state','red','No EF. '+e.message);$('report').hidden=true}}
- finally{if(id===runId){checkpoint('');lock(false)}}
+ }catch(e){if(id===runId){
+  if(retry!==true&&/^No complete beat/.test(e.message)&&(again=otherWindow()))return
+  meterFor('state',null,'');lightFor('state','red','No EF. '+e.message);$('report').hidden=true
+ }}
+ finally{
+  if(id===runId){checkpoint('');lock(false)}
+  if(again&&id===runId){
+   clipRanges.set('lv',again);rangeNotices.set('lv','Earlier part used');rangePaint=''
+   await $('analyze').onclick(true)
+  }
+ }
 }
 
 const $=id=>document.getElementById(id),v=$('v'),c=$('c'),ctx=c.getContext('2d'),bar=$('bar'),view=$('view')
@@ -530,7 +581,7 @@ function scanRange(kind=rangeKind()){
  const max=Math.min(duration,limit),min=Math.min(max,kind==='plax'?2:manual ? .1 : 1)
  const saved=clipRanges.get(kind)
  const length=saved?Math.min(max,Math.max(min,saved.length)):
-  Math.min(max,long||manual||kind==='plax'?max:kind==='atria'?1.8:2)
+  Math.min(max,long||manual||kind==='plax'||kind==='lv'?max:kind==='atria'?1.8:2)
  const start=saved?Math.max(0,Math.min(duration-length,saved.start)):
   long||manual||kind==='plax'?0:duration-length
  return {kind,duration,min,max,start,length,end:Math.min(duration,start+length),loop:saved?.loop,manual}

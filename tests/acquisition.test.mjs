@@ -146,7 +146,7 @@ test('phone camera hints share one row, leave all controls usable and stop outsi
    check(scanRange().start===3&&scanRange().length===4&&$('interval').textContent.includes('Auto'),'auto')
    check(scanRange('rv').length===2&&scanRange('atria').length===3&&scanRange('psax-manual').start===3,'separate ranges')
    $('rangeReset').click()
-   check(scanRange().start===8&&!$('interval').textContent.includes('Auto'),'original preset')
+   check(scanRange().start===6&&!$('interval').textContent.includes('Auto'),'original preset')
    release()
    check(!rangeSamples&&!pendingCapture&&!clipRanges.size,'clear samples')
   }`

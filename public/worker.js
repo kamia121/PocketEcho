@@ -253,6 +253,7 @@ function assess(r,frames){
   if(b.fallback)why.push('Fallback frames, no paired beat')
   if(b.es<=b.ed)why.push('Uncertain phase order')
   if(!Number.isFinite(b.ef)||b.ef<=0||b.ef>=100)why.push('EF outside expected bounds')
+  if(b.spread>10)why.push('EF changes with small shifts of the picture')
   b.drawable=[b.ed,b.es].every(i=>Number.isInteger(i)&&i>=0&&i<frames)&&
    [b.pointsED,b.pointsES].every(a=>a?.length===84&&a.every(Number.isFinite))
   b.traceDepth={ED:0,ES:0}
@@ -274,6 +275,11 @@ function assess(r,frames){
  const passing=r.beats.filter(b=>!b.flag)
  r.passed=passing.length
  const center=middle(passing.map(b=>b.ef))
+ // A tracing that fails its own checks must not move the reported EF. Keep
+ // r.ef as the raw median of every pair for the study and validation records.
+ r.kept=center
+ if(!passing.length)reasons.add('No beat passed the tracing checks · raw value only')
+ else if(passing.length<r.beats.length)reasons.add((r.beats.length-passing.length)+' failed beat'+(r.beats.length-passing.length===1?'':'s')+' left out of the EF')
  r.screened=passing.length>=2&&passing.length>r.beats.length/2&&
   Math.max(...passing.map(b=>b.ef))-Math.min(...passing.map(b=>b.ef))<=10?center:null
  const available=r.beats.filter(b=>b.drawable&&Number.isFinite(b.ef))
@@ -288,9 +294,35 @@ function assess(r,frames){
  r.reason=[...reasons,n+' estimate'+(n===1?'':'s'),...(n>1?['Range '+e[0].toFixed(1)+' to '+e[n-1].toFixed(1)+'% ('+span.toFixed(1)+' points)']:[])].join(' · ')
  return r
 }
-async function infer(data,T,models,Tensor,progress,api){
+// Retrace each beat with the picture nudged a few pixels each way. A border the
+// model can really see stays put. Keep the median outline and record how far the
+// five EFs differ, so a beat that depends on the exact crop can be left out.
+const nudges=[[0,0],[4,0],[-4,0],[0,4],[0,-4]]
+async function steadyPairs(r,data,T,models,Tensor,api){
+ const off=config.beattracer_offsets,n=12544,session=models.beattracer
+ for(const b of r.beats){
+  const sets=[]
+  for(const [dx,dy] of nudges){
+   const x=new Float32Array(2*off.length*n)
+   ;[b.ed,b.es].forEach((mid,phase)=>off.forEach((o,j)=>{
+    const from=Math.max(0,Math.min(T-1,mid+o))*n,to=(phase*off.length+j)*n
+    for(let y=Math.max(0,dy);y<Math.min(112,112+dy);y++)for(let u=Math.max(0,dx);u<Math.min(112,112+dx);u++)
+     x[to+y*112+u]=data[from+(y-dy)*112+u-dx]/255
+   }))
+   const p=(await session.run({[session.inputNames[0]]:new Tensor('float32',x,[1,2*off.length,112,112])})).points.data
+   sets.push(Array.from(p,(v,i)=>i%2?v+dy:v-dx))
+  }
+  const ef=p=>100*(1-api.volume(api.chords(p,84))/api.volume(api.chords(p,0)))
+  const efs=sets.map(ef),mid=sets[0].map((_,i)=>middle(sets.map(p=>p[i])))
+  b.pointsED=mid.slice(0,84);b.pointsES=mid.slice(84)
+  b.ef=ef(mid);b.spread=efs.every(Number.isFinite)?Math.max(...efs)-Math.min(...efs):Infinity
+ }
+}
+async function infer(data,T,models,Tensor,progress,api,steady=false){
  if(T<50||T>200||data.length!==T*112*112)throw Error('Use a 1 to 4 second A4C segment.')
- return assess(await api.analyse(data,T,models,Tensor,config,progress),T)
+ const r=await api.analyse(data,T,models,Tensor,config,progress)
+ if(steady)await steadyPairs(r,data,T,models,Tensor,api)
+ return assess(r,T)
 }
 if(typeof module!=='undefined')module.exports={square,assess,infer,config}
 // Map a rectified image back to four clockwise video coordinates.
@@ -392,6 +424,88 @@ function gray(px){
  return a
 }
 function agreement(r){return r.reason}
+
+// Find the LV before the EF crop. Trace a few moments through several views of
+// the whole picture, keep the location most traces agree on, then reframe so
+// the long axis fills a fixed share of the model input. Orientation, zoom and
+// position do not matter. Return null rather than guess without agreement.
+const lvShare=52
+function cropGray(data,w,h,index,box,out,at){
+ const base=index*w*h,k=box.side/112,n=Math.max(1,Math.min(3,Math.round(k)))
+ // Source pixels and weights along one axis. A negative entry is outside.
+ const line=(from,size)=>{
+  const low=new Int32Array(112*n).fill(-1),high=new Int32Array(112*n),part=new Float32Array(112*n)
+  for(let i=0;i<112*n;i++){
+   const u=from+(i+.5)/n*k-.5
+   if(u<-.5||u>size-.5)continue
+   low[i]=Math.min(size-1,Math.max(0,Math.floor(u)));high[i]=Math.min(size-1,low[i]+1)
+   part[i]=Math.min(1,Math.max(0,u-low[i]))
+  }
+  return {low,high,part}
+ }
+ const X=line(box.x,w),Y=line(box.y,h),xl=X.low,xh=X.high,xf=X.part,scale=1/(n*n*255)
+ for(let j=0;j<112*n;j++){
+  if(Y.low[j]<0)continue
+  const top=base+Y.low[j]*w,low=base+Y.high[j]*w,f=Y.part[j],row=at+((j/n)|0)*112
+  for(let i=0;i<112*n;i++){
+   if(xl[i]<0)continue
+   const a=data[top+xl[i]],b=data[low+xl[i]]
+   const l=a+(b-a)*f,c=data[top+xh[i]],r=c+(data[low+xh[i]]-c)*f
+   out[row+((i/n)|0)]+=(l+(r-l)*xf[i])*scale
+  }
+ }
+}
+function lvViews(w,h){
+ const long=Math.max(w,h),short=Math.min(w,h),boxes=[{x:(w-long)/2,y:(h-long)/2,side:long}]
+ const steps=long<short*1.1?[.5]:[0,.25,.5,.75,1]
+ for(const side of [short,short*.72])for(const f of steps){
+  const main=f*(long-side),across=(short-side)*(side===short?.5:w>h?.15:.5)
+  boxes.push(w>=h?{x:main,y:across,side}:{x:across,y:main,side})
+ }
+ return boxes
+}
+function lvPlace(p,box){
+ // One stray wall point must not discard a moment. Use the axis and the
+ // middle of the wall points, then rely on agreement between moments.
+ if(p.length!==84||!p.every(Number.isFinite))return null
+ const k=box.side/112,at=i=>[box.x+(p[2*i]-.5)*k,box.y+(112.5-p[2*i+1])*k]
+ const [ax,ay]=at(0),[bx,by]=at(41),axis=Math.hypot(ax-bx,ay-by)
+ // The supported view has the apex up. Reject sideways and tiny structures.
+ if(by-ay<axis*.6||axis<box.side*.12||axis>box.side)return null
+ let near=0
+ for(let i=1;i<41;i++){const [x,y]=at(i);if(Math.hypot(x-(ax+bx)/2,y-(ay+by)/2)<axis*.75)near++}
+ return near<32?null:{x:(ax+bx)/2,y:(ay+by)/2,axis}
+}
+const sameLV=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<.25*Math.min(a.axis,b.axis)&&Math.max(a.axis,b.axis)<1.35*Math.min(a.axis,b.axis)
+function agreeLV(places){
+ let best=[]
+ for(const a of places){const near=places.filter(b=>sameLV(a,b));if(near.length>best.length)best=near}
+ return best
+}
+async function locateLV({data,w,h,stacks},trace){
+ async function look(box,rows){
+  const x=new Float32Array(rows.length*13*12544)
+  rows.forEach((row,r)=>row.forEach((index,j)=>cropGray(data,w,h,index,box,x,(r*13+j)*12544)))
+  const points=await trace(x,rows.length),found=[]
+  for(let r=0;r<rows.length;r++){const a=lvPlace(Array.from(points.subarray(r*84,r*84+84)),box);if(a)found.push(a)}
+  return found
+ }
+ const frameFor=group=>{
+  const side=middle(group.map(a=>a.axis))*112/lvShare
+  return {x:middle(group.map(a=>a.x))-side/2,y:middle(group.map(a=>a.y))-side/2,side}
+ }
+ const places=[]
+ for(const box of lvViews(w,h))places.push(...await look(box,stacks))
+ let group=agreeLV(places)
+ if(group.length<3)return null
+ let box=frameFor(group)
+ for(let i=0;i<2;i++){
+  group=agreeLV(await look(box,stacks))
+  if(group.length<Math.ceil(stacks.length*.6))return null
+  box=frameFor(group)
+ }
+ return box
+}
 
 let pack
 
@@ -501,9 +615,14 @@ self.onmessage=async({data:d})=>{
    if(!Number.isFinite(estimate)||estimate<=0||estimate>=100)throw Error('Unusable PLAX output. Review the view and clip.')
    self.postMessage({result:{ef:estimate}});return
   }
+  if(d.type==='frametracer'){
+   const session=models.frametracer
+   const box=await locateLV(d,async(x,n)=>(await session.run({[session.inputNames[0]]:new ort.Tensor('float32',x,[n,13,112,112])})).points.data)
+   self.postMessage({result:{box}});return
+  }
   if(d.type==='rv'){self.postMessage({result:await segmentRV(data,d.T)});return}
   let r
-  try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF)}
+  try{r=await infer(data,d.type==='recorded'?d.T:150,models,ort.Tensor,(stage,f,count,total)=>self.postMessage({type:'progress',seq,stage,f,count,total}),SimpsonEF,d.steady===true)}
   catch(e){self.postMessage({seq,reason:e.message,incomplete:/^No complete beat/.test(e.message)});return}
   let low=255,high=0,moving=false
   for(let i=0;i<data.length;i+=5){
