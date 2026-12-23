@@ -15,7 +15,7 @@ if (identical(environment(), globalenv()) && !interactive()) {
   config <- initialize_output_dirs(build_analysis_config())
   read <- function(name) readr::read_csv(file.path(config$model_dir, name), show_col_types = FALSE)
   native <- read("native_clip_level.csv") |>
-    dplyr::mutate(grade = factor(grade, levels = c("green", "amber", "red", "none")))
+    dplyr::mutate(grade = factor(grade, levels = c("green", "yellow", "red", "none")))
   primary <- one_clip_per_patient(native, config$seed)
 
   fig1 <- (plot_scatter(primary, "app_ef", "ref_ef", "PocketEcho vs A4C reference") |

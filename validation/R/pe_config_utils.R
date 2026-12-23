@@ -53,5 +53,5 @@ initialize_output_dirs <- function(config) {
 #' @return Named character vector of hex colors.
 pe_palette <- function() {
   c(reference = "#2E86C1", app = "#E74C3C", neutral = "#4A4A4A",
-    green = "#1E8449", amber = "#D68910", red = "#C0392B")
+    green = "#1E8449", yellow = "#D68910", red = "#C0392B")
 }
