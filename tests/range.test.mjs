@@ -28,7 +28,7 @@ function fixture(duration=12){
  run(`load(new Blob([]));bar.max=v.duration;render()
   moveTo=async t=>{seeks.push(t);v.currentTime=t}
   rvBytes=atrialBytes=async()=>new Uint8Array(1)
-  readSector=()=>({box:{x:0,y:0,side:480}})
+  readSector=()=>({box:{x:0,y:0,side:480}});frameLV=async()=>null
   job=async data=>{samples.push(data.length);throw Error('stop after sampling')}`)
  function drag(id,x,dx){
   const e={target:nodes[id],pointerId:9,isPrimary:true,button:0,clientX:x+50}
@@ -41,7 +41,8 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b)
 
 test('move the range, trim both ends, fine tune with keys, reset and load a fresh clip',()=>{
  const {nodes:n,run,v,drag}=fixture()
- assert.equal(n.inTime.textContent,'10.00 s')
+ assert.equal(n.inTime.textContent,'8.00 s')
+ run("applyRange({start:10,length:2},'move')")
  drag('rangeBand',220,-98)
  close(run('scanRange().start'),5)
  close(run('scanRange().length'),2)
@@ -53,15 +54,16 @@ test('move the range, trim both ends, fine tune with keys, reset and load a fres
  close(v.currentTime,4.02)
  drag('rangeBand',100,-1000);close(v.currentTime,0)
  drag('rangeBand',80,1000);close(run('scanRange().end'),12)
- n.rangeReset.onclick();close(v.currentTime,10);assert.ok(n.rangeReset.disabled)
+ n.rangeReset.onclick();close(v.currentTime,8);assert.ok(n.rangeReset.disabled)
  drag('rangeTrack',120,0)
- close(run('scanRange().start'),5)
+ close(run('scanRange().start'),4)
  run('load(new Blob([]))')
  assert.equal(run('clipRanges.size'),0)
- assert.equal(n.inTime.textContent,'10.00 s')
+ assert.equal(n.inTime.textContent,'8.00 s')
 })
 test('loop without contours, loop to the very end, and override a shorter LV pair',()=>{
  const {nodes:n,run,v,drag}=fixture()
+ run("applyRange({start:10,length:2},'move')")
  drag('rangeBand',220,-98)
  n.rangeLoop.onclick()
  assert.equal(v.paused,false);assert.equal(v.loop,false)
@@ -76,7 +78,7 @@ test('loop without contours, loop to the very end, and override a shorter LV pai
  v.currentTime=9;run('checkLoop()');close(v.currentTime,9)
  n.rangeReset.onclick();n.rangeLoop.onclick()
  v.currentTime=12;v.paused=true;v.onended()
- close(v.currentTime,10);assert.equal(v.paused,false)
+ close(v.currentTime,8);assert.equal(v.paused,false)
 })
 test('analysis samples use absolute times inside the marked interval for each model',async()=>{
  for(const [kind,button,fps] of [['lv','analyze',50],['rv','rvRun',12],['atria','autoRun',24],['plax','autoRun',15]]){
@@ -97,7 +99,7 @@ test('analysis samples use absolute times inside the marked interval for each mo
 })
 test('preserve default analysis windows and clamp long selections to model budgets',()=>{
  const {run,nodes:n,drag}=fixture(90)
- for(const [kind,from,max] of [['lv',88,4],['atria',88.2,3],['rv',88,2],['plax',0,64/15]]){
+ for(const [kind,from,max] of [['lv',86,4],['atria',88.2,3],['rv',88,2],['plax',0,64/15]]){
   close(run("scanRange('"+kind+"').start"),from)
   close(run("scanRange('"+kind+"').max"),max)
  }
@@ -109,8 +111,23 @@ test('preserve default analysis windows and clamp long selections to model budge
  run('lock(false);v.duration=.7;render()')
  close(run('scanRange().end'),.7)
 })
+test('an untrustworthy preset interval is retried once on another part, never a chosen one',async()=>{
+ const {run}=fixture()
+ const other=()=>JSON.parse(JSON.stringify(run('otherWindow()')))
+ assert.deepEqual(other(),{start:4,length:4})
+ run("applyRange({start:5,length:2},'move')")
+ assert.equal(other(),null)
+ run("clipRanges.set('lv',{start:0,length:4,auto:true})")
+ assert.deepEqual(other(),{start:4,length:4})
+ run('clipRanges.clear();v.duration=4.2')
+ assert.equal(other(),null)
+ run(`v.duration=12;calls=[];job=async()=>{calls.push(scanRange('lv').start);throw Error('No complete beat. Select a longer interval.')}`)
+ await run('$("analyze").onclick()')
+ assert.deepEqual(JSON.parse(run('JSON.stringify(calls)')),[8,4])
+})
 test('discard obsolete scan output but preserve edited outlines and other chambers',()=>{
  const {run,nodes:n,drag}=fixture()
+ run("applyRange({start:10,length:2},'move')")
  run("lvPair={median:45,grade:'red'};study.rv.ed={points:[]}")
  drag('rangeBand',200,-60)
  assert.equal(run('lvPair'),null)
@@ -127,6 +144,7 @@ test('discard obsolete scan output but preserve edited outlines and other chambe
 
 test('long clips support precise trimming and independent presets',()=>{
  const {nodes:n,run,drag}=fixture(120)
+ run("applyRange({start:118,length:2},'move')")
  drag('rangeStart',196,-10)
  close(run('scanRange().length'),2.5)
  drag('rangeBand',220,-196)
@@ -185,7 +203,7 @@ test('touch controls have separate 44 px targets at phone and desktop widths',as
    target.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:7,button:0,isPrimary:true,
     clientX:x-(type==='pointerdown'?0:60),clientY:y,bubbles:true}))
   }
-  if(scanRange().start>=118||Math.abs(scanRange().length-2)>1e-6)failures.push([width,'touch drag'])
+  if(scanRange().start>=116||Math.abs(scanRange().length-4)>1e-6)failures.push([width,'touch drag'])
   check(width)
   applyRange({start:0,length:2,loop:true},'move')
   check(width)
