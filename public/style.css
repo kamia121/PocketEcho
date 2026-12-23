@@ -351,7 +351,17 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #traceBadge:has(.red),#wideSummary:has(.red),#liveReadout.warning{border:1px solid #ee5e6b;background:#320f1bef}
 #wideSummary .green,#traceBadge .green{color:#72efad!important}
 #wideSummary .yellow,#traceBadge .yellow{color:#ffdc68!important}
+#wallKey{position:absolute;z-index:2;right:8px;bottom:10px;width:146px;pointer-events:none;background:#081e2bf2;color:white;padding:6px 9px;border-radius:10px;font-size:11px;line-height:1.35}
+#wallKey[hidden]{display:none}
+#wallKey b{display:block;font-weight:650}
+#wallKey i{display:block;height:6px;margin:3px 0 2px;border-radius:3px;background:linear-gradient(90deg,#ff7a3d,#ffde6b,#3ee2ff)}
+#wallKey>span{display:flex;justify-content:space-between}
+#wallKey small{display:block;white-space:nowrap;font-size:11px;color:white}
+#wallKey em{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 0}
+#wallKey .out{background:#ff5fd2}
+#wallKey .gray{background:#9fb0b8;margin-left:6px}
 #waitingBadge{top:auto;bottom:10px;font-size:13px;min-height:52px;max-width:80%}
+#screen:has(#wallKey:not([hidden])) :is(#waitingBadge,#liveReadout){max-width:calc(100% - 172px)}
 #wallStatus,#borderStatus,#viewInfo,#segmentHeading{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px;line-height:20px}
 #wideVolume,#wideArea,#segmentValues span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #wideVolume:empty,#wideArea:empty,#wideOther:empty{display:none}

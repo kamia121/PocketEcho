@@ -114,6 +114,10 @@ In full-screen recorded playback, the area change is relative to the identified 
 
 Tap **Camera**, center the entire A4C sector and tap **Live wall**. A separate worker loads only FrameTracer. Once about 350 ms of moving video is available, it uses a rolling history (six past samples at 80 ms intervals and the current sample). Future positions are padded with the latest frame, as at a recorded clip boundary. This may increase errors during rapid changes. No recording or EF calculation is required. Stop wall returns to the camera. Live EF and recording are separate modes.
 
+Live wall first watches about two seconds of the whole picture to find the LV, in landscape or portrait, and frames it for the tracer. It searches again after three seconds without a border. If the LV is not located, it uses the full frame, or the detected sector in portrait.
+
+Six segments are then colored by inward movement between the largest and smallest cavity of the last 2.5 seconds, as a percentage of LV length on one fixed scale from 0 to 10. A globally weak LV therefore shows little movement in every segment. Movement of the whole picture is estimated from the image outside the LV and removed. Gray dashes mean that the wall is not clear enough to measure, not that it is still. A separate color marks outward movement, only when both mid walls are clear. The scale has no normal cutoff. This is border displacement, not thickening or strain, and no RWMA is diagnosed. Apical values are the least stable. Tilt, zoom and swinging of the heart are not corrected. The clarity limits were set on one clip and need testing on others.
+
 The overlay shows the exact submitted frame with a short delay. The reported time is from sampling to drawing, excluding the camera's own delay. Only one request can be in flight. Results older than 400 ms are rejected and displayed frames expire after 450 ms. Amber means a partial contour. Glare, a scene change, stale frames or weak image support can suppress the preview. The checks cannot verify view or anatomy. Stop and restart after reframing a portrait view to reset its automatic crop.
 
 ## Review the LV border

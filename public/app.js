@@ -1444,6 +1444,7 @@ function tools(){
  $('bar').value=clip?v.currentTime:0
 }
 function clearLiveReadout(){
+ $('wallKey').hidden=true
  $('areaMeter').hidden=true
  $('waitingBadge').hidden=!worker
  $('waitingBadge').textContent=borderLive?'Finding the wall…':'Waiting for a fresh EF window…'
@@ -1517,27 +1518,44 @@ function previewContour(p,depth,image,z,w,h,prev){
  }
  if(Math.min(...evidence)<1||evidence[0]+evidence[1]<4)return null
  const weak=Math.min(...evidence)<3
- return {path,ends,landmarks,weak,partial:weak||Math.min(...ends)<17||depth===19}
+ return {path,ends,landmarks,weak,partial:weak||Math.min(...ends)<17||depth<20}
 }
 let borderLive=false
+// Thirteen frames 80 ms apart around each of three moments, as FrameTracer reads
+// them. Same search as recorded clips, so landscape and portrait both work.
+const scoutFrames=26
+function scoutStacks(n){
+ return [.25,.5,.75].map(f=>Array.from({length:13},(_,j)=>Math.max(0,Math.min(n-1,Math.round(f*(n-1))+j-6))))
+}
+// With the LV framed, only glare over the cavity matters. High gain saturates
+// the septum, base and near field, which must not read as a reflection.
+function coreGlare(px){
+ const core=new Uint8ClampedArray(px)
+ for(let i=0;i<12544;i++){const x=i%112,y=(i-x)/112;if(x<40||x>=72||y<32||y>=72)core.fill(0,4*i,4*i+3)}
+ return hotspots(core)
+}
 function beginBorder(){
  if(terminateJob||rvSaving){$('msg').textContent='Wait for model verification.';return}
  const w=worker=new Worker('./worker.js')
  borderLive=true
- const cavity=liveCavity(),readout=areaReadout()
+ const cavity=liveCavity(),readout=areaReadout(),walls=liveWalls()
  const canvas=$('liveView'),status=$('borderStatus')
  const tmp=document.createElement('canvas'),source=document.createElement('canvas')
  tmp.width=tmp.height=112
  const input=tmp.getContext('2d',{willReadFrequently:true}),capture=source.getContext('2d')
+ const finder=document.createElement('canvas'),look=finder.getContext('2d',{willReadFrequently:true})
  const g=canvas.getContext('2d')
  let ready=false,job=null,history=[],stamp=-1,seq=0,prior=null,shown=-Infinity
  let z,W,H,next=0,frozen=0,recheck=0,lastNotice='',limitedUntil=0
+ let framed=false,scout=null,finding=0,seen=0
  function clear(reason){
   cavity.reset();readout.reset();clearLiveReadout();lastNotice='';limitedUntil=0
   canvas.hidden=true;prior=null;status.textContent=reason;liveRegion(null);layoutViewer()
  }
  function reset(reason){
-  history=[];seq++;frozen=0;z=null;fps=0;clear(reason)
+  // Keep a located LV through a brief interruption. It is searched for again
+  // when nothing has been traced for three seconds.
+  history=[];seq++;frozen=0;if(!framed)z=null;fps=0;walls.reset();clear(reason)
  }
  $('msg').textContent='';spots=[];$('light').textContent='';render()
  clear('Loading the A4C wall model on this device...')
@@ -1546,6 +1564,18 @@ function beginBorder(){
   if(worker!==w)return
   if(d.type==='error'){liveFailure(d.message);return}
   if(d.type==='ready'){ready=true;clear('Center the A4C view. Hold steady.');return}
+  if(d.result&&finding){
+   finding=0;scout=null;seen=performance.now()
+   if(W!==v.videoWidth||H!==v.videoHeight)return
+   const {box}=d.result,k=Math.max(W,H)/Math.min(448,Math.max(W,H))
+   framed=!!box
+   if(box)z={x:box.x*k,y:box.y*k,w:box.side*k,h:box.side*k}
+   else{
+    z={x:0,y:0,w:W,h:H}
+    if(H>1.2*W){const {x,y,side}=readSector().box;z={x,y,w:side,h:side}}
+   }
+   reset(framed?'LV found. Hold steady.':'LV not located. Center the A4C view.');return
+  }
   if(d.type!=='border'||!job)return
   const current=job;job=null
   const now=performance.now(),lag=now-current.t
@@ -1570,16 +1600,21 @@ function beginBorder(){
   // newer heartbeat. Only one source snapshot can be in flight.
   g.drawImage(source,0,0)
   const s=source.width/W
-  g.beginPath()
-  for(const [x,y] of result.path)g.lineTo(x*s,y*source.height/H)
+  const moved=walls.add(d.points,result.ends,current.a,current.t)
   g.lineJoin=g.lineCap='round'
   if(result.partial)limitedUntil=now+600
   const limited=now<limitedUntil
-  g.setLineDash(result.weak?[5,4]:[])
-  g.strokeStyle=limited?'#ffca75':'#50ffcf'
-  g.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)/175);g.stroke()
-  g.setLineDash([])
-  const change=cavity.add(result,current.t)
+  if(moved)drawWalls(g,result,moved,s,source.height/H,Math.max(4,Math.min(canvas.width,canvas.height)/85))
+  else{
+   g.beginPath()
+   for(const [x,y] of result.path)g.lineTo(x*s,y*source.height/H)
+   g.setLineDash(result.weak?[5,4]:[])
+   g.strokeStyle=limited?'#ffca75':'#50ffcf'
+   g.lineWidth=Math.max(2,Math.min(canvas.width,canvas.height)/175);g.stroke()
+   g.setLineDash([])
+  }
+  // No area number while a mid wall is unclear. It would measure the haze.
+  const area=cavity.add(result,current.t),change=framed&&!(moved&&moved[2]!==null&&moved[3]!==null)?null:area
   drawBase(g,result,change?.base,s,source.height/H,Math.max(1.5,canvas.width/280))
   if(change){
    $('liveReadout').className=limited?'area warning':'area'
@@ -1594,8 +1629,9 @@ function beginBorder(){
    readout.reset();clearLiveReadout()
    $('waitingBadge').textContent=limited?'Low confidence · Check wall':'Tracking wall…'
   }
+  $('wallKey').hidden=!moved
   canvas.hidden=false
-  shown=current.t;liveRegion(result.path)
+  shown=seen=current.t;liveRegion(result.path)
   const message=limited?'Low confidence · Check both walls':'Tracking LV wall · Teaching only'
   if(lastNotice!==message){status.textContent=message;lastNotice=message}
   layoutViewer()
@@ -1604,20 +1640,32 @@ function beginBorder(){
   if(worker!==w||!ready)return
   const now=performance.now()
   if(!canvas.hidden&&now-shown>450)clear('Waiting for a fresh frame...')
+  if(finding){if(now-finding>30000)liveFailure('Wall preview timed out.');return}
   if(job&&now-job.t>4000){liveFailure('Wall preview timed out.');return}
   if(now<recheck||document.hidden||v.readyState<2||!v.videoWidth||!v.videoHeight||v.currentTime===stamp)return
   stamp=v.currentTime
   if(history.length&&(now-history.at(-1).t>220||W!==v.videoWidth||H!==v.videoHeight))reset('Camera changed. Hold still.')
   W=v.videoWidth;H=v.videoHeight
+  if(z&&now-seen>3000&&!job){z=null;framed=false}
   if(!z){
-   z={x:0,y:0,w:W,h:H}
-   if(H>1.2*W){
-    const {x,y,side}=readSector().box
-    z={x,y,w:side,h:side}
+   const scale=Math.min(1,448/Math.max(W,H)),sw=Math.round(W*scale),sh=Math.round(H*scale)
+   if(!scout||scout.w!==sw||scout.h!==sh){
+    scout={w:sw,h:sh,n:0,at:-Infinity,data:new Uint8Array(scoutFrames*sw*sh)}
+    clear('Finding the LV. Hold steady...')
    }
+   if(now-scout.at<75)return
+   if(now-scout.at>400)scout.n=0
+   scout.at=now
+   finder.width=sw;finder.height=sh
+   look.drawImage(v,0,0,sw,sh)
+   scout.data.set(gray(look.getImageData(0,0,sw,sh).data),scout.n++*sw*sh)
+   if(scout.n<scoutFrames)return
+   finding=now
+   w.postMessage({type:'frametracer',data:scout.data,w:sw,h:sh,stacks:scoutStacks(scoutFrames)},[scout.data.buffer])
+   return
   }
   const px=frame(input,z),a=gray(px)
-  if(hotspots(px).length){recheck=now+250;reset('Glare detected. Reposition the camera.');return}
+  if((framed?coreGlare(px):hotspots(px)).length){recheck=now+250;reset('Glare detected. Reposition the camera.');return}
   let lo=255,hi=0,change=0
   const prev=history.at(-1)?.a
   for(let i=0;i<a.length;i+=4){
@@ -1639,7 +1687,7 @@ function beginBorder(){
   capture.drawImage(v,0,0,source.width,source.height)
   const data=previewStack(history)
   job={seq:++seq,t:now,a};next=now+65
-  w.postMessage({type:'border',data,seq},[data.buffer])
+  w.postMessage({type:'border',data,seq,framed},[data.buffer])
  }
  sendAssets(w,null,'frametracer').catch(e=>{if(worker===w)liveFailure(e.message)})
  loopTick=setInterval(()=>{try{collect()}catch{if(worker===w)liveFailure('Camera frame unavailable.')}},25)

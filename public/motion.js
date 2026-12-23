@@ -484,6 +484,141 @@ function liveCavity(){
  }
  return {add,reset}
 }
+// Live A4C walls. Compare each segment at the largest and smallest cavity of
+// the last 2.5 seconds, on one fixed scale, so a globally weak LV shows little
+// movement everywhere. Not a wall motion score and no normal cutoff.
+const wallBands=[[1,7],[8,13],[14,17]]
+// Steepest dark-to-bright step across the border, per segment. Haze brightens
+// gradually, so a trace that follows it scores far below a wall in clear view.
+function wallEdge(p,image){
+ return a4Names.map((_,s)=>{
+  const [from,to]=wallBands[s>>1],steps=[]
+  for(let k=from;k<=to;k++){
+   const i=2*(s%2?41-k:k),o=82-i
+   const dx=p[i]-p[o],dy=p[i+1]-p[o+1],n=Math.hypot(dx,dy)
+   const at=r=>{
+    const x=Math.round(p[i]-1+dx*r/n),y=Math.round(112-p[i+1]-dy*r/n)
+    return x>=0&&x<112&&y>=0&&y<112?image[y*112+x]:NaN
+   }
+   let best=0
+   for(let r=-3;r<=3;r++){
+    const step=(at(r+1)+at(r+2)-at(r-1)-at(r-2))/2
+    if(step>best)best=step
+   }
+   steps.push(best)
+  }
+  return motionMedian(steps)
+ })
+}
+// Hand movement shifts the whole picture. Follow it from the sector edges, labels
+// and far tissue, leaving out the LV, so it is not read as wall movement.
+function pictureShift(ref,image,from=[0,0]){
+ let [u,v]=from
+ for(let n=0;n<8;n++){
+  let a=0,b=0,c=0,e=0,f=0
+  for(let y=6;y<106;y+=2)for(let x=6;x<106;x+=2){
+   if(x>26&&x<88&&y>20&&y<92)continue
+   const X=x+u,Y=y+v,i=Math.floor(X),j=Math.floor(Y)
+   if(i<1||j<1||i>109||j>109)continue
+   const k=112*j+i,fx=X-i,fy=Y-j
+   const at=m=>(1-fy)*((1-fx)*image[m]+fx*image[m+1])+fy*((1-fx)*image[m+112]+fx*image[m+113])
+   const gx=(at(k+1)-at(k-1))/2,gy=(at(k+112)-at(k-112))/2,d=ref[112*y+x]-at(k)
+   const w=1/(1+Math.abs(d)/20)
+   a+=w*gx*gx;b+=w*gx*gy;c+=w*gy*gy;e+=w*gx*d;f+=w*gy*d
+  }
+  const det=a*c-b*b
+  if(!(det>1e4)||det<.02*a*c)return null
+  const du=(c*e-b*f)/det,dv=(a*f-b*e)/det
+  u+=du;v+=dv
+  if(Math.hypot(u-from[0],v-from[1])>8)return null
+  if(Math.hypot(du,dv)<.03)break
+ }
+ return [u,v]
+}
+function wallMovement(samples){
+ const none=Array(6).fill(null),n=samples.length
+ if(n<8||samples[n-1].t-samples[0].t<900)return none
+ // One fixed axis for the whole window. An axis that follows each frame splits
+ // the movement of one wall between both and hides a regional difference.
+ const mid=i=>motionMedian(samples.map(s=>s.points[i]))
+ const ax=mid(0),ay=mid(1),dx=mid(82)-ax,dy=mid(83)-ay,L=Math.hypot(dx,dy)
+ if(!(L>=10)||dy>=0)return none
+ const depth=(s,i,k)=>{
+  if(k>s.ends[i%2])return null
+  const j=2*(i%2?41-k:k)
+  return 100*((s.points[j+1]-ay)*dx-(s.points[j]-ax)*dy)*(i%2?1:-1)/(L*L)
+ }
+ const rows=a4Names.map((_,i)=>{
+  const [from,to]=wallBands[i>>1],levels=[]
+  for(let k=from;k<=to;k++)if(samples.filter(s=>s.ends[i%2]>=k).length>=.7*n)levels.push(k)
+  if(levels.length<3)return null
+  return samples.map(s=>s.ends[i%2]>=levels.at(-1)?motionMedian(levels.map(k=>depth(s,i,k))):null)
+ })
+ // Time every wall by the whole cavity. Picking each wall's own extremes would
+ // turn tracing noise into movement and hide a wall that moves outward.
+ const size=samples.map(s=>{
+  let sum=0
+  for(let i=0;i<4;i++)for(let k=i<2?3:8;k<=(i<2?7:12);k++)sum+=depth(s,i,k)
+  return sum
+ })
+ const near=(row,j,span)=>motionMedian(samples.flatMap((s,k)=>Math.abs(s.t-samples[j].t)<=span&&row[k]!==null?[row[k]]:[]))
+ const smooth=samples.map((_,j)=>near(size,j,110))
+ let ed=-1,es=-1
+ smooth.forEach((x,j)=>{if(x>(smooth[ed]??-Infinity))ed=j;if(x<(smooth[es]??Infinity))es=j})
+ if(ed<0||es<0||Math.abs(samples[ed].t-samples[es].t)<120)return none
+ // The wall must be in view at both ends of the movement, not only on average.
+ const edge=a4Names.map((_,i)=>{const row=samples.map(s=>s.edge[i]);return Math.min(near(row,ed,250),near(row,es,250))})
+ const clear=Math.max(12,.6*Math.max(...edge))
+ return rows.map((row,i)=>{
+  if(!row||edge[i]<clear)return null
+  const a=near(row,ed,110),b=near(row,es,110)
+  if(!Number.isFinite(a)||!Number.isFinite(b))return null
+  // Haze over one wall also shifts the timing. Without both mid walls in view,
+  // outward cannot be told from mistimed, so call it no inward movement.
+  return Math.min(edge[2],edge[3])<clear?Math.max(0,a-b):a-b
+ })
+}
+function liveWalls(){
+ let samples=[],recent=[],shown=null,at=-Infinity,key=null,offset=[0,0]
+ function reset(){samples=[];recent=[];shown=null;at=-Infinity;key=null;offset=[0,0]}
+ function add(p,ends,image,t){
+  const last=samples.at(-1)
+  if(last&&(t<=last.t||t-last.t>700))reset()
+  const moved=key?pictureShift(key,image,offset):[0,0]
+  // A tilt, zoom or large jump cannot be corrected. Start over.
+  if(!moved){reset();return null}
+  key||=image;offset=moved
+  samples=samples.filter(s=>t-s.t<=2500)
+  samples.push({t,ends,points:Array.from(p,(v,i)=>i%2?v+moved[1]:v-moved[0]),edge:wallEdge(p,image)})
+  if(t-at>=500){
+   recent=[...recent,wallMovement(samples)].slice(-3);at=t
+   // One odd half second must not flash a wall as moving outward.
+   shown=recent.at(-1).map((x,i)=>x===null?null:motionMedian(recent.map(r=>r[i]).filter(Number.isFinite)))
+  }
+  return shown
+ }
+ return {add,reset}
+}
+// Percent of LV length. Gray means not seen well enough, never "not moving".
+const wallColors={gray:'#9fb0b8',out:'#ff5fd2',scale:[[0,[255,122,61]],[5,[255,222,107]],[10,[62,226,255]]]}
+function wallColor(x){
+ if(x===null||!Number.isFinite(x))return wallColors.gray
+ if(x<-2)return wallColors.out
+ const stops=wallColors.scale,v=Math.max(0,Math.min(10,x)),j=v<5?0:1
+ const [a,p]=stops[j],[b,q]=stops[j+1],f=(v-a)/(b-a)
+ return 'rgb('+p.map((c,i)=>Math.round(c+(q[i]-c)*f)).join(',')+')'
+}
+function drawWalls(g,result,values,sx,sy,width){
+ apicalPieces(result.path,result.ends).forEach((piece,i)=>{
+  if(!piece)return
+  g.setLineDash(values[i]===null?[2*width,2*width]:[])
+  g.strokeStyle=wallColor(values[i]);g.lineWidth=width
+  g.beginPath()
+  for(const [x,y] of piece)g.lineTo(x*sx,y*sy)
+  g.stroke()
+ })
+ g.setLineDash([])
+}
 function motionForSample(scan,j){
  const matches=m=>m&&j>=m.ed&&j<=m.es
  if(matches(scan.motion))return scan.motion
