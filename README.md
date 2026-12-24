@@ -98,9 +98,11 @@ The original raw EF can still be shown in red for teaching. A clipped arc is nev
 
 The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 shows the raw EF percentage even when checks fail. **Unreliable** flags a value for teaching review. This does not relax the checks for stroke volume. Blank, frozen or unusable inputs with no valid result remain unavailable. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.
 
-The result starts with a teaching group: **Severe** below 30%, **Moderate** from 30 to 49% and **Normal** from 50%. **Can't tell** means that no beat could be trusted, and the raw number stays beside it. The groups do not remove the error of the number, so a value near a cutoff can fall in the wrong group.
+The result starts with a teaching group: **Severe** below 30%, **Moderate** from 30 to 49% and **Normal** from 50%. **Can't tell** means that no beat could be trusted, and the raw number stays beside it. Weak hearts tend to read too high, so 30 to 39% adds **Could be severe** and 50 to 54% adds **Could be reduced**.
 
-A shadow or haze can hide one wall, and the tracer still draws a border through it. That makes the cavity look smaller at end-systole and the EF too high. Each beat compares how sharply the two walls stand out at both phases. A beat is left out when one wall is less than 55% as sharp as the other. This limit was set on one clip.
+In an internal check on 283 MIMIC patients, 30 and 50 found 32 of 63 hearts with an EF below 50% and kept 207 of 220 normal hearts as Normal. Those patients had been used before in development, and the clips came straight from the scanner, not from a phone. The two prompts were not tested as a rule of their own.
+
+A shadow or haze can still hide one wall, and the tracer draws a border through it. That makes the EF too high. Comparing the sharpness of the two walls did not find these beats reliably, so check both walls by eye.
 
 ## Anatomical M-mode
 

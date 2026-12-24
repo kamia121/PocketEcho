@@ -310,6 +310,11 @@ function efGroup(ef){
  if(!Number.isFinite(ef)||ef<=0||ef>=100)return 'Can\'t tell'
  return ef<30?'Severe':ef<50?'Moderate':'Normal'
 }
+// Weak hearts tend to read too high, so the lower part of each milder group
+// carries a prompt to look again. The groups themselves stay at 30 and 50.
+function efPrompt(ef){
+ return ef>=30&&ef<40?'Could be severe':ef>=50&&ef<55?'Could be reduced':''
+}
 function resetAI(){window.clipReview?.clearCurrent();rawLV=null;measuredLV=null;lvPair=null;$('includePair').onclick=null;$('selection').textContent='';$('pairNote').textContent='';terminateJob?.();clearCompare();checkpoint('');$('state').className='';$('median').textContent='';meterFor('state',null,'');analysis=null;clearTrack();$('trackinfo').textContent=''
  runId++
  $('report').hidden=true;$('beats').disabled=false;$('beats').onchange=null;$('beats').replaceChildren()
@@ -442,7 +447,7 @@ document.getElementById('analyze').onclick=async retry=>{
   if(!quad&&!glare&&!pipe.missed())measuredLV={r,k:pipe.plan.sq.k}
   lightFor('agreement',r.grade,agreement(r)+(automatic?' · '+automatic:'')+' · '+pipe.describe()+' · Original frames shown');const t2=performance.now()
   const text=PocketDepth.efText(Number.isFinite(r.kept)?{...r,ef:r.kept}:r)
-  rawLV=text?{text:efGroup(r.kept)+' · '+text,grade:r.grade}:null
+  rawLV=text?{text:efGroup(r.kept)+' · '+text,prompt:efPrompt(r.kept),grade:r.grade}:null
   const included=new Set(text?r.beats.filter(b=>!b.flag):[])
   let edited=false
   function summary(){
@@ -491,7 +496,7 @@ document.getElementById('analyze').onclick=async retry=>{
   }
   r.beats.forEach((b,i)=>$('beats').appendChild(new Option('Pair '+(i+1)+' / '+((Number.isFinite(b.ef)?b.ef.toFixed(1)+'%':'No EF')+(b.flag?' / Check':' '))+' / '+(start+b.ed/50).toFixed(2)+' to '+(start+b.es/50).toFixed(2)+' s',i)))
   $('beats').onchange=()=>review(+$('beats').value).catch(e=>{if(id===runId){$('report').hidden=true;status(e.message)}})
-  $('median').textContent=rawLV?.text||'EF unavailable'
+  $('median').textContent=rawLV?[rawLV.text,rawLV.prompt].filter(Boolean).join(' · '):'EF unavailable'
   $('median').className=r.grade;$('report').hidden=false
   const first=r.first;$('beats').value=String(first);await review(first)
   check();meterFor('state',100,'Complete · '+T+' frames'+(cleaned?' · Auto denoise':'')+(r.skipped?' · '+r.skipped+' incomplete or ambiguous skipped':'')+' · inference '+((t2-t1)/1000).toFixed(1)+' s · total '+((performance.now()-t0)/1000).toFixed(1)+' s')
@@ -965,7 +970,7 @@ function syncMeasurements(){
  ef.textContent=plane==='plax'?$('plaxValue').textContent:manual?'EF '+manual:auto?rawLV.text:''
  ef.className=grade
  $('wideGrade').className=grade
- $('wideGrade').textContent=manual?'Manual':label[grade]||''
+ $('wideGrade').textContent=manual?'Manual':[label[grade],auto&&rawLV.prompt].filter(Boolean).join(' · ')
  const other=[]
  if(a4||plane==='psax')for(const name of modes){
   if($(name).hidden||name==='lv'&&a4)continue
@@ -1976,7 +1981,7 @@ function render(){
  $('traceEF').textContent=!show?'':manual?'EF '+manual:rawLV?.text||''
  $('traceEF').className=grade
  $('traceGrade').className=grade
- $('traceGrade').textContent=manual?'Manual':({red:'Unreliable',yellow:'Limited',green:'Consistent'})[grade]||''
+ $('traceGrade').textContent=manual?'Manual':[({red:'Unreliable',yellow:'Limited',green:'Consistent'})[grade],show&&rawLV?.prompt].filter(Boolean).join(' · ')
  drawAtrialReview(v.currentTime);saxControls();tools();syncRail()
  if(previewGuide)positionCameraHint(resizeCue)
 }

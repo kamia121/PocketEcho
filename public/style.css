@@ -438,3 +438,5 @@ body:has(#screen.cinema),html:has(#screen.cinema){overflow:hidden}
 #mmodeRun{width:100%;margin-bottom:8px}
 #mmodeTools button[aria-pressed=true]{background:#007267;color:white}
 #mmodeValue{display:block;font-weight:700;margin:8px 0}
+#traceBadge{max-width:calc(100% - 16px);box-sizing:border-box}
+#traceEF{white-space:nowrap}
