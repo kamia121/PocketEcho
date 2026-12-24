@@ -98,6 +98,16 @@ The original raw EF can still be shown in red for teaching. A clipped arc is nev
 
 The LV tab shows **EF** and the percentage after analysis. A complete valid manual ED/ES tracing takes precedence. RC 1 shows the raw EF percentage even when checks fail. **Unreliable** flags a value for teaching review. This does not relax the checks for stroke volume. Blank, frozen or unusable inputs with no valid result remain unavailable. The candidate phase panel also displays the automatic estimate, with a hide option. The blinded collector remains separate.
 
+The result starts with a teaching group: **Severe** below 30%, **Moderate** from 30 to 49% and **Normal** from 50%. **Can't tell** means that no beat could be trusted, and the raw number stays beside it. Weak hearts tend to read too high, so 30 to 39% adds **Could be severe** and 50 to 54% adds **Could be reduced**.
+
+In an internal check on 283 MIMIC patients, 30 and 50 found 32 of 63 hearts with an EF below 50% and kept 207 of 220 normal hearts as Normal. Those patients had been used before in development, and the clips came straight from the scanner, not from a phone. The two prompts were not tested as a rule of their own.
+
+A shadow or haze can still hide one wall, and the tracer draws a border through it. That makes the EF too high. Comparing the sharpness of the two walls did not find these beats reliably, so check both walls by eye.
+
+## Anatomical M-mode
+
+**M-mode across a wall** works on any recorded view. Pause, tap both sides of a wall and drag the line until it is square to the wall. The app shows that line over up to four seconds and follows movement of the whole picture. Tap both borders in diastole, then in systole, to see the change in thickness. You choose both moments and all borders. No tracing model is used. Short axis and parasternal long axis suit it best. In A4C the walls run along the beam, so thickness is unreliable. A sudden vertical break usually means that the filmed loop restarted. Do not measure across it.
+
 ## Live A4C EF
 
 In the original viewer or RC 1, choose **Camera → Live A4C EF**. After the first complete three-second window is processed, the camera shows the raw estimate and time since that window ended, including in full screen. **Updating** means a new window is processing. **Reacquiring** means the frame stream was interrupted and the buffer restarted. Neither resets the age of the displayed result. **Limited** indicates limited agreement. **Unreliable · Raw** accompanies a flagged estimate. It cannot carry over beyond the live expiry. Inspect the detailed warnings below the camera.
@@ -113,6 +123,10 @@ In full-screen recorded playback, the area change is relative to the identified 
 ## Live A4C wall preview
 
 Tap **Camera**, center the entire A4C sector and tap **Live wall**. A separate worker loads only FrameTracer. Once about 350 ms of moving video is available, it uses a rolling history (six past samples at 80 ms intervals and the current sample). Future positions are padded with the latest frame, as at a recorded clip boundary. This may increase errors during rapid changes. No recording or EF calculation is required. Stop wall returns to the camera. Live EF and recording are separate modes.
+
+Live wall first watches about two seconds of the whole picture to find the LV, in landscape or portrait, and frames it for the tracer. It searches again after three seconds without a border. If the LV is not located, it uses the full frame, or the detected sector in portrait.
+
+Six segments are then colored by inward movement between the largest and smallest cavity of the last 2.5 seconds, as a percentage of LV length on one fixed scale from 0 to 10. A globally weak LV therefore shows little movement in every segment. Movement of the whole picture is estimated from the image outside the LV and removed. A gap means that the wall is not clear enough to measure, for example behind a shadow, not that it is still. A separate color marks outward movement, only when both mid walls are clear. The scale has no normal cutoff. This is border displacement, not thickening or strain, and no RWMA is diagnosed. Apical values are the least stable. Tilt, zoom and swinging of the heart are not corrected. The clarity limits were set on one clip and need testing on others.
 
 The overlay shows the exact submitted frame with a short delay. The reported time is from sampling to drawing, excluding the camera's own delay. Only one request can be in flight. Results older than 400 ms are rejected and displayed frames expire after 450 ms. Amber means a partial contour. Glare, a scene change, stale frames or weak image support can suppress the preview. The checks cannot verify view or anatomy. Stop and restart after reframing a portrait view to reset its automatic crop.
 

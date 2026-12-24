@@ -69,3 +69,22 @@ test('a beat whose EF depends on a small shift of the picture is flagged',async(
   assert(wobble?r.beats[0].spread>10:r.beats[0].spread<.01)
  }
 })
+test('beats short only of the basal end are used when no beat passes',()=>{
+ const good=[56,91];for(let i=1;i<=40;i++){const j=Math.min(i,41-i);good.push(56+(i<=20?-1:1)*16*Math.sin(j*Math.PI/40),91-j*3)}
+ good.push(56,31)
+ const partial=good.slice();partial[2*20]-=14
+ const bad=good.slice();for(const i of [12,30])bad[2*i]=105
+ const beat=(ef,p)=>({ed:3,es:17,ef,pointsED:p,pointsES:good})
+ const only=env.assess({beats:[beat(43,bad),beat(25,partial)]},50)
+ assert.deepEqual([...only.beats[1].issues],['ED partial wall · unsafe base omitted'])
+ assert.equal(only.kept,25);assert.equal(only.grade,'red');assert.match(only.reason,/EF from beats with a partial base/)
+ assert.equal(env.assess({beats:[beat(43,bad)]},50).kept,null)
+})
+test('EF groups follow the kept value and say when nothing can be trusted',()=>{
+ const src=code('app.js'),i=src.indexOf('function efGroup(')
+ const group=vm.runInNewContext(src.slice(i,src.indexOf('\n}\n',i)+3)+';efGroup')
+ assert.deepEqual([12,29.9,30,49.9,50,70].map(group),['Severe','Severe','Moderate','Moderate','Normal','Normal'])
+ const k=src.indexOf('function efPrompt('),prompt=vm.runInNewContext(src.slice(k,src.indexOf('\n}\n',k)+3)+';efPrompt')
+ assert.deepEqual([29,30,39.9,40,50,54.9,55,null].map(prompt),['','Could be severe','Could be severe','','Could be reduced','Could be reduced','',''])
+ for(const x of [null,undefined,NaN,-5,120])assert.equal(group(x),"Can't tell")
+})

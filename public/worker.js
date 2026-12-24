@@ -277,8 +277,9 @@ function assess(r,frames){
  const center=middle(passing.map(b=>b.ef))
  // A tracing that fails its own checks must not move the reported EF. Keep
  // r.ef as the raw median of every pair for the study and validation records.
- r.kept=center
- if(!passing.length)reasons.add('No beat passed the tracing checks · raw value only')
+ // With nothing passing, use beats short only of their basal end.
+ r.kept=center??middle(r.beats.filter(b=>b.issues.every(x=>/partial wall/.test(x))).map(b=>b.ef))
+ if(!passing.length)reasons.add(r.kept===null?'No beat passed the tracing checks · raw value only':'No beat passed every check · EF from beats with a partial base')
  else if(passing.length<r.beats.length)reasons.add((r.beats.length-passing.length)+' failed beat'+(r.beats.length-passing.length===1?'':'s')+' left out of the EF')
  r.screened=passing.length>=2&&passing.length>r.beats.length/2&&
   Math.max(...passing.map(b=>b.ef))-Math.min(...passing.map(b=>b.ef))<=10?center:null
@@ -541,7 +542,9 @@ async function startModels(special){
 }
 // Only the live border request pads future slots with copies of the current
 // frame. Inspect the real history backwards and stop at the last discontinuity.
-function liveHistoryStart(data,now){
+// Once the LV fills a known part of the input, saturated tissue around it or a
+// bright label is not glare. Test the middle of the cavity only.
+function liveHistoryStart(data,now,framed=false){
  const size=112*112
  let moving=false,start=now
  for(let t=now;t>=0;t--){
@@ -563,7 +566,7 @@ function liveHistoryStart(data,now){
      }
     }
    }
-   if(hot>=8)glare=true
+   if(hot>=8&&(!framed||x>=40&&x<72&&y>=32&&y<72))glare=true
    if(t<now&&Math.abs(value-newer)>16*36)jumps++
    sum+=value;squares+=value*value
   }
@@ -591,7 +594,7 @@ self.onmessage=async({data:d})=>{
   if(d.type==='border'){
    const offsets=config.frametracer_offsets
    if(data.length!==offsets.length*12544)throw Error('Incomplete wall preview.')
-   const now=offsets.indexOf(0),start=liveHistoryStart(data,now)
+   const now=offsets.indexOf(0),start=liveHistoryStart(data,now,d.framed===true)
    if(start<0){
     const points=new Float32Array(84)
     self.postMessage({type:'border',seq,points,depth:0},[points.buffer])
@@ -603,7 +606,9 @@ self.onmessage=async({data:d})=>{
    for(let i=start*12544;i<x.length;i++)x[i]=data[i]/255
    for(let i=0;i<start;i++)x.copyWithin(i*12544,start*12544,(start+1)*12544)
    const out=await session.run({[session.inputNames[0]]:new ort.Tensor('float32',x,[1,offsets.length,112,112])})
-   const points=out.points.data.slice(),depth=wallGeometry(points)
+   const points=out.points.data.slice()
+   // A stray basal point hides only the base when the LV position is known.
+   const depth=wallGeometry(points)||(d.framed===true?wallGeometry(points,17):0)
    self.postMessage({type:'border',seq,points,depth},[points.buffer])
    return
   }
